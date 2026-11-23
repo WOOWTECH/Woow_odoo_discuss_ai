@@ -12,7 +12,7 @@ class WoowAiContactPortal(CustomerPortal):
     def _prepare_portal_layout_values(self):
         # like the backend (res.users._init_messaging): any portal page (/my,
         # /my/ai, the discussion list of an optional portal Discuss module, ...)
-        # first creates the chats with the AI contacts the user may use, so
+        # first creates the chats with the AI assistants the user may use, so
         # they are there whichever page the user opens first
         user = request.env.user
         if not user._is_public():
@@ -39,7 +39,7 @@ class WoowAiContactPortal(CustomerPortal):
     def portal_my_ai_contact_open(self, contact_id, **_kw):
         user = request.env.user
         contact = request.env['woow.ai.contact'].sudo().browse(contact_id).exists()
-        if not contact or not contact.active or not contact._user_allowed(user):
+        if not contact or not contact.active or not contact._direct_chat_allowed(user):
             raise NotFound()
         chat, _created = contact._get_or_create_chat(user)
         if user._is_internal():
@@ -47,7 +47,7 @@ class WoowAiContactPortal(CustomerPortal):
         return request.redirect(self._woow_ai_portal_chat_url(chat))
 
     def _woow_ai_portal_chat_url(self, chat):
-        """Where a portal user chats with an AI contact: core Odoo's Discuss
+        """Where a portal user chats with an AI assistant: core Odoo's Discuss
         page. A portal Discuss module can add its own parameters (the bridge
         woow_ai_contact_portal_discuss adds the back bar of woow_odoo_portal_discuss)."""
         return '/discuss/channel/%s' % chat.id

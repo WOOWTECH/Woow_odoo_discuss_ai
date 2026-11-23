@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_woow_ai_connection_list" model="ir.ui.view">
+        <field name="name">woow.ai.connection.list</field>
+        <field name="model">woow.ai.connection</field>
+        <field name="arch" type="xml">
+            <list string="AI Connections" decoration-warning="readiness == 'blocked'">
+                <field name="name"/>
+                <field name="backend_type"/>
+                <field name="endpoint_url"/>
+                <field name="api_key_set" string="Key Set"/>
+                <field name="model" optional="show"/>
+                <field name="customer_safe" optional="show"/>
+                <field name="readiness"/>
+                <field name="contact_count" string="Assistants" optional="show"/>
+                <field name="active" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_woow_ai_connection_form" model="ir.ui.view">
+        <field name="name">woow.ai.connection.form</field>
+        <field name="model">woow.ai.connection</field>
+        <field name="arch" type="xml">
+            <form string="AI Connection">
+                <header>
+                    <button name="action_clear_api_key" type="object" string="Remove API Key"
+                            invisible="not api_key_set" class="btn-secondary"
+                            confirm="Remove the saved backend API key?"/>
+                    <button name="action_test_connection" type="object" string="Test Connection"
+                            invisible="not id or not endpoint_url or (backend_type == 'openai' and not api_key_set)"
+                            class="btn-secondary"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_contacts" type="object" class="oe_stat_button" icon="fa-commenting-o"
+                                invisible="not id">
+                            <field name="contact_count" widget="statinfo" string="AI Assistants"/>
+                        </button>
+                        <button name="action_view_call_logs" type="object" class="oe_stat_button" icon="fa-list-alt"
+                                invisible="not id">
+                            <field name="call_log_count" widget="statinfo" string="Call Logs"/>
+                        </button>
+                    </div>
+                    <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="e.g. Company LiteLLM"/></h1>
+                    </div>
+                    <field name="active" invisible="1"/>
+                    <div class="alert alert-warning" role="alert" invisible="readiness != 'blocked'">
+                        <strong>Not ready:</strong>
+                        <field name="readiness_reason" nolabel="1" class="d-block"/>
+                    </div>
+                    <div class="alert alert-success" role="status" invisible="readiness != 'ok'">
+                        Ready to use.
+                    </div>
+                    <field name="readiness" invisible="1"/>
+                    <group>
+                        <field name="description" placeholder="What this backend is and who runs it"/>
+                    </group>
+                    <notebook>
+                        <page string="Backend" name="backend">
+                            <div class="alert alert-warning" role="alert" invisible="api_key_set or not id or backend_type == 'n8n'">
+                                No API key is saved. Changing the endpoint host or the backend type removes the saved key, so it is never sent to another server: enter the key again.
+                            </div>
+                            <div class="alert alert-info" role="status" invisible="api_key_set or backend_type != 'n8n'">
+                                No signing secret: requests to n8n are not signed (fine for a public n8n Chat Trigger, which checks no signature). Set one when the workflow verifies X-Woow-Signature.
+                            </div>
+                            <group>
+                                <group>
+                                    <field name="backend_type" widget="radio"/>
+                                    <field name="endpoint_url"
+                                           placeholder="https://litellm.example.com/v1 or https://n8n.example.com/webhook/…"/>
+                                    <field name="api_key" password="True" invisible="backend_type == 'n8n'"
+                                           placeholder="Leave empty to keep the current key"/>
+                                    <field name="api_key" string="Signing Secret" password="True"
+                                           invisible="backend_type != 'n8n'"
+                                           help="Optional. Secret of the X-Woow-Signature HMAC (timestamp window 300 seconds). It is never sent to n8n: verify the signature in the workflow. Without a secret requests are not signed (e.g. a public n8n Chat Trigger). Leave empty to keep the current secret; use Remove API Key to stop signing. Changing the endpoint host or the backend type removes it."
+                                           placeholder="Optional. Leave empty to keep the current secret"/>
+                                    <field name="api_key_set"/>
+                                    <field name="model" invisible="backend_type != 'openai'"
+                                           placeholder="Empty: backend default"/>
+                                </group>
+                                <group>
+                                    <field name="timeout_seconds"/>
+                                    <field name="openai_stream" invisible="backend_type != 'openai'"/>
+                                    <field name="max_retries"/>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Capabilities" name="capabilities">
+                            <group>
+                                <group>
+                                    <field name="has_data_tools"/>
+                                    <field name="has_memory"/>
+                                    <field name="customer_safe"/>
+                                </group>
+                                <group>
+                                    <field name="is_hermes"/>
+                                    <field name="hermes_locked_confirmed" invisible="not is_hermes"/>
+                                </group>
+                            </group>
+                            <div class="text-muted">
+                                Declare what the backend can do. A connection is safe for customers only without data
+                                tools and without memory; chats with customers (portal, Live Chat) are meant to use
+                                such connections only. A Hermes connection is ready only once you confirmed that it
+                                runs the locked baseline; the confirmation is cleared when the endpoint host or the
+                                backend type changes.
+                            </div>
+                        </page>
+                        <page string="Files" name="files">
+                            <group string="Files Users Send" name="user_files" invisible="backend_type != 'openai'">
+                                <field name="document_mode" widget="radio"/>
+                            </group>
+                            <div class="text-muted mb-3" invisible="backend_type != 'openai'">
+                                Images are always sent inline. Documents are sent as they are (Odoo converts
+                                nothing) or as links; use "Download links only" for Hermes. n8n backends get every
+                                attachment as a signed download link (the workflow downloads it).
+                            </div>
+                            <group string="Files in AI Replies" name="reply_files">
+                                <field name="download_domains" placeholder="files.example.com&#10;*.cdn.example.com"/>
+                                <field name="max_download_mb"/>
+                            </group>
+                            <div class="text-muted">
+                                Images and file links in AI replies are downloaded and attached to the message only
+                                from these hosts; other links stay links.
+                            </div>
+                        </page>
+                        <page string="AI Assistants" name="assistants">
+                            <field name="contact_ids" nolabel="1">
+                                <list>
+                                    <field name="name"/>
+                                    <field name="discuss_direct_chat"/>
+                                    <field name="active"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Debug" name="debug">
+                            <group>
+                                <field name="log_payload"/>
+                            </group>
+                            <div class="alert alert-warning" role="alert" invisible="not log_payload">
+                                Call logs now store the conversation content sent to and received from the backend.
+                                Private conversations become readable by administrators. Turn it off after debugging:
+                                stored content is then erased.
+                            </div>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_woow_ai_connection_search" model="ir.ui.view">
+        <field name="name">woow.ai.connection.search</field>
+        <field name="model">woow.ai.connection</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="endpoint_url"/>
+                <filter name="ready" string="Ready" domain="[('readiness', '=', 'ok')]"/>
+                <filter name="blocked" string="Blocked" domain="[('readiness', '=', 'blocked')]"/>
+                <filter name="customer_safe" string="Safe for Customers" domain="[('customer_safe', '=', True)]"/>
+                <separator/>
+                <filter name="archived" string="Archived" domain="[('active', '=', False)]"/>
+                <group expand="0" string="Group By">
+                    <filter name="group_backend" string="Backend" context="{'group_by': 'backend_type'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_woow_ai_connection" model="ir.actions.act_window">
+        <field name="name">AI Connections</field>
+        <field name="res_model">woow.ai.connection</field>
+        <field name="view_mode">list,form</field>
+        <field name="groups_id" eval="[Command.set([ref('base.group_system')])]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Create an AI connection</p>
+            <p>An AI connection says where the brain of AI assistants is: an OpenAI compatible backend
+                (LiteLLM, Hermes) or an n8n webhook, with its key and call settings.</p>
+        </field>
+    </record>
+</odoo>

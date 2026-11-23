@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 18.0-20250807\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-02 04:02+0000\n"
-"PO-Revision-Date: 2026-11-02 04:02+0000\n"
+"POT-Creation-Date: 2026-11-23 16:31+0000\n"
+"PO-Revision-Date: 2026-11-23 16:31+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -17,6 +17,13 @@ msgstr ""
 
 #. module: woow_ai_contact
 #. odoo-python
+#: code:addons/woow_ai_contact/models/ai_connection_migration.py:0
+msgid "%(name)s (AI Connection)"
+msgstr ""
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
 #: code:addons/woow_ai_contact/models/ai_contact.py:0
 msgid "%s (copy)"
 msgstr ""
@@ -39,6 +46,11 @@ msgid "<span class=\"btn btn-sm btn-primary\">Start chatting</span>"
 msgstr ""
 
 #. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+msgid "<strong>Not ready:</strong>"
+msgstr ""
+
+#. module: woow_ai_contact
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_contact.py:0
 msgid "A cron runner is available (%(where)s)."
@@ -53,51 +65,75 @@ msgstr ""
 #: model:ir.model,name:woow_ai_contact.model_woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__contact_id
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_job__contact_id
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_push_key_wizard__contact_id
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__contact_id
 #: model:res.partner.category,name:woow_ai_contact.partner_category_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_call_log_search
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_job_search
-msgid "AI Contact"
-msgstr ""
-
-#. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_discuss_channel__woow_ai_inactive_notice_sent
-msgid "AI Contact Archived Note Sent"
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_usage_month_search
+msgid "AI Assistant"
 msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.model,name:woow_ai_contact.model_woow_ai_call_log
-msgid "AI Contact Call Log"
+msgid "AI Assistant Call Log"
 msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.model,name:woow_ai_contact.model_woow_ai_push_key_wizard
-msgid "AI Contact Push Key"
+msgid "AI Assistant Push Key"
 msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.model,name:woow_ai_contact.model_woow_ai_job
-msgid "AI Contact Reply Job"
+msgid "AI Assistant Reply Job"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_discuss_channel__woow_ai_inactive_notice_sent
+msgid "AI Assistant Unavailable Note Sent"
 msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.actions.act_window,name:woow_ai_contact.action_woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__contact_ids
 #: model:ir.ui.menu,name:woow_ai_contact.menu_woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.portal_breadcrumbs_ai_contacts
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.portal_my_ai_contacts
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.portal_my_home_ai_contacts
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_list
-msgid "AI Contacts"
+msgid "AI Assistants"
 msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.actions.server,name:woow_ai_contact.ir_cron_cleanup_ai_logs_ir_actions_server
-msgid "AI Contacts: Delete Old Call Logs and Jobs"
+msgid "AI Assistants: Delete Old Call Logs and Jobs"
 msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.actions.server,name:woow_ai_contact.ir_cron_run_ai_jobs_ir_actions_server
-msgid "AI Contacts: Run AI Replies"
+msgid "AI Assistants: Run AI Replies"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model,name:woow_ai_contact.model_woow_ai_connection
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__connection_id
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__connection_id
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__connection_id
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_call_log_search
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_search
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_usage_month_search
+msgid "AI Connection"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.actions.act_window,name:woow_ai_contact.action_woow_ai_connection
+#: model:ir.ui.menu,name:woow_ai_contact.menu_woow_ai_connection
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_list
+msgid "AI Connections"
 msgstr ""
 
 #. module: woow_ai_contact
@@ -106,12 +142,24 @@ msgid "AI Reply"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__api_key
+#: model:ir.actions.act_window,name:woow_ai_contact.action_woow_ai_usage_month
+#: model:ir.ui.menu,name:woow_ai_contact.menu_woow_ai_usage_month
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_usage_month_list
+msgid "AI Usage"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model,name:woow_ai_contact.model_woow_ai_usage_month
+msgid "AI Usage per Month"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__api_key
 msgid "API Key"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__api_key_set
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__api_key_set
 msgid "API Key Configured"
 msgstr ""
 
@@ -121,6 +169,7 @@ msgid "Access"
 msgstr ""
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__active
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__active
 msgid "Active"
 msgstr ""
@@ -133,25 +182,54 @@ msgstr ""
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
 msgid ""
-"Allowed Groups open the AI contact to every user of the groups (by default "
-"internal users only). Shared With adds single users, e.g. portal customers: "
-"the chat appears in their Discuss or portal discussions at once. Removing "
+"Allowed Groups open the AI assistant to every user of the groups (by default"
+" internal users only). Shared With adds single users, e.g. portal customers:"
+" the chat appears in their Discuss or portal discussions at once. Removing "
 "someone (with no allowed group) hides the chat from them and the AI no "
 "longer answers them."
 msgstr ""
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__discuss_direct_chat
+msgid ""
+"Allowed users chat with this AI assistant in Discuss direct messages and on "
+"the portal. Off: no direct chat is created, it is not offered in \"Start a "
+"conversation\" nor on the portal, and it only answers where a bridge uses it"
+" (for example project chats or Live Chat)."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model_terms:ir.actions.act_window,help:woow_ai_contact.action_woow_ai_connection
+msgid ""
+"An AI connection says where the brain of AI assistants is: an OpenAI compatible backend\n"
+"                (LiteLLM, Hermes) or an n8n webhook, with its key and call settings."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_search
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_search
 msgid "Archived"
 msgstr ""
 
 #. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_list
+msgid "Assistants"
+msgstr ""
+
+#. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__backend_type
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__backend_type
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_search
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__backend_type
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_search
 msgid "Backend"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_connection__readiness__blocked
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_search
+msgid "Blocked"
 msgstr ""
 
 #. module: woow_ai_contact
@@ -166,6 +244,7 @@ msgid "Call Log"
 msgstr ""
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__call_log_count
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__call_log_count
 msgid "Call Log Count"
 msgstr ""
@@ -174,16 +253,22 @@ msgstr ""
 #: model:ir.actions.act_window,name:woow_ai_contact.action_woow_ai_call_log
 #: model:ir.ui.menu,name:woow_ai_contact.menu_woow_ai_call_log
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_call_log_list
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
 msgid "Call Logs"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid ""
 "Call logs now store the conversation content sent to and received from the backend.\n"
 "                                Private conversations become readable by administrators. Turn it off after debugging:\n"
 "                                stored content is then erased."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+msgid "Capabilities"
 msgstr ""
 
 #. module: woow_ai_contact
@@ -193,24 +278,36 @@ msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__completion_tokens
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__completion_tokens
 msgid "Completion Tokens"
 msgstr ""
 
 #. module: woow_ai_contact
 #. odoo-python
-#: code:addons/woow_ai_contact/models/ai_contact_backend.py:0
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
+msgid "Confirm that this Hermes runs the locked baseline."
+msgstr ""
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "Connection OK (HTTP %s)."
 msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.model,name:woow_ai_contact.model_res_partner
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_push_key_wizard__contact_id
 msgid "Contact"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__contact_count
+msgid "Contact Count"
 msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__channel_id
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_job__channel_id
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
 msgid "Conversation"
 msgstr ""
 
@@ -221,14 +318,19 @@ msgstr ""
 
 #. module: woow_ai_contact
 #. odoo-python
-#: code:addons/woow_ai_contact/models/ai_contact_backend.py:0
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid ""
 "Could not connect to the backend. Check the URL and the network policy."
 msgstr ""
 
 #. module: woow_ai_contact
 #: model_terms:ir.actions.act_window,help:woow_ai_contact.action_woow_ai_contact
-msgid "Create an AI contact"
+msgid "Create an AI assistant"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model_terms:ir.actions.act_window,help:woow_ai_contact.action_woow_ai_connection
+msgid "Create an AI connection"
 msgstr ""
 
 #. module: woow_ai_contact
@@ -239,17 +341,29 @@ msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__create_uid
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__create_uid
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__create_uid
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_job__create_uid
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_push_key_wizard__create_uid
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__create_uid
 msgid "Created by"
 msgstr ""
 
 #. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_connection_migration.py:0
+msgid ""
+"Created by the 18.0.2.0.0 upgrade from the settings of the AI assistant "
+"\"%(name)s\"."
+msgstr ""
+
+#. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__create_date
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__create_date
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__create_date
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_job__create_date
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_push_key_wizard__create_date
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__create_date
 msgid "Created on"
 msgstr ""
 
@@ -267,20 +381,36 @@ msgid "Current Push Key"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid "Debug"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__log_payload
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__log_payload
 msgid ""
 "Debugging only: store the request and response content in the call logs. "
 "They contain private conversations. Turning it off erases stored content."
 msgstr ""
 
 #. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+msgid ""
+"Declare what the backend can do. A connection is safe for customers only without data\n"
+"                                tools and without memory; chats with customers (portal, Live Chat) are meant to use\n"
+"                                such connections only. A Hermes connection is ready only once you confirmed that it\n"
+"                                runs the locked baseline; the confirmation is cleared when the endpoint host or the\n"
+"                                backend type changes."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__description
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__description
 msgid "Description"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__discuss_direct_chat
+msgid "Direct Chats in Discuss"
 msgstr ""
 
 #. module: woow_ai_contact
@@ -290,14 +420,16 @@ msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__display_name
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__display_name
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__display_name
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_job__display_name
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_push_key_wizard__display_name
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__display_name
 msgid "Display Name"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__document_mode
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__document_mode
 msgid "Documents Users Send"
 msgstr ""
 
@@ -308,12 +440,12 @@ msgid "Done"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__download_domains
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__download_domains
 msgid "Download Domains"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_contact__document_mode__link
+#: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_connection__document_mode__link
 msgid "Download links only"
 msgstr ""
 
@@ -324,7 +456,7 @@ msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.model.constraint,message:woow_ai_contact.constraint_woow_ai_contact_partner_uniq
-msgid "Each bot partner can belong to one AI contact only."
+msgid "Each bot partner can belong to one AI assistant only."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -333,18 +465,18 @@ msgid "Empty: Sorry, I cannot answer right now. Please try again later."
 msgstr ""
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid "Empty: backend default"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__endpoint_url
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__endpoint_url
 msgid "Endpoint URL"
 msgstr ""
 
 #. module: woow_ai_contact
 #. odoo-python
-#: code:addons/woow_ai_contact/models/ai_contact_backend.py:0
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "Endpoint not found (HTTP %s). Check the URL."
 msgstr ""
 
@@ -368,7 +500,7 @@ msgstr ""
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
 msgid ""
-"Every portal user can chat with this AI contact (the Portal group is "
+"Every portal user can chat with this AI assistant (the Portal group is "
 "allowed). To share it with some customers only, remove the Portal group and "
 "add them under Shared With."
 msgstr ""
@@ -380,22 +512,27 @@ msgid "Failed"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__replies_failed
+msgid "Failed Replies"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid "Files"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid "Files Users Send"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid "Files in AI Replies"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__download_domains
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__download_domains
 msgid ""
 "Files linked in AI replies are downloaded and attached only from these "
 "hosts. One per line: an exact host name or *.example.com."
@@ -404,6 +541,16 @@ msgstr ""
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_job__finished_at
 msgid "Finished"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_usage_month__month
+msgid "First day of the month (UTC)."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__description
+msgid "For administrators: what this backend is and who runs it."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -440,8 +587,10 @@ msgstr ""
 
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_call_log_search
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_search
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_search
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_job_search
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_usage_month_search
 msgid "Group By"
 msgstr ""
 
@@ -453,6 +602,11 @@ msgstr ""
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__http_status
 msgid "HTTP Status"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__is_hermes
+msgid "Hermes Agent"
 msgstr ""
 
 #. module: woow_ai_contact
@@ -482,10 +636,19 @@ msgid "Human Handoff"
 msgstr ""
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__hermes_locked_confirmed
+msgid ""
+"I checked that this Hermes runs the locked baseline. Cleared when the "
+"endpoint host or the backend type changes."
+msgstr ""
+
+#. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__id
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__id
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__id
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_job__id
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_push_key_wizard__id
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__id
 msgid "ID"
 msgstr ""
 
@@ -515,14 +678,14 @@ msgid "Image 512"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid ""
 "Images and file links in AI replies are downloaded and attached to the message only\n"
 "                                from these hosts; other links stay links."
 msgstr ""
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid ""
 "Images are always sent inline. Documents are sent as they are (Odoo converts\n"
 "                                nothing) or as links; use \"Download links only\" for Hermes. n8n backends get every\n"
@@ -545,7 +708,12 @@ msgid "Job Runner Warning"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_list
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__has_memory
+msgid "Keeps Memory or Transcripts"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_list
 msgid "Key Set"
 msgstr ""
 
@@ -556,32 +724,46 @@ msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__write_uid
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__write_uid
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__write_uid
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_job__write_uid
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_push_key_wizard__write_uid
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__write_uid
 msgid "Last Updated by"
 msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__write_date
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__write_date
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__write_date
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_job__write_date
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_push_key_wizard__write_date
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__write_date
 msgid "Last Updated on"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid "Leave empty to keep the current key"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__log_payload
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__hermes_locked_confirmed
+msgid "Locked Baseline Confirmed"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__log_payload
 msgid "Log Request Content"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__max_download_mb
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__has_data_tools
+msgid "Looks Up Data or Calls Tools"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__max_download_mb
 msgid "Max File Size (MB)"
 msgstr ""
 
@@ -591,8 +773,14 @@ msgid "Messages"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__model
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__model
 msgid "Model"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__month
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_usage_month_search
+msgid "Month"
 msgstr ""
 
 #. module: woow_ai_contact
@@ -601,20 +789,31 @@ msgid "Most recent messages sent as context (1-200)."
 msgstr ""
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__name
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__name
 msgid "Name"
 msgstr ""
 
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.portal_my_ai_contacts
-msgid "No AI contact is available to you yet."
+msgid "No AI assistant is available to you yet."
 msgstr ""
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.actions.act_window,help:woow_ai_contact.action_woow_ai_usage_month
+msgid "No AI reply yet"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid ""
 "No API key is saved. Changing the endpoint host or the backend type removes "
 "the saved key, so it is never sent to another server: enter the key again."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_search
+msgid "No Direct Chats"
 msgstr ""
 
 #. module: woow_ai_contact
@@ -627,7 +826,22 @@ msgid ""
 msgstr ""
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__customer_safe
+msgid ""
+"No data tools and no memory. Only such connections are meant for chats with "
+"customers."
+msgstr ""
+
+#. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+msgid ""
+"No direct chats: this AI assistant is not offered in Discuss nor on the "
+"portal, and nobody gets a chat with it. It only answers where a bridge uses "
+"it (for example project chats or Live Chat)."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid ""
 "No signing secret: requests to n8n are not signed (fine for a public n8n "
 "Chat Trigger, which checks no signature). Set one when the workflow verifies"
@@ -647,13 +861,19 @@ msgstr ""
 #. module: woow_ai_contact
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_contact.py:0
-msgid "Only system administrators can change AI contact connections."
+msgid "Only system administrators can change AI assistants."
+msgstr ""
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
+msgid "Only system administrators can change AI connections."
 msgstr ""
 
 #. module: woow_ai_contact
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_contact.py:0
-msgid "Only system administrators can open the AI contacts."
+msgid "Only system administrators can open the AI assistants."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -662,12 +882,12 @@ msgid "OpenAI compatible"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_contact__backend_type__openai
+#: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_connection__backend_type__openai
 msgid "OpenAI compatible (Hermes, LiteLLM)"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__api_key
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__api_key
 msgid ""
 "OpenAI compatible (required): sent as \"Authorization: Bearer\". n8n "
 "(optional): the signing secret of the X-Woow-Signature HMAC (never sent); "
@@ -678,13 +898,13 @@ msgid ""
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__model
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__model
 msgid ""
 "OpenAI compatible backends only. Leave empty to use the backend default."
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__openai_stream
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__openai_stream
 msgid ""
 "OpenAI compatible backends only: ask for a streamed (SSE) answer. Bytes keep"
 " flowing while the backend works, so proxies such as Cloudflare (about 100 "
@@ -693,7 +913,7 @@ msgid ""
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__document_mode
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__document_mode
 msgid ""
 "OpenAI compatible backends only: how the documents users send (PDF, docx, "
 "xlsx, xls, csv, txt, md, json) reach the model. \"Send the files\": each "
@@ -705,7 +925,7 @@ msgid ""
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__endpoint_url
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__endpoint_url
 msgid ""
 "OpenAI compatible: the base URL ending in /v1 (…/chat/completions is added)."
 " n8n: the full production webhook URL (a Chat Trigger: …/webhook/<id>/chat)."
@@ -713,7 +933,7 @@ msgid ""
 msgstr ""
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid "Optional. Leave empty to keep the current secret"
 msgstr ""
 
@@ -724,7 +944,7 @@ msgid "Optional. Leave empty to let the backend decide the role."
 msgstr ""
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid ""
 "Optional. Secret of the X-Woow-Signature HMAC (timestamp window 300 "
 "seconds). It is never sent to n8n: verify the signature in the workflow. "
@@ -737,15 +957,15 @@ msgstr ""
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
 msgid ""
 "POST /woow_ai/v1/push with \"Authorization: Bearer &lt;push key&gt;\" lets a backend send\n"
-"                                a message to a user as this AI contact. The key is shown once when generated; only its\n"
-"                                hash is stored. See docs/PROTOCOL.md."
+"                                a message to a user as this AI assistant (in their direct chat). The key is shown once\n"
+"                                when generated; only its hash is stored. See docs/PROTOCOL.md."
 msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__partner_id
 msgid ""
 "Partner the AI posts as. Created automatically; name and avatar follow the "
-"AI contact."
+"AI assistant."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -781,6 +1001,7 @@ msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__prompt_tokens
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__prompt_tokens
 msgid "Prompt Tokens"
 msgstr ""
 
@@ -806,13 +1027,52 @@ msgid "Push Key Hash"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__readiness
+msgid "Readiness"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__readiness_reason
+msgid "Readiness Details"
+msgstr ""
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
+msgid "Readiness can only be searched as equal to \"ok\" or \"blocked\"."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_connection__readiness__ok
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_search
+msgid "Ready"
+msgstr ""
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+msgid "Ready to use."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__readiness
+msgid "Ready: the connection can be used. Blocked: see the details."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid "Remove API Key"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid "Remove the saved backend API key?"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__replies_ok
+msgid "Replies"
 msgstr ""
 
 #. module: woow_ai_contact
@@ -835,8 +1095,25 @@ msgstr ""
 #: code:addons/woow_ai_contact/models/ai_contact.py:0
 msgid ""
 "Replies are processed in the background by the scheduled action \"AI "
-"Contacts: Run AI Replies\", outside the web workers (at most %(n)s "
+"Assistants: Run AI Replies\", outside the web workers (at most %(n)s "
 "conversations at a time)."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model_terms:ir.actions.act_window,help:woow_ai_contact.action_woow_ai_usage_month
+msgid ""
+"Replies of the AI assistants per month (UTC), connection, place of use and scope: a reference\n"
+"                for invoicing by hand. Kept permanently; the call logs are kept 30 days."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_usage_month__replies_ok
+msgid "Replies of the backend posted in the conversation."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_usage_month__replies_failed
+msgid "Replies that failed: the user got the error message."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -875,12 +1152,12 @@ msgid "Response Content"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__max_retries
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__max_retries
 msgid "Retries"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__max_retries
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__max_retries
 msgid ""
 "Retries (0-2) when the connection fails or the backend answers HTTP 429 or "
 "503, after 3 and 10 seconds. Read timeouts and other HTTP errors are never "
@@ -889,7 +1166,7 @@ msgstr ""
 
 #. module: woow_ai_contact
 #. odoo-python
-#: code:addons/woow_ai_contact/models/ai_contact.py:0
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "Retries must be between 0 and 2."
 msgstr ""
 
@@ -919,7 +1196,30 @@ msgid "Runs"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_contact__document_mode__file
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__customer_safe
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_search
+msgid "Safe for Customers"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__scope_name
+msgid "Scope"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__scope_model
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__scope_model
+msgid "Scope Model"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__scope_res_id
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__scope_res_id
+msgid "Scope Record"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_connection__document_mode__file
 msgid "Send the files to the model"
 msgstr ""
 
@@ -930,14 +1230,26 @@ msgstr ""
 
 #. module: woow_ai_contact
 #. odoo-python
-#: code:addons/woow_ai_contact/models/ai_contact_backend.py:0
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
+msgid "Set the API key: OpenAI compatible connections need one."
+msgstr ""
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "Set the endpoint URL and the API key first."
 msgstr ""
 
 #. module: woow_ai_contact
 #. odoo-python
-#: code:addons/woow_ai_contact/models/ai_contact_backend.py:0
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "Set the endpoint URL first."
+msgstr ""
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
+msgid "Set the endpoint URL."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -947,26 +1259,26 @@ msgstr ""
 
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
-msgid "Shown to users in the AI contact lists"
+msgid "Shown to users in the AI assistant lists"
 msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__description
-msgid "Shown to users in the AI contact lists."
+msgid "Shown to users in the AI assistant lists."
 msgstr ""
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid "Signing Secret"
 msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__shared_user_ids
 msgid ""
-"Single users (typically portal customers) who may chat with this AI contact,"
-" in addition to the Allowed Groups. A user added here gets the chat at once "
-"(with the welcome message); a user removed (with no allowed group) no longer"
-" sees the chat and gets no AI answer."
+"Single users (typically portal customers) who may chat with this AI "
+"assistant, in addition to the Allowed Groups. A user added here gets the "
+"chat at once (with the welcome message); a user removed (with no allowed "
+"group) no longer sees the chat and gets no AI answer."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -994,7 +1306,7 @@ msgid "Status"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__openai_stream
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__openai_stream
 msgid "Stream Replies"
 msgstr ""
 
@@ -1006,7 +1318,8 @@ msgstr ""
 
 #. module: woow_ai_contact
 #. odoo-python
-#: code:addons/woow_ai_contact/models/ai_contact_backend.py:0
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
 msgid "Test Connection"
 msgstr ""
@@ -1015,45 +1328,82 @@ msgstr ""
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__portal_open_to_all
 msgid ""
 "The Portal group is allowed: every portal user can chat with this AI "
-"contact."
+"assistant."
 msgstr ""
 
 #. module: woow_ai_contact
 #. odoo-python
-#: code:addons/woow_ai_contact/models/ai_contact_backend.py:0
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "The backend answered HTTP %s."
 msgstr ""
 
 #. module: woow_ai_contact
-#. odoo-python
-#: code:addons/woow_ai_contact/models/ai_contact_backend.py:0
-msgid "The backend did not answer within %s seconds."
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__has_data_tools
+msgid ""
+"The backend can look up company data or call tools (for example Hermes with "
+"an Odoo MCP server, or an n8n workflow with database or HTTP nodes). Leave "
+"it ticked unless you checked that it has none."
 msgstr ""
 
 #. module: woow_ai_contact
 #. odoo-python
-#: code:addons/woow_ai_contact/models/ai_contact_backend.py:0
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
+msgid "The backend did not answer within %s seconds."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__is_hermes
+msgid ""
+"The backend is a Hermes agent. Ticked automatically when the host name of an"
+" OpenAI compatible endpoint contains \"hermes\". A Hermes connection is "
+"ready only once its locked baseline is confirmed."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__has_memory
+msgid ""
+"The backend keeps memory across conversations or stores the transcripts (for"
+" example Hermes sessions, n8n executions). Leave it ticked unless you "
+"checked that it does neither."
+msgstr ""
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "The backend refused the key or the signature (HTTP %s)."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+msgid ""
+"The backend type, URL, key, model, timeouts, documents and files of replies\n"
+"                                        are settings of the AI connection."
 msgstr ""
 
 #. module: woow_ai_contact
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_contact.py:0
-msgid "The bot partner of an AI contact cannot be a user."
+msgid "The bot partner of an AI assistant cannot be a user."
+msgstr ""
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
+msgid "The connection is archived."
 msgstr ""
 
 #. module: woow_ai_contact
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_contact.py:0
 msgid ""
-"The cron time limit (%(limit)s s) is shorter than the longest AI contact "
+"The cron time limit (%(limit)s s) is shorter than the longest AI connection "
 "timeout plus margins (%(required)s s). Set limit_time_real_cron to at least "
 "%(required)s to process replies in the cron runner."
 msgstr ""
 
 #. module: woow_ai_contact
 #. odoo-python
-#: code:addons/woow_ai_contact/models/ai_contact.py:0
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid ""
 "The endpoint URL must use https (plain http is only allowed for localhost "
 "and *.svc.cluster.local)."
@@ -1061,26 +1411,33 @@ msgstr ""
 
 #. module: woow_ai_contact
 #. odoo-python
-#: code:addons/woow_ai_contact/models/ai_contact.py:0
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "The maximum file size must be between 1 and 100 MB."
 msgstr ""
 
 #. module: woow_ai_contact
 #. odoo-python
-#: code:addons/woow_ai_contact/models/ai_contact.py:0
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "The timeout must be between 5 and 3600 seconds."
 msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_discuss_channel__woow_ai_inactive_notice_sent
 msgid ""
-"The user of this direct chat was told once that its AI contact is archived."
+"The user of this direct chat was told once that its AI assistant is archived"
+" or not available in direct chats."
 msgstr ""
 
 #. module: woow_ai_contact
 #. odoo-python
 #: code:addons/woow_ai_contact/models/discuss_channel.py:0
-msgid "This AI contact is no longer available."
+msgid "This AI assistant is no longer available."
+msgstr ""
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/discuss_channel.py:0
+msgid "This AI assistant is not available in direct chats."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -1095,17 +1452,23 @@ msgid "Timeout"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__timeout_seconds
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__timeout_seconds
 msgid "Timeout (seconds)"
 msgstr ""
 
 #. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_usage_month_list
+msgid "Total"
+msgstr ""
+
+#. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__total_tokens
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__total_tokens
 msgid "Total Tokens"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__timeout_seconds
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__timeout_seconds
 msgid ""
 "Total time allowed for one answer (5-3600 seconds). n8n: at most 90 seconds "
 "per call (Cloudflare cuts at about 100 seconds; long workflows answer "
@@ -1128,6 +1491,13 @@ msgid "Unfinished"
 msgstr ""
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__surface_type
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__surface_type
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_usage_month_search
+msgid "Used In"
+msgstr ""
+
+#. module: woow_ai_contact
 #: model:ir.model,name:woow_ai_contact.model_res_users
 msgid "User"
 msgstr ""
@@ -1135,25 +1505,25 @@ msgstr ""
 #. module: woow_ai_contact
 #: model_terms:ir.actions.act_window,help:woow_ai_contact.action_woow_ai_contact
 msgid ""
-"Users chat with AI contacts in Discuss; each one is connected to an OpenAI compatible backend\n"
-"                (Hermes, LiteLLM) or an n8n webhook."
+"Users chat with AI assistants in Discuss; each one uses an AI connection: an OpenAI compatible\n"
+"                backend (Hermes, LiteLLM) or an n8n webhook."
 msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__allowed_group_ids
 msgid ""
-"Users in one of these groups can chat with this AI contact. Empty: nobody "
-"can open a direct chat (the AI contact is then only used by bridges such as "
-"Live Chat) and its bot partner stays archived."
+"Users in one of these groups can chat with this AI assistant. Empty: nobody "
+"can open a direct chat (the AI assistant is then only used by bridges such "
+"as Live Chat) and its bot partner stays archived."
 msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__onboarded_user_ids
 msgid ""
-"Users whose direct chat with this AI contact was already created (or found) "
-"once. The chat is created automatically only for allowed users not in this "
-"list, the first time they open Discuss or the portal home: a chat they "
-"unpinned never comes back by itself."
+"Users whose direct chat with this AI assistant was already created (or "
+"found) once. The chat is created automatically only for allowed users not in"
+" this list, the first time they open Discuss or the portal home: a chat they"
+" unpinned never comes back by itself."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -1164,7 +1534,7 @@ msgid ""
 "database(s), so other scheduled actions (and databases) wait while replies "
 "run; each pass therefore starts new replies for at most 60 seconds. "
 "max_cron_threads = 2 or more, and one cron process per database with AI "
-"contacts, is recommended."
+"assistants, is recommended."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -1173,14 +1543,41 @@ msgid "Welcome Message"
 msgstr ""
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_call_log__scope_res_id
+msgid "What the call is counted for (e.g. a project), when the surface tells."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+msgid "What this backend is and who runs it"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_call_log__surface_type
+msgid "Where the AI assistant was used: discuss (direct chat), livechat, ..."
+msgstr ""
+
+#. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__job_runner_info
 msgid "Where the AI replies are processed (docs/DESIGN.md, job queue)."
 msgstr ""
 
 #. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+msgid "Where the brain is: pick or create an AI connection"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__connection_id
+msgid ""
+"Where the brain of this assistant is and how it is called: backend type, "
+"URL, key, model, timeouts. Several assistants may share one connection."
+msgstr ""
+
+#. module: woow_ai_contact
 #. odoo-python
 #: code:addons/woow_ai_contact/models/discuss_channel.py:0
-msgid "You do not have permission to use this AI contact."
+msgid "You do not have permission to use this AI assistant."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -1190,25 +1587,35 @@ msgid "another process"
 msgstr ""
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_usage_month__surface_type
+msgid "discuss (direct chats), livechat, or what the surface reports."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+msgid "e.g. Company LiteLLM"
+msgstr ""
+
+#. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
 msgid "e.g. Product Advisor"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid ""
 "files.example.com\n"
 "*.cdn.example.com"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid "https://litellm.example.com/v1 or https://n8n.example.com/webhook/…"
 msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_call_log__backend_type__n8n
-#: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_contact__backend_type__n8n
+#: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_connection__backend_type__n8n
 msgid "n8n webhook"
 msgstr ""
 

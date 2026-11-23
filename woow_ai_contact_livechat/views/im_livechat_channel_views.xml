@@ -6,7 +6,7 @@
         <field name="inherit_id" ref="im_livechat.im_livechat_channel_view_form"/>
         <field name="arch" type="xml">
             <xpath expr="//notebook" position="inside">
-                <page string="AI Contact" name="woow_ai_contact" groups="im_livechat.im_livechat_group_manager">
+                <page string="AI Assistant" name="woow_ai_contact" groups="im_livechat.im_livechat_group_manager">
                     <group>
                         <group>
                             <field name="woow_ai_enabled"/>
@@ -16,7 +16,7 @@
                         </group>
                         <group>
                             <div class="text-muted" colspan="2">
-                                The AI contact answers the visitors of this channel. An operator's message pauses it in
+                                The AI assistant answers the visitors of this channel. An operator's message pauses it in
                                 that conversation; operators type <code>/ai on</code> to resume it at once or
                                 <code>/ai off</code> to pause it. The backend should only use public data tools here
                                 (anonymous visitors).

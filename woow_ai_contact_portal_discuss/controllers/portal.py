@@ -16,7 +16,7 @@ class WoowAiPortalDiscussions(CustomerPortal):
     first in the combined portal controller, so these overrides apply."""
 
     def _woow_ai_partner_ids(self):
-        # archived contacts too: their chats keep their history
+        # archived assistants too: their chats keep their history
         return request.env['woow.ai.contact'].sudo().with_context(active_test=False).search([]).partner_id.ids
 
     def _portal_discussion_filters(self):
@@ -51,7 +51,7 @@ class WoowAiPortalDiscussions(CustomerPortal):
         return response
 
     def _woow_ai_contacts_to_start(self, search=None):
-        """AI contacts the user may use but has no open chat with (never
+        """AI assistants the user may chat with but has no open chat with (never
         opened, or closed): offered below the AI tab's list."""
         user = request.env.user
         contacts = request.env['woow.ai.contact']._contacts_for_user(user)
@@ -65,7 +65,7 @@ class WoowAiPortalDiscussions(CustomerPortal):
 
     @http.route()
     def portal_my_ai_contacts(self, **_kw):
-        # one portal entry: the AI contacts are a tab of the discussion list
+        # one portal entry: the AI assistants are a tab of the discussion list
         return request.redirect(AI_TAB_URL)
 
     def _woow_ai_portal_chat_url(self, chat):

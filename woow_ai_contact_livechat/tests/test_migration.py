@@ -87,17 +87,20 @@ class TestMigration(LivechatCase):
         self.assertNotEqual(self.chan_c.woow_ai_contact_id, contact)
         self.assertFalse(self.chan_d.woow_ai_contact_id)
         self.assertEqual(self.chan_d.woow_ai_migration_state, 'none')
+        connection = contact.connection_id
         self.assertEqual(contact.name, '小幫手')
-        self.assertEqual(contact.backend_type, 'openai')
-        self.assertEqual(contact.endpoint_url, 'https://litellm.example.com/v1')
-        self.assertTrue(contact.api_key_set)
-        self.assertEqual(contact._get_api_key(), LEGACY_KEY)
-        self.assertEqual(contact.model, 'm1')
+        self.assertEqual(connection.name, '小幫手 (AI Connection)')
+        self.assertEqual(connection.backend_type, 'openai')
+        self.assertEqual(connection.endpoint_url, 'https://litellm.example.com/v1')
+        self.assertTrue(connection.api_key_set)
+        self.assertEqual(connection._get_api_key(), LEGACY_KEY)
+        self.assertEqual(connection.model, 'm1')
         self.assertEqual(contact.system_prompt, '你是客服。\n\n' + PRODUCT_GUARD_NO_TOOLS)
-        self.assertEqual((contact.max_history, contact.max_retries, contact.error_message), (30, 2, '抱歉'))
-        self.assertEqual(contact.timeout_seconds, MIGRATED_TIMEOUT_SECONDS)
+        self.assertEqual((contact.max_history, connection.max_retries, contact.error_message), (30, 2, '抱歉'))
+        self.assertEqual(connection.timeout_seconds, MIGRATED_TIMEOUT_SECONDS)
         self.assertFalse(contact.allowed_group_ids)
-        self.assertFalse(contact.log_payload)
+        self.assertFalse(connection.log_payload)
+        self.assertNotEqual(self.chan_c.woow_ai_contact_id.connection_id, connection)
         self.assertEqual(contact.partner_id, self.bot_a)  # same bot: same name and avatar
         self.assertFalse(self.bot_a.active)
         self.assertEqual(self.chan_c.woow_ai_contact_id.name, 'AI 客服助理')
@@ -141,8 +144,8 @@ class TestMigration(LivechatCase):
         ICP.set_param('im_livechat_ai.api_key', False)
         self.Migration._prepare()
         contact = self.chan_a.woow_ai_contact_id
-        self.assertFalse(contact.endpoint_url)
-        self.assertFalse(contact.api_key_set)
+        self.assertFalse(contact.connection_id.endpoint_url)
+        self.assertFalse(contact.connection_id.api_key_set)
         self.assertIn('endpoint URL', self.chan_a.woow_ai_migration_note)
         with self.assertRaises(UserError):
             self._switch(self.chan_a)
@@ -151,8 +154,8 @@ class TestMigration(LivechatCase):
         # an n8n contact needs no signing secret (e.g. a public Chat Trigger); openai still needs its key
         self.Migration._prepare()
         contact = self.chan_a.woow_ai_contact_id
-        contact.write({'backend_type': 'n8n', 'endpoint_url': 'https://n8n.example.com/webhook/advisor/chat'})
-        self.assertFalse(contact.api_key_set)  # the openai key never becomes an n8n secret
+        contact.connection_id.write({'backend_type': 'n8n', 'endpoint_url': 'https://n8n.example.com/webhook/advisor/chat'})
+        self.assertFalse(contact.connection_id.api_key_set)  # the openai key never becomes an n8n secret
         self._switch(self.chan_a)
         self.assertEqual(self.chan_a.woow_ai_migration_state, 'switched')
         self.assertTrue(self.chan_a.woow_ai_enabled)
@@ -189,7 +192,7 @@ class TestMigration(LivechatCase):
         wizard = self.env['woow.ai.livechat.switch.wizard'].create({'livechat_channel_id': self.chan_a.id})
         with self.assertRaises(UserError):
             wizard.action_switch()
-        self.chan_a.woow_ai_contact_id.action_clear_api_key()
+        self.chan_a.woow_ai_contact_id.connection_id.action_clear_api_key()
         with self.assertRaises(UserError):
             self._switch(self.chan_a)
         with self.assertRaises(UserError):
@@ -388,11 +391,11 @@ class TestMigration(LivechatCase):
             self.Migration._finish()  # nothing switched yet
         Channel = self.env['im_livechat.channel']
         for channel in Channel.search([('woow_ai_migration_state', '=', 'staged')]):
-            contact = channel.woow_ai_contact_id
-            if not contact.endpoint_url:
-                contact.endpoint_url = 'https://litellm.example.com/v1'
-            if not contact.api_key_set:
-                contact.api_key = LEGACY_KEY
+            connection = channel.woow_ai_contact_id.connection_id
+            if not connection.endpoint_url:
+                connection.endpoint_url = 'https://litellm.example.com/v1'
+            if not connection.api_key_set:
+                connection.api_key = LEGACY_KEY
             self.Migration._switch(channel, price_regression_confirmed=True)
         self.env.cr.execute("UPDATE im_livechat_channel SET ai_enabled = FALSE")
         self.env.cr.execute("UPDATE im_livechat_ai_job SET state = 'skipped' WHERE state IN ('pending', 'running')")
@@ -420,10 +423,10 @@ class TestMigration(LivechatCase):
     def test_finish_blocked_by_running_1_1_0(self):
         self.Migration._prepare()
         for channel in self.env['im_livechat.channel'].search([('woow_ai_migration_state', '=', 'staged')]):
-            contact = channel.woow_ai_contact_id
-            contact.write({'endpoint_url': contact.endpoint_url or 'https://litellm.example.com/v1'})
-            if not contact.api_key_set:
-                contact.api_key = LEGACY_KEY
+            connection = channel.woow_ai_contact_id.connection_id
+            connection.write({'endpoint_url': connection.endpoint_url or 'https://litellm.example.com/v1'})
+            if not connection.api_key_set:
+                connection.api_key = LEGACY_KEY
             self.Migration._switch(channel, price_regression_confirmed=True)
         self.env.cr.execute("UPDATE im_livechat_channel SET ai_enabled = TRUE WHERE id = %s", (self.chan_d.id,))
         with self.assertRaises(UserError):

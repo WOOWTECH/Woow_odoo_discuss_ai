@@ -1,7 +1,7 @@
 /** @odoo-module */
-// No "Start a Call" / "Start a Video Call" in a chat with an AI contact: the
+// No "Start a Call" / "Start a Video Call" in a chat with an AI assistant: the
 // bot never answers a call. Odoo does the same for OdooBot (Thread.allowCalls);
-// AI contact partners have the "bot" presence (res.partner._compute_im_status).
+// AI assistant partners have the "bot" presence (res.partner._compute_im_status).
 import { Thread } from "@mail/core/common/thread_model";
 import { patch } from "@web/core/utils/patch";
 

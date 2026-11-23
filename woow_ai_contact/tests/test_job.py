@@ -91,7 +91,8 @@ class TestOpenAiJob(AiContactCase):
         self.assertFalse(log.response_payload)
 
     def test_optional_model_and_prompt(self):
-        self.contact.write({'model': False, 'system_prompt': False})
+        self.connection.model = False
+        self.contact.system_prompt = False
         chat = self.chat(self.portal)
         self.post(chat, self.portal, 'hi')
         with patch(BACKEND_POST, return_value=openai_ok()) as post:
@@ -131,7 +132,7 @@ class TestOpenAiJob(AiContactCase):
         self.assertEqual([m['content'] for m in messages[1:]], ['b', 'c'])
 
     def test_images_inlined_for_last_three_user_messages(self):
-        self.contact.document_mode = 'link'  # documents as signed links (test_documents covers the others)
+        self.connection.document_mode = 'link'  # documents as signed links (test_documents covers the others)
         chat = self.chat(self.internal)
         for i in range(4):
             att = self.attachment(chat, self.internal, name='p%s.png' % i)
@@ -282,7 +283,7 @@ class TestOpenAiJob(AiContactCase):
         self.assertEqual(job.state, 'done')
 
     def test_not_configured(self):
-        self.contact.action_clear_api_key()
+        self.connection.action_clear_api_key()
         chat = self.chat(self.internal)
         self.post(chat, self.internal, 'x')
         job = self.jobs(chat)
@@ -339,7 +340,7 @@ class TestOpenAiJob(AiContactCase):
         self.assertEqual(len(self.bot_messages(chat)), 1)
 
     def test_log_payload_redacted_and_erased(self):
-        self.contact.log_payload = True
+        self.connection.log_payload = True
         chat = self.chat(self.internal)
         att = self.attachment(chat, self.internal)
         self.post(chat, self.internal, 'look', attachments=att)
@@ -351,7 +352,7 @@ class TestOpenAiJob(AiContactCase):
         self.assertNotIn(base64.b64encode(TINY_PNG).decode(), log.request_payload)
         self.assertNotIn(TEST_KEY, log.request_payload)
         self.assertIn('nice picture', log.response_payload)
-        self.contact.log_payload = False
+        self.connection.log_payload = False
         self.assertFalse(log.request_payload)
         self.assertFalse(log.response_payload)
 
@@ -429,25 +430,27 @@ class TestN8nJob(AiContactCase):
         with patch(BACKEND_POST, return_value=http_response(200, {'output': 'a2'})) as post:
             run(self.jobs(chat)[-1])
         body = json.loads(post.call_args.kwargs['data'])
+        # 18.0.2.0.0 adds "surface" (additive: existing workflows ignore it)
         self.assertEqual(set(body), {'event', 'session_id', 'action', 'sessionId', 'chatInput', 'contact', 'user',
-                                     'channel', 'system_prompt', 'message', 'history', 'events'})
+                                     'channel', 'surface', 'system_prompt', 'message', 'history', 'events'})
+        self.assertEqual(body['surface'], {'type': 'discuss'})
         self.assertEqual((body['action'], body['sessionId'], body['chatInput']),
                          ('sendMessage', self.env['woow.ai.contact']._session_id(chat), '客廳想做燈光自動化，預算 3 萬'))
         self.assertEqual(body['chatInput'], body['message']['text'])
         self.assertEqual([(h['role'], h['text']) for h in body['history']], [('user', 'q1'), ('assistant', 'a1')])
 
     def test_timeout_capped_at_90_seconds(self):
-        self.n8n.timeout_seconds = 30
+        self.n8n_connection.timeout_seconds = 30
         _chat, _job, post = self.run_n8n({'reply': 'ok'})
         self.assertEqual(post.call_args.kwargs['timeout'], (10, 30))
-        self.n8n.timeout_seconds = 600
+        self.n8n_connection.timeout_seconds = 600
         _chat, _job, post = self.run_n8n({'reply': 'ok'}, user=self.internal)
         self.assertEqual(post.call_args.kwargs['timeout'], (10, 90))
 
     def test_unsigned_without_signing_secret(self):
         # a public n8n Chat Trigger checks no signature: no secret, no X-Woow-* headers
-        self.n8n.action_clear_api_key()
-        self.assertFalse(self.n8n.api_key_set)
+        self.n8n_connection.action_clear_api_key()
+        self.assertFalse(self.n8n_connection.api_key_set)
         chat, job, post = self.run_n8n({'output': '您好'}, text='你好')
         self.assertEqual(job.state, 'done', job.error)
         kwargs = post.call_args.kwargs
@@ -545,7 +548,7 @@ class TestN8nJob(AiContactCase):
         })
 
     def test_oversized_download_stays_link(self):
-        self.n8n.max_download_mb = 1
+        self.n8n_connection.max_download_mb = 1
         big = http_response(200, chunks=[b'x' * (600 * 1024), b'x' * (600 * 1024)])
         payload = {'reply': {'text': '![big](https://files.example.com/big.png)'}}
         with patch(MEDIA_GET, return_value=big):

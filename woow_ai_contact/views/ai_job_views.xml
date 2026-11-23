@@ -60,7 +60,7 @@
                 <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
                 <group expand="0" string="Group By">
                     <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
-                    <filter name="group_contact" string="AI Contact" context="{'group_by': 'contact_id'}"/>
+                    <filter name="group_contact" string="AI Assistant" context="{'group_by': 'contact_id'}"/>
                 </group>
             </search>
         </field>

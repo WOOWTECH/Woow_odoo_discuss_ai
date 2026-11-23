@@ -8,6 +8,8 @@ from odoo import Command
 from odoo.exceptions import AccessError
 from odoo.tests.common import HttpCase, new_test_user, tagged
 
+from .common import make_contact
+
 
 @tagged('post_install', '-at_install', 'woow_ai_contact')
 class TestAiContactSharing(HttpCase):
@@ -17,9 +19,8 @@ class TestAiContactSharing(HttpCase):
         super().setUpClass()
         cls.alice = new_test_user(cls.env, 'aish_alice', groups='base.group_portal', name='Portal Alice')
         cls.bob = new_test_user(cls.env, 'aish_bob', groups='base.group_portal', name='Portal Bob')
-        cls.contact = cls.env['woow.ai.contact'].create({
-            'name': 'Shared Advisor', 'backend_type': 'openai', 'endpoint_url': 'https://llm.example.com/v1',
-            'welcome_message': '歡迎'})
+        cls.contact = make_contact(cls.env, name='Shared Advisor', backend_type='openai',
+                                   endpoint_url='https://llm.example.com/v1', welcome_message='歡迎')
         cls.Job = cls.env['woow.ai.job']
 
     def setUp(self):
@@ -103,9 +104,8 @@ class TestAiContactSharing(HttpCase):
             self.assertFalse(form.portal_open_to_all)
 
     def test_shared_only_contact_partner_is_active(self):
-        contact = self.env['woow.ai.contact'].create({
-            'name': 'Only Shared', 'endpoint_url': 'https://llm.example.com/v1',
-            'allowed_group_ids': [Command.set([])], 'shared_user_ids': [Command.set([self.alice.id])]})
+        contact = make_contact(self.env, self.contact.connection_id, name='Only Shared',
+                               allowed_group_ids=[Command.set([])], shared_user_ids=[Command.set([self.alice.id])])
         self.assertTrue(contact.partner_id.active)
         self.assertTrue(contact._find_chat(self.alice.partner_id), 'chat created on create too')
         contact.shared_user_ids = [Command.clear()]

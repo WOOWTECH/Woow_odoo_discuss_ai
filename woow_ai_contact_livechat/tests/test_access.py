@@ -4,22 +4,21 @@
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests.common import tagged
 
-from .common import LivechatCase
+from .common import LivechatCase, make_contact
 
 
 @tagged('woow_ai_contact_livechat', 'post_install', '-at_install')
 class TestAccess(LivechatCase):
 
     def test_manager_sees_every_contact_but_not_the_backend(self):
-        internal_only = self.env['woow.ai.contact'].create({
-            'name': 'Internal Helper', 'endpoint_url': 'https://internal.example.com/v1'})
+        internal_only = make_contact(self.env, name='Internal Helper', endpoint_url='https://internal.example.com/v1')
         Contact = self.env['woow.ai.contact'].with_user(self.manager_user)
         found = Contact.search([])
         self.assertIn(self.contact, found)  # Live Chat only (no allowed groups)
         self.assertIn(internal_only, found)
         self.assertEqual(Contact.browse(self.contact.id).name, 'AI 客服助理')
         with self.assertRaises(AccessError):
-            Contact.browse(self.contact.id).read(['endpoint_url'])
+            Contact.browse(self.contact.id).read(['connection_id'])
         with self.assertRaises(AccessError):
             Contact.browse(self.contact.id).write({'name': 'renamed'})
 
@@ -37,7 +36,7 @@ class TestAccess(LivechatCase):
         self.assertEqual(values[0]['woow_ai_contact_id']['display_name'], 'AI 客服助理')
 
     def test_manager_configures_the_channel(self):
-        other = self.env['woow.ai.contact'].create({'name': 'Other', 'endpoint_url': 'https://o.example.com/v1'})
+        other = make_contact(self.env, name='Other', endpoint_url='https://o.example.com/v1')
         channel = self.livechat.with_user(self.manager_user)
         channel.write({'woow_ai_contact_id': other.id, 'woow_ai_pause_minutes': 10,
                        'woow_ai_handoff_keywords': '找真人'})

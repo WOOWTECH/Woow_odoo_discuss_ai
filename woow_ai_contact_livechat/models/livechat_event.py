@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Events of a Live Chat conversation the model must know as facts.
 
-The handoff notice and the paused notice are posted as the AI contact's bot,
+The handoff notice and the paused notice are posted as the AI assistant's bot,
 so in the history they looked like the model's own words: after "立即恢復
 AI" the model told the visitor that "已通知客服" was not true, although the
 operators really were alerted (real-LLM acceptance, 10-31). Each such notice,

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_woow_ai_usage_month_list" model="ir.ui.view">
+        <field name="name">woow.ai.usage.month.list</field>
+        <field name="model">woow.ai.usage.month</field>
+        <field name="arch" type="xml">
+            <list string="AI Usage" create="0" edit="0" delete="0">
+                <field name="month"/>
+                <field name="contact_id"/>
+                <field name="connection_id" optional="show"/>
+                <field name="surface_type"/>
+                <field name="scope_name" optional="show"/>
+                <field name="replies_ok" sum="Total"/>
+                <field name="replies_failed" sum="Total" optional="show"/>
+                <field name="prompt_tokens" sum="Total" optional="hide"/>
+                <field name="completion_tokens" sum="Total" optional="hide"/>
+                <field name="total_tokens" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_woow_ai_usage_month_search" model="ir.ui.view">
+        <field name="name">woow.ai.usage.month.search</field>
+        <field name="model">woow.ai.usage.month</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="contact_id"/>
+                <field name="connection_id"/>
+                <field name="surface_type"/>
+                <group expand="0" string="Group By">
+                    <filter name="group_month" string="Month" context="{'group_by': 'month:month'}"/>
+                    <filter name="group_contact" string="AI Assistant" context="{'group_by': 'contact_id'}"/>
+                    <filter name="group_connection" string="AI Connection" context="{'group_by': 'connection_id'}"/>
+                    <filter name="group_surface" string="Used In" context="{'group_by': 'surface_type'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_woow_ai_usage_month" model="ir.actions.act_window">
+        <field name="name">AI Usage</field>
+        <field name="res_model">woow.ai.usage.month</field>
+        <field name="view_mode">list</field>
+        <field name="groups_id" eval="[Command.set([ref('base.group_system')])]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No AI reply yet</p>
+            <p>Replies of the AI assistants per month (UTC), connection, place of use and scope: a reference
+                for invoicing by hand. Kept permanently; the call logs are kept 30 days.</p>
+        </field>
+    </record>
+</odoo>

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Live Chat channel: which AI contact answers its visitors, and the handoff settings.
+"""Live Chat channel: which AI assistant answers its visitors, and the handoff settings.
 
 Every field is prefixed ``woow_ai_``: during the migration im_livechat_ai
 1.1.0 is installed too and owns ``ai_enabled`` / ``ai_paused_until``; sharing
@@ -81,11 +81,11 @@ class ImLivechatChannel(models.Model):
 
     woow_ai_enabled = fields.Boolean(
         string='AI Replies', copy=False, groups=MANAGER_GROUP,
-        help='Visitor messages of this channel are answered by the AI contact.')
+        help='Visitor messages of this channel are answered by the AI assistant.')
     woow_ai_contact_id = fields.Many2one(
-        'woow.ai.contact', string='AI Contact', ondelete='restrict', groups=MANAGER_GROUP,
+        'woow.ai.contact', string='AI Assistant', ondelete='restrict', groups=MANAGER_GROUP,
         domain=[('active', '=', True)],
-        help='The AI contact that answers the visitors. Only system administrators see and change its '
+        help='The AI assistant that answers the visitors. Only system administrators see and change its '
              'backend. The backend should only use public data tools for Live Chat (channel type '
              '"livechat", guest visitors).')
     woow_ai_pause_minutes = fields.Integer(
@@ -138,9 +138,9 @@ class ImLivechatChannel(models.Model):
             if not channel.woow_ai_enabled:
                 continue
             if not channel.woow_ai_contact_id:
-                raise ValidationError(self.env._('Choose the AI contact that answers this channel.'))
+                raise ValidationError(self.env._('Choose the AI assistant that answers this channel.'))
             if not channel.woow_ai_contact_id.active:
-                raise ValidationError(self.env._('The AI contact of this channel is archived.'))
+                raise ValidationError(self.env._('The AI assistant of this channel is archived.'))
             if channel._woow_ai_legacy_enabled_now():
                 raise ValidationError(self.env._(
                     'im_livechat_ai still answers this channel. Use "Switch from im_livechat_ai" (system '
@@ -162,11 +162,11 @@ class ImLivechatChannel(models.Model):
     def write(self, vals):
         self._woow_ai_check_migration_write(vals)
         if vals.get('ai_enabled') and 'ai_enabled' in self._fields:
-            # im_livechat_ai turned on where an AI contact answers: refuse (never two answers)
+            # im_livechat_ai turned on where an AI assistant answers: refuse (never two answers)
             for channel in self.sudo():
                 if channel.woow_ai_enabled:
                     raise ValidationError(self.env._(
-                        'An AI contact answers this channel (AI Contact tab). Turn it off before turning on '
+                        'An AI assistant answers this channel (AI Assistant tab). Turn it off before turning on '
                         'im_livechat_ai.'))
         return super().write(vals)
 
@@ -189,7 +189,7 @@ class ImLivechatChannel(models.Model):
         return bool(row and row[0])
 
     def _woow_ai_answering_contact(self):
-        """AI contact answering this channel's visitors, or an empty recordset."""
+        """AI assistant answering this channel's visitors, or an empty recordset."""
         self.ensure_one()
         channel = self.sudo()
         contact = channel.woow_ai_contact_id

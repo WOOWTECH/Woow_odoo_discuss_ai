@@ -1,17 +1,22 @@
 # -*- coding: utf-8 -*-
 {
-    'name': 'AI Contacts for Discuss',
-    'version': '18.0.1.8.1',
+    'name': 'AI Assistants for Discuss',
+    'version': '18.0.2.0.0',
     'category': 'Productivity/Discuss',
-    'summary': 'Chat one-to-one with AI contacts (Hermes, LiteLLM, n8n) in Discuss and the portal',
+    'summary': 'Chat with AI assistants (Hermes, LiteLLM, n8n) in Discuss and the portal; shared AI connections',
     'description': """
-AI Contacts for Discuss
-=======================
+AI Assistants for Discuss
+=========================
 
-Internal and portal users chat one-to-one with "AI contacts" in Discuss.
-Each AI contact is a bot partner connected to an OpenAI compatible backend
-(Hermes, LiteLLM, any /v1/chat/completions) or an n8n webhook.
+Internal and portal users chat one-to-one with "AI assistants" in Discuss.
+An AI assistant is the persona (name, avatar, bot partner, prompt, messages,
+who may use it); it points to an AI connection: where the brain is, an OpenAI
+compatible backend (Hermes, LiteLLM, any /v1/chat/completions) or an n8n
+webhook, with its key and call settings (system administrators only).
 
+* AI connections: backend type, URL, write-only key, model, timeouts,
+  retries, streaming, documents; declared capabilities (data tools, memory,
+  Hermes locked baseline) and a readiness check; Test Connection
 * Durable reply queue: replies are produced by a scheduled action in the cron
   process (never in a web worker), one at a time per conversation, several
   conversations in parallel, recovered after a restart
@@ -23,12 +28,17 @@ Each AI contact is a bot partner connected to an OpenAI compatible backend
   links; Odoo converts nothing; files in
   AI replies are attached from allowlisted domains
 * Markdown replies (tables, lists, code) rendered to safe HTML
-* Push API: backends can message users first (one push key per AI contact)
-* Like OdooBot: the chats with the AI contacts a user may use are created
+* Push API: backends can message users first (one push key per AI assistant)
+* Like OdooBot: the chats with the AI assistants a user may use are created
   (pinned, unread welcome message) the first time they open Discuss or the
-  portal home; "Start a conversation" finds them; "bot" presence
+  portal home; "Start a conversation" finds them; "bot" presence. An
+  assistant can also be kept out of direct chats (for project chats)
+* Hooks for other surfaces (Live Chat, project chats): who asks, author
+  names in the history, which waiting questions a new one supersedes, the
+  surface sent to the backend, usage scope
 * Portal /my/ai entry; settings under Discuss > Configuration
-* Call logs for administrators (no conversation content unless enabled)
+* Call logs for administrators (no conversation content unless enabled) and
+  a permanent monthly usage summary (replies, tokens)
 
 See README.md and docs/PROTOCOL.md in the repository.
     """,
@@ -42,8 +52,10 @@ See README.md and docs/PROTOCOL.md in the repository.
         'security/security.xml',
         'data/data.xml',
         'views/ai_contact_views.xml',
+        'views/ai_connection_views.xml',
         'views/ai_job_views.xml',
         'views/ai_call_log_views.xml',
+        'views/ai_usage_views.xml',
         'views/menus.xml',
         'views/portal_templates.xml',
     ],

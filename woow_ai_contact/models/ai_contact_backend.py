@@ -1,8 +1,11 @@
 # -*- coding: utf-8 -*-
-"""Backend protocols of an AI contact: OpenAI compatible and n8n webhook.
+"""Backend protocols of an AI assistant: OpenAI compatible and n8n webhook.
 
-See docs/PROTOCOL.md for the wire format. No transaction is open during the
-HTTP call: the caller passes ``before_call`` (the job commits there).
+Everything about how the backend is called (type, URL, key, model, timeouts,
+retries, streaming, documents, content logging) is read from the assistant's
+AI connection (``contact.connection_id``, sudo). See docs/PROTOCOL.md for the
+wire format. No transaction is open during the HTTP call: the caller passes
+``before_call`` (the job commits there).
 
 The n8n request and answers are the same as im_livechat_ai 18.0.1.2.0, so one
 n8n workflow serves both modules: the body also carries the n8n Chat Trigger
@@ -329,19 +332,23 @@ class WoowAiContactBackend(models.Model):
                  'text': event['text']} for event in events]
 
     @api.model
-    def _openai_metadata(self, session_id, identity):
+    def _openai_metadata(self, session_id, identity, surface=None):
         """OpenAI ``metadata``: string keys and string values only (at most 16
         keys, 512 characters each, as the OpenAI API requires). Informational:
-        LiteLLM and Hermes do not pass it to the model."""
+        LiteLLM and Hermes do not pass it to the model. The surface
+        (``discuss.channel._woow_ai_surface_info``) comes first, flat, as
+        ``surface_<key>`` (e.g. ``surface_type``), then the identity as
+        ``odoo_<key>``; keys over the limit are left out."""
         metadata = {'session_id': session_id}
-        for key, value in identity.items():
-            if value in (None, '') or isinstance(value, (dict, list)):
-                continue
-            if isinstance(value, bool):
-                value = 'true' if value else 'false'
-            metadata['odoo_%s' % key] = str(value)[:METADATA_MAX_VALUE]
-            if len(metadata) >= METADATA_MAX_KEYS:
-                break
+        for prefix, values in (('surface', surface or {}), ('odoo', identity)):
+            for key, value in values.items():
+                if len(metadata) >= METADATA_MAX_KEYS:
+                    return metadata
+                if value in (None, '') or isinstance(value, (dict, list, tuple)):
+                    continue
+                if isinstance(value, bool):
+                    value = 'true' if value else 'false'
+                metadata['%s_%s' % (prefix, key)] = str(value)[:METADATA_MAX_VALUE]
         return metadata
 
     @api.model
@@ -481,7 +488,7 @@ class WoowAiContactBackend(models.Model):
                                     contact._events_system_text(events, identity)) if part]
         inline = self._inline_images(history)
         data_budget = INLINE_IMAGE_BUDGET - sum(len(uri) for uri in inline.values())
-        docs = self._inline_documents(history, contact.document_mode or 'link', data_budget)
+        docs = self._inline_documents(history, contact.connection_id.document_mode or 'link', data_budget)
         turns = []
         for position, entry in enumerate(history):
             lines = [entry['text']] if entry['text'] else []
@@ -513,28 +520,35 @@ class WoowAiContactBackend(models.Model):
         return messages + normalize_turns(turns)
 
     def _build_request(self, channel, history, trigger_message=None):
-        """Returns (url, headers, body bytes, payload for the call log)."""
+        """Returns (url, headers, body bytes, payload for the call log).
+
+        ``trigger_message`` (the message being answered) is passed to the
+        identity hook: in a channel with several people the requester is its
+        author."""
         self.ensure_one()
         contact = self.sudo()
-        api_key = contact._get_api_key()
-        endpoint = (contact.endpoint_url or '').strip()
-        if not endpoint or (contact.backend_type == 'openai' and not api_key):
+        connection = contact.connection_id.sudo()
+        if not connection or not connection.active:
+            raise BackendError('error', 'backend not configured (no active AI connection)')
+        api_key = connection._get_api_key()
+        endpoint = (connection.endpoint_url or '').strip()
+        if not endpoint or (connection.backend_type == 'openai' and not api_key):
             raise BackendError('error', 'backend not configured (endpoint URL or API key missing)')
         base_url = channel.get_base_url()
         session_id = self._session_id(channel)
-        identity = channel._woow_ai_identity(contact)
+        identity = channel._woow_ai_identity(contact, trigger_message)
         headers = {'Content-Type': 'application/json'}
-        if contact.backend_type == 'openai':
+        if connection.backend_type == 'openai':
             url = endpoint.rstrip('/') + '/chat/completions'
             headers['Authorization'] = 'Bearer %s' % api_key
             payload = {
                 'messages': contact._openai_messages(channel, history, identity, base_url),
                 'user': session_id,
-                'metadata': contact._openai_metadata(session_id, identity),
+                'metadata': contact._openai_metadata(session_id, identity, surface=channel._woow_ai_surface_info()),
             }
-            if (contact.model or '').strip():
-                payload = {'model': contact.model.strip(), **payload}
-            if contact.openai_stream:
+            if (connection.model or '').strip():
+                payload = {'model': connection.model.strip(), **payload}
+            if connection.openai_stream:
                 payload['stream'] = True
                 # usage of a streamed answer (a last chunk with empty "choices"):
                 # LiteLLM and OpenAI send it only when asked; servers that do not
@@ -588,6 +602,7 @@ class WoowAiContactBackend(models.Model):
             'contact': {'id': contact.id, 'name': contact.name},
             'user': identity,
             'channel': channel._woow_ai_channel_info(contact),
+            'surface': channel._woow_ai_surface_info(),
             'system_prompt': channel._woow_ai_system_prompt(contact, history) or '',
             'message': message,
             'history': [entry_json(e) for e in past],
@@ -805,7 +820,7 @@ class WoowAiContactBackend(models.Model):
             if error is None:
                 response.close()
             attempt += 1
-            _logger.info("AI contact %s: %s, retry %s/%s in %s s", self._ids, retry_reason, attempt,
+            _logger.info("AI assistant %s: %s, retry %s/%s in %s s", self._ids, retry_reason, attempt,
                          max_retries, wait)
             time.sleep(wait)
 
@@ -820,6 +835,7 @@ class WoowAiContactBackend(models.Model):
         """
         self.ensure_one()
         contact = self.sudo()
+        connection = contact.connection_id.sudo()
         trigger = job.message_id if job else None
         started = time.time()
         log = {'status': 'error', 'http_status': None, 'error': None, 'request': None, 'response': None,
@@ -828,12 +844,12 @@ class WoowAiContactBackend(models.Model):
         try:
             url, headers, body, payload = contact._build_request(channel, history, trigger)
             log['request'] = payload
-            total_timeout = contact.timeout_seconds or 300
-            backend_type = contact.backend_type
+            total_timeout = connection.timeout_seconds or 300
+            backend_type = connection.backend_type
             if backend_type == 'n8n':
                 total_timeout = min(total_timeout, N8N_MAX_TIMEOUT)
             stream = backend_type == 'openai' and bool(payload.get('stream'))
-            max_retries = contact.max_retries
+            max_retries = connection.max_retries
             contact_id = contact.id
             if before_call:
                 before_call()  # commits: no transaction stays open during the call
@@ -850,7 +866,7 @@ class WoowAiContactBackend(models.Model):
             try:
                 log['http_status'] = response.status_code
                 if response.status_code != 200:
-                    _logger.warning("AI contact %s: backend HTTP %s", contact_id, response.status_code)
+                    _logger.warning("AI assistant %s: backend HTTP %s", contact_id, response.status_code)
                     raise BackendError('http_error', 'HTTP %s' % response.status_code, response.status_code)
                 content_type = (response.headers.get('Content-Type') or '').lower()
                 if stream and 'text/event-stream' in content_type:
@@ -899,80 +915,12 @@ class WoowAiContactBackend(models.Model):
                 log['http_status'] = e.http_status
             result['error'] = str(e)
         except Exception as e:  # noqa: BLE001 - every failure becomes an error reply
-            _logger.exception("AI contact %s: backend call failed", contact.id)
+            _logger.exception("AI assistant %s: backend call failed", contact.id)
             log['status'], log['error'] = 'error', '%s: %s' % (type(e).__name__, e)
             result['error'] = log['error']
         duration_ms = int((time.time() - started) * 1000)
         result['call_log'] = contact._create_call_log(channel, job, log, duration_ms)
         return result
-
-    # --- Test connection (system administrators) ---
-
-    def action_test_connection(self):
-        """Check the backend without running the AI: openai ``GET {endpoint}/models``
-        (a chat completion would run a Hermes agent and its tools); n8n the
-        ping of im_livechat_ai 18.0.1.2.0, ``{"event": "ping", "contact": …,
-        "action": "loadPreviousSession", "sessionId": "woow-ai-ping-<id>"}``,
-        signed only when a signing secret is set (a Chat Trigger answers
-        loadPreviousSession without running the agent; any HTTP 200 is a
-        success). Only the HTTP status and a short sentence are shown, never
-        the upstream answer."""
-        self.ensure_one()
-        self._check_admin()
-        contact = self.sudo()
-        _ = self.env._
-        api_key = contact._get_api_key()
-        endpoint = (contact.endpoint_url or '').strip()
-        status = None
-        if not endpoint and contact.backend_type == 'n8n':
-            message, ok = _('Set the endpoint URL first.'), False
-        elif not endpoint or (contact.backend_type == 'openai' and not api_key):
-            message, ok = _('Set the endpoint URL and the API key first.'), False
-        else:
-            try:
-                if contact.backend_type == 'openai':
-                    response = requests.get(endpoint.rstrip('/') + '/models',
-                                            headers={'Authorization': 'Bearer %s' % api_key},
-                                            timeout=(CONNECT_TIMEOUT, TEST_TIMEOUT), allow_redirects=False)
-                else:
-                    body = _json_dumps({
-                        'event': 'ping',
-                        'contact': {'id': contact.id, 'name': contact.name or ''},
-                        'action': 'loadPreviousSession',
-                        'sessionId': 'woow-ai-ping-%s' % contact.id,
-                    }).encode()
-                    headers = {'Content-Type': 'application/json'}
-                    if api_key:
-                        headers.update(_signature_headers(api_key, body))
-                    response = requests.post(endpoint, data=body, headers=headers,
-                                             timeout=(CONNECT_TIMEOUT, TEST_TIMEOUT), allow_redirects=False)
-                status = response.status_code
-                response.close()
-            except requests.Timeout:
-                message, ok = _('The backend did not answer within %s seconds.', TEST_TIMEOUT), False
-            except requests.RequestException:
-                message, ok = _('Could not connect to the backend. Check the URL and the network policy.'), False
-            if status is not None:
-                ok = status == 200
-                if ok:
-                    message = _('Connection OK (HTTP %s).', status)
-                elif status in (401, 403):
-                    message = _('The backend refused the key or the signature (HTTP %s).', status)
-                elif status == 404:
-                    message = _('Endpoint not found (HTTP %s). Check the URL.', status)
-                else:
-                    message = _('The backend answered HTTP %s.', status)
-        _logger.info("AI contact %s: connection test by user %s: HTTP %s", contact.id, self.env.uid, status)
-        return {
-            'type': 'ir.actions.client',
-            'tag': 'display_notification',
-            'params': {
-                'title': _('Test Connection'),
-                'message': message,
-                'type': 'success' if ok else 'danger',
-                'sticky': False,
-            },
-        }
 
     # --- Call log ---
 
@@ -989,12 +937,24 @@ class WoowAiContactBackend(models.Model):
     def _create_call_log(self, channel, job, log, duration_ms, backend_type=None):
         self.ensure_one()
         contact = self.sudo()
+        connection = contact.connection_id.sudo()
         prompt_tokens, completion_tokens, total_tokens = usage_tokens(log.get('usage'))
+        surface, scope_model, scope_res_id = {}, False, False
+        if channel:
+            try:
+                surface = channel._woow_ai_surface_info() or {}
+                scope_model, scope_res_id = channel._woow_ai_usage_scope() or (False, False)
+            except Exception:  # noqa: BLE001 - a log must never break the reply
+                _logger.exception("AI assistant %s: no surface for the call log", contact.id)
         vals = {
             'contact_id': contact.id,
+            'connection_id': connection.id or False,
             'channel_id': channel.id if channel else False,
             'job_id': job.id if job else False,
-            'backend_type': backend_type or contact.backend_type,
+            'surface_type': surface.get('type') or False,
+            'scope_model': scope_model or False,
+            'scope_res_id': scope_res_id or False,
+            'backend_type': backend_type or connection.backend_type,
             'status': log['status'],
             'http_status': log['http_status'] or 0,
             'duration_ms': duration_ms,
@@ -1003,7 +963,7 @@ class WoowAiContactBackend(models.Model):
             'completion_tokens': completion_tokens,
             'total_tokens': total_tokens,
         }
-        if contact.log_payload:
+        if connection.log_payload:
             if log['request'] is not None:
                 vals['request_payload'] = _json_dumps(self._redact_payload(log['request']))[:MAX_LOG_PAYLOAD]
             if log['response'] is not None:
@@ -1012,5 +972,5 @@ class WoowAiContactBackend(models.Model):
             with self.env.cr.savepoint():
                 return self.env['woow.ai.call.log'].sudo().create(vals)
         except Exception:  # noqa: BLE001 - a log must never break the reply
-            _logger.exception("AI contact %s: could not create the call log", contact.id)
+            _logger.exception("AI assistant %s: could not create the call log", contact.id)
             return self.env['woow.ai.call.log']

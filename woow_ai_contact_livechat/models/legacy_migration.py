@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 """Staged migration from im_livechat_ai 1.1.0 (docs/LIVECHAT.md "Migration").
 
-1. Prepare (post_init_hook, "Prepare again"): AI contacts are created from the
+1. Prepare (post_init_hook, "Prepare again"): AI assistants are created from the
    1.1.0 settings and every 1.1.0 channel is linked to one of them, AI off,
    state "staged". im_livechat_ai keeps answering: installing is not switching
    (its product tools would disappear at once).
 2. Switch (per channel, system administrator, price regression confirmed):
-   1.1.0 off, AI contact on (as 1.1.0 was), running pauses and fresh pending
+   1.1.0 off, AI assistant on (as 1.1.0 was), running pauses and fresh pending
    jobs moved; reversible with "Switch back" while 1.1.0 is installed.
 3. Finish: every channel switched, nothing left running in 1.1.0; the shared
    bot partner's xmlid is handed to this module and the 1.1.0 system
@@ -82,7 +82,7 @@ def _clamp(value, low, high, default):
 
 class WoowAiLivechatMigration(models.AbstractModel):
     _name = 'woow.ai.livechat.migration'
-    _description = 'AI Contacts: migration from im_livechat_ai'
+    _description = 'AI Assistants: migration from im_livechat_ai'
 
     # --- State of im_livechat_ai ---
 
@@ -159,7 +159,7 @@ class WoowAiLivechatMigration(models.AbstractModel):
 
     @api.model
     def _prepare(self, raise_if_unavailable=False):
-        """Link every 1.1.0 channel to an AI contact (AI off). Idempotent.
+        """Link every 1.1.0 channel to an AI assistant (AI off). Idempotent.
 
         Returns:
             dict: {im_livechat.channel id: woow.ai.contact id} of the channels prepared now
@@ -184,7 +184,7 @@ class WoowAiLivechatMigration(models.AbstractModel):
             channel = Channel.browse(row['id'])
             if channel.woow_ai_contact_id:
                 if channel.woow_ai_migration_state == 'none':
-                    # a Live Chat manager picked an AI contact before prepare could run
+                    # a Live Chat manager picked an AI assistant before prepare could run
                     channel.with_context(woow_ai_migration=True).write(self._adopt_vals(row, channel))
                     prepared[channel.id] = channel.woow_ai_contact_id.id
                 continue
@@ -210,11 +210,11 @@ class WoowAiLivechatMigration(models.AbstractModel):
 
     @api.model
     def _adopt_vals(self, row, channel):
-        """Migration state of a 1.1.0 channel whose AI contact was set by hand
+        """Migration state of a 1.1.0 channel whose AI assistant was set by hand
         (its contact and handoff settings are kept): staged while 1.1.0 still
         answers it, switched when 1.1.0 is off there (nothing left to switch)."""
         legacy_on = bool(row['ai_enabled'])
-        note = self.env._('Found on %(date)s (UTC) with the AI contact "%(name)s" already set by hand: kept. '
+        note = self.env._('Found on %(date)s (UTC) with the AI assistant "%(name)s" already set by hand: kept. '
                           'im_livechat_ai answered this channel: %(answer)s.',
                           date=fields.Datetime.to_string(fields.Datetime.now()),
                           name=channel.woow_ai_contact_id.name,
@@ -228,29 +228,35 @@ class WoowAiLivechatMigration(models.AbstractModel):
 
     @api.model
     def _create_contact(self, row, key, base_url, api_key):
+        """An AI assistant (Live Chat only) and its own AI connection from the 1.1.0 settings."""
         model, prompt, name, error_message, max_history, max_retries = key
-        vals = {
-            'name': name,
+        connection = self.env['woow.ai.connection'].sudo().create({
+            'name': self.env._('%(name)s (AI Connection)', name=name),
             'description': self.env._('Live Chat AI migrated from im_livechat_ai.'),
             'backend_type': 'openai',
             'endpoint_url': base_url or False,
             'model': model or False,
-            'system_prompt': '\n\n'.join(part for part in (prompt, PRODUCT_GUARD_NO_TOOLS) if part),
-            'max_history': max_history,
             'max_retries': max_retries,
             'timeout_seconds': MIGRATED_TIMEOUT_SECONDS,
             'openai_stream': True,
+            'log_payload': False,
+        })
+        if api_key:
+            connection._set_api_key(api_key)  # SQL only, never logged
+        vals = {
+            'name': name,
+            'description': self.env._('Live Chat AI migrated from im_livechat_ai.'),
+            'connection_id': connection.id,
+            'system_prompt': '\n\n'.join(part for part in (prompt, PRODUCT_GUARD_NO_TOOLS) if part),
+            'max_history': max_history,
             'error_message': error_message or False,
             'welcome_message': False,
             'allowed_group_ids': [Command.clear()],  # Live Chat only: no direct chats
-            'log_payload': False,
         }
         partner = self._reusable_bot_partner(row['ai_bot_partner_id'])
         if partner:
             vals['partner_id'] = partner.id  # same name and avatar: visitors see the same bot
         contact = self.env['woow.ai.contact'].sudo().create(vals)
-        if api_key:
-            contact._set_api_key(api_key)  # SQL only, never logged
         contact._sync_partner_active()
         return contact
 
@@ -272,7 +278,7 @@ class WoowAiLivechatMigration(models.AbstractModel):
     @api.model
     def _channel_vals(self, row, contact, base_url, api_key):
         keywords = row['ai_handoff_keywords']
-        notes = [self.env._('Prepared from im_livechat_ai on %(date)s (UTC): AI contact "%(name)s" (id %(id)s).',
+        notes = [self.env._('Prepared from im_livechat_ai on %(date)s (UTC): AI assistant "%(name)s" (id %(id)s).',
                             date=fields.Datetime.to_string(fields.Datetime.now()), name=contact.name, id=contact.id)]
         notes.append(self.env._('im_livechat_ai answered this channel: %(answer)s.',
                                 answer=self.env._('yes') if row['ai_enabled'] else self.env._('no')))
@@ -283,15 +289,15 @@ class WoowAiLivechatMigration(models.AbstractModel):
                                     'with [[handoff]]). Add phrases in "AI Handoff Phrases" only if you want a '
                                     'pre-filter.'))
         if row['ai_product_lookup'] or row['ai_product_lookup'] is None:
-            notes.append(self.env._('The channel used the 1.1.0 product tools. The new contact has none: its prompt '
+            notes.append(self.env._('The channel used the 1.1.0 product tools. The new AI assistant has none: its prompt '
                                     'forbids quoting prices until the backend looks them up (Hermes / n8n with Odoo '
                                     'MCP); run the price regression before switching.'))
         notes.append(self.env._('Not migrated: temperature, max tokens (set them in the backend / LiteLLM).'))
         if not base_url:
-            notes.append(self.env._('Fill in the endpoint URL of the AI contact (the 1.1.0 URL was empty or not '
+            notes.append(self.env._('Fill in the endpoint URL of the AI connection (the 1.1.0 URL was empty or not '
                                     'https).'))
         if not api_key:
-            notes.append(self.env._('Fill in the API key of the AI contact (1.1.0 had none).'))
+            notes.append(self.env._('Fill in the API key of the AI connection (1.1.0 had none).'))
         return {
             'woow_ai_contact_id': contact.id,
             'woow_ai_enabled': False,
@@ -309,7 +315,7 @@ class WoowAiLivechatMigration(models.AbstractModel):
 
     @api.model
     def _switch(self, channel, price_regression_confirmed=False):
-        """Hand one channel from im_livechat_ai to its AI contact (one transaction).
+        """Hand one channel from im_livechat_ai to its AI assistant (one transaction).
 
         Returns:
             dict: moved (jobs moved), busy (conversations 1.1.0 was answering: their waiting
@@ -323,9 +329,11 @@ class WoowAiLivechatMigration(models.AbstractModel):
             raise UserError(self.env._('Confirm that the price regression passed on the new backend first.'))
         contact = channel.woow_ai_contact_id
         if not contact or not contact.active:
-            raise UserError(self.env._('The channel has no active AI contact.'))
-        if not (contact.endpoint_url or '').strip() or (contact.backend_type == 'openai' and not contact.api_key_set):
-            raise UserError(self.env._('Fill in the endpoint URL and the API key of the AI contact "%(name)s" first.',
+            raise UserError(self.env._('The channel has no active AI assistant.'))
+        connection = contact.sudo().connection_id
+        if not (connection.endpoint_url or '').strip() or (connection.backend_type == 'openai'
+                                                          and not connection.api_key_set):
+            raise UserError(self.env._('Fill in the endpoint URL and the API key of the AI connection of "%(name)s" first.',
                                        name=contact.name))
         cr = self.env.cr
         self.env.flush_all()
@@ -346,7 +354,7 @@ class WoowAiLivechatMigration(models.AbstractModel):
             self.env['discuss.channel'].invalidate_model(['woow_ai_paused_until'])
         moved, busy = self._move_legacy_jobs(channel, contact)
         note = self.env._('Switched on %(date)s (UTC) by %(user)s: AI %(state)s, %(moved)s job(s) moved '
-                          '(%(busy)s conversation(s) answered by the AI contact once im_livechat_ai is done).',
+                          '(%(busy)s conversation(s) answered by the AI assistant once im_livechat_ai is done).',
                           date=fields.Datetime.to_string(fields.Datetime.now()), user=self.env.user.name,
                           state=self.env._('on') if channel.woow_ai_enabled else self.env._('off'),
                           moved=moved, busy=busy)
@@ -367,7 +375,7 @@ class WoowAiLivechatMigration(models.AbstractModel):
         right now (its session lock is held) cannot be taken over: its running
         job is left alone, but it will be skipped anyway when a newer 1.1.0
         job exists (``_has_newer_job`` counts every state), so the waiting
-        jobs are moved too and the AI contact answers them after 1.1.0 is
+        jobs are moved too and the AI assistant answers them after 1.1.0 is
         done (woow.ai.job waits while the 1.1.0 lock is held and does not
         repeat what a 1.1.0 reply already covered, see the bridge's
         woow.ai.job).

@@ -1,10 +1,14 @@
 # -*- coding: utf-8 -*-
-"""AI contacts: a bot partner people chat with in Discuss, and its backend.
+"""AI assistants (technical name ``woow.ai.contact``, formerly "AI contacts"):
+the persona people chat with in Discuss, and a bot partner it posts as.
 
-Backend connection fields are restricted to system administrators. The API
-key is write-only: it lives in an SQL-only column (``api_key_secret``, not an
-ORM field), so no read, search, export or form ever returns it. The push key
-is stored as a SHA-256 hash only and shown once when generated.
+The assistant holds the persona (name, avatar, bot partner, system prompt,
+welcome and error messages, history length) and who may use it in Discuss
+(allowed groups, shared users, direct chats). Where its brain is and how it is
+called (backend type, URL, key, model, timeouts...) is its AI connection
+(``woow.ai.connection``, models/ai_connection.py), readable by system
+administrators only. The push key is stored as a SHA-256 hash only and shown
+once when generated.
 """
 
 import hashlib
@@ -16,6 +20,7 @@ from urllib.parse import urlsplit
 
 from odoo import api, fields, models, SUPERUSER_ID
 from odoo.exceptions import AccessError, ValidationError
+from odoo.tools import sql
 
 from ..tools import media
 
@@ -23,12 +28,6 @@ _logger = logging.getLogger(__name__)
 
 DEFAULT_MAX_HISTORY = 50
 MAX_MAX_HISTORY = 200
-DEFAULT_TIMEOUT = 300
-MAX_TIMEOUT = 3600
-DEFAULT_MAX_DOWNLOAD_MB = 20
-MAX_DOWNLOAD_MB = 100
-DEFAULT_MAX_RETRIES = 1
-MAX_MAX_RETRIES = 2
 PUSH_KEY_PREFIX = 'wpk_'
 BOT_CATEGORY_XMLID = 'woow_ai_contact.partner_category_ai_contact'
 
@@ -69,108 +68,65 @@ def endpoint_url_allowed(url):
 
 class WoowAiContact(models.Model):
     _name = 'woow.ai.contact'
-    _description = 'AI Contact'
+    _description = 'AI Assistant'
     _inherit = ['image.mixin']
     _order = 'sequence, id'
 
     name = fields.Char(string='Name', required=True, translate=False)
-    description = fields.Text(string='Description', help='Shown to users in the AI contact lists.')
+    description = fields.Text(string='Description', help='Shown to users in the AI assistant lists.')
     active = fields.Boolean(default=True)
     sequence = fields.Integer(default=10)
     partner_id = fields.Many2one(
         'res.partner', string='Bot Partner', readonly=True, copy=False,
         ondelete='restrict', index=True,
-        help='Partner the AI posts as. Created automatically; name and avatar follow the AI contact.',
+        help='Partner the AI posts as. Created automatically; name and avatar follow the AI assistant.',
+    )
+    connection_id = fields.Many2one(
+        'woow.ai.connection', string='AI Connection', required=True, ondelete='restrict', index=True,
+        groups='base.group_system',
+        help='Where the brain of this assistant is and how it is called: backend type, URL, key, model, '
+             'timeouts. Several assistants may share one connection.',
     )
     allowed_group_ids = fields.Many2many(
         'res.groups', 'woow_ai_contact_res_groups_rel', 'contact_id', 'group_id',
         string='Allowed Groups', groups='base.group_system',
         default=lambda self: self._default_allowed_groups(),
-        help='Users in one of these groups can chat with this AI contact. Empty: nobody can open a '
-             'direct chat (the AI contact is then only used by bridges such as Live Chat) and its bot '
+        help='Users in one of these groups can chat with this AI assistant. Empty: nobody can open a '
+             'direct chat (the AI assistant is then only used by bridges such as Live Chat) and its bot '
              'partner stays archived.',
     )
     shared_user_ids = fields.Many2many(
         'res.users', 'woow_ai_contact_shared_user_rel', 'contact_id', 'user_id',
         string='Shared With', groups='base.group_system', copy=False,
         domain=[('active', '=', True)],
-        help='Single users (typically portal customers) who may chat with this AI contact, in addition to '
+        help='Single users (typically portal customers) who may chat with this AI assistant, in addition to '
              'the Allowed Groups. A user added here gets the chat at once (with the welcome message); a user '
              'removed (with no allowed group) no longer sees the chat and gets no AI answer.',
     )
+    discuss_direct_chat = fields.Boolean(
+        string='Direct Chats in Discuss', default=True, groups='base.group_system',
+        help='Allowed users chat with this AI assistant in Discuss direct messages and on the portal. Off: '
+             'no direct chat is created, it is not offered in "Start a conversation" nor on the portal, and '
+             'it only answers where a bridge uses it (for example project chats or Live Chat).',
+    )
     portal_open_to_all = fields.Boolean(
         compute='_compute_portal_open_to_all', groups='base.group_system',
-        help='The Portal group is allowed: every portal user can chat with this AI contact.')
+        help='The Portal group is allowed: every portal user can chat with this AI assistant.')
 
-    # --- Backend (system administrators only) ---
-    backend_type = fields.Selection(
-        [('openai', 'OpenAI compatible (Hermes, LiteLLM)'), ('n8n', 'n8n webhook')],
-        string='Backend', required=True, default='openai', groups='base.group_system',
-    )
-    endpoint_url = fields.Char(
-        string='Endpoint URL', groups='base.group_system',
-        help='OpenAI compatible: the base URL ending in /v1 (…/chat/completions is added). '
-             'n8n: the full production webhook URL (a Chat Trigger: …/webhook/<id>/chat). Must be https, '
-             'except localhost and *.svc.cluster.local.',
-    )
-    api_key = fields.Char(
-        string='API Key', compute='_compute_api_key', inverse='_inverse_api_key',
-        store=False, groups='base.group_system', copy=False,
-        help='OpenAI compatible (required): sent as "Authorization: Bearer". n8n (optional): the signing '
-             'secret of the X-Woow-Signature HMAC (never sent); without one requests are not signed, e.g. '
-             'for a public n8n Chat Trigger. Leave empty to keep the current key; the saved key is never '
-             'shown again. Changing the endpoint host or the backend type removes the saved key, so it is '
-             'never sent to another server: enter it again.',
-    )
-    api_key_set = fields.Boolean(string='API Key Configured', compute='_compute_api_key',
-                                 groups='base.group_system')
-    model = fields.Char(string='Model', groups='base.group_system',
-                        help='OpenAI compatible backends only. Leave empty to use the backend default.')
+    # --- Persona (system administrators only) ---
     system_prompt = fields.Text(string='System Prompt', groups='base.group_system',
                                 help='Optional. Leave empty to let the backend decide the role.')
     max_history = fields.Integer(string='History Messages', default=DEFAULT_MAX_HISTORY,
                                  groups='base.group_system',
                                  help='Most recent messages sent as context (1-200).')
-    timeout_seconds = fields.Integer(string='Timeout (seconds)', default=DEFAULT_TIMEOUT,
-                                     groups='base.group_system',
-                                     help='Total time allowed for one answer (5-3600 seconds). n8n: at most '
-                                          '90 seconds per call (Cloudflare cuts at about 100 seconds; long '
-                                          'workflows answer {"skip": true} and push the reply later).')
-    openai_stream = fields.Boolean(
-        string='Stream Replies', default=True, groups='base.group_system',
-        help='OpenAI compatible backends only: ask for a streamed (SSE) answer. Bytes keep flowing while '
-             'the backend works, so proxies such as Cloudflare (about 100 seconds without data) do not '
-             'cut long answers. The call fails when no data arrives for 30 seconds.')
-    max_retries = fields.Integer(
-        string='Retries', default=DEFAULT_MAX_RETRIES, groups='base.group_system',
-        help='Retries (0-2) when the connection fails or the backend answers HTTP 429 or 503, after 3 '
-             'and 10 seconds. Read timeouts and other HTTP errors are never retried: the backend may '
-             'already be running tools.')
-    document_mode = fields.Selection(
-        [('file', 'Send the files to the model'),
-         ('link', 'Download links only')],
-        string='Documents Users Send', default='file', required=True, groups='base.group_system',
-        help='OpenAI compatible backends only: how the documents users send (PDF, docx, xlsx, xls, csv, txt, md, '
-             'json) reach the model. "Send the files": each document is sent as it is, as a file part with its '
-             'own type (LiteLLM and OpenAI read PDF, Word and Excel files); Odoo converts nothing. "Download '
-             'links only": a signed 1-hour link; use it for Hermes, which refuses file parts (HTTP 400) and '
-             'whose agent can fetch the link itself. Images are always sent inline. Size limits: '
-             'docs/PROTOCOL.md.')
     welcome_message = fields.Text(string='Welcome Message', groups='base.group_system',
                                   help='Posted by the AI when a user opens the conversation for the first time.')
     error_message = fields.Text(string='Error Message', groups='base.group_system',
                                 help='Posted when the backend fails. Empty: a default message.')
-    download_domains = fields.Text(
-        string='Download Domains', groups='base.group_system',
-        help='Files linked in AI replies are downloaded and attached only from these hosts. '
-             'One per line: an exact host name or *.example.com.',
-    )
-    max_download_mb = fields.Integer(string='Max File Size (MB)', default=DEFAULT_MAX_DOWNLOAD_MB,
-                                     groups='base.group_system')
     onboarded_user_ids = fields.Many2many(
         'res.users', 'woow_ai_contact_onboarded_user_rel', 'contact_id', 'user_id',
         string='Onboarded Users', readonly=True, copy=False, groups='base.group_system',
-        help='Users whose direct chat with this AI contact was already created (or found) once. The chat is '
+        help='Users whose direct chat with this AI assistant was already created (or found) once. The chat is '
              'created automatically only for allowed users not in this list, the first time they open Discuss '
              'or the portal home: a chat they unpinned never comes back by itself.',
     )
@@ -178,11 +134,6 @@ class WoowAiContact(models.Model):
                                 groups='base.group_system')
     push_key_hint = fields.Char(string='Push Key', readonly=True, copy=False,
                                 groups='base.group_system')
-    log_payload = fields.Boolean(
-        string='Log Request Content', groups='base.group_system',
-        help='Debugging only: store the request and response content in the call logs. '
-             'They contain private conversations. Turning it off erases stored content.',
-    )
     call_log_count = fields.Integer(compute='_compute_call_log_count', groups='base.group_system')
     job_runner_info = fields.Text(string='Reply Processing', compute='_compute_job_runner_info',
                                   groups='base.group_system',
@@ -190,12 +141,8 @@ class WoowAiContact(models.Model):
     job_runner_warning = fields.Boolean(compute='_compute_job_runner_info', groups='base.group_system')
 
     _sql_constraints = [
-        ('partner_uniq', 'unique(partner_id)', 'Each bot partner can belong to one AI contact only.'),
+        ('partner_uniq', 'unique(partner_id)', 'Each bot partner can belong to one AI assistant only.'),
     ]
-
-    def init(self):
-        # SQL-only column: never an ORM field, so never returned by any read.
-        self.env.cr.execute("ALTER TABLE woow_ai_contact ADD COLUMN IF NOT EXISTS api_key_secret VARCHAR")
 
     @api.depends('allowed_group_ids')
     def _compute_portal_open_to_all(self):
@@ -210,67 +157,30 @@ class WoowAiContact(models.Model):
         """Internal users only (QA C): administrators add portal users explicitly."""
         return self.env.ref('base.group_user', raise_if_not_found=False) or self.env['res.groups']
 
-    # --- API key (write-only) ---
-
-    def _compute_api_key(self):
-        keys = self._get_api_keys()
-        for contact in self:
-            contact.api_key = False
-            contact.api_key_set = bool(keys.get(contact.id))
-
-    def _inverse_api_key(self):
-        for contact in self:
-            new_key = (contact.api_key or '').strip()
-            if new_key:
-                contact._check_admin()
-                contact._set_api_key(new_key)
-        self.invalidate_recordset(['api_key', 'api_key_set'])
-
-    def _set_api_key(self, key):
-        self.ensure_one()
-        self.flush_recordset()
-        self.env.cr.execute("UPDATE woow_ai_contact SET api_key_secret = %s WHERE id = %s",
-                            (key or None, self.id))
-        _logger.info("AI contact %s: API key updated by user %s", self.id, self.env.uid)
-
-    def _get_api_keys(self):
-        ids = [i for i in self.ids if isinstance(i, int)]
-        if not ids:
-            return {}
-        self.env.cr.execute("SELECT id, api_key_secret FROM woow_ai_contact WHERE id IN %s", (tuple(ids),))
-        return dict(self.env.cr.fetchall())
-
-    def _get_api_key(self):
-        self.ensure_one()
-        return self._get_api_keys().get(self.id) or ''
-
-    def action_clear_api_key(self):
-        # Public action_* methods are reachable over XML-RPC/JSON-RPC: return
-        # True, never None (XML-RPC cannot marshal None).
-        self._check_admin()
-        for contact in self:
-            contact._set_api_key(False)
-        self.invalidate_recordset(['api_key_set'])
-        return True
-
     def _check_admin(self):
         if not self.env.su and not self.env.user.has_group('base.group_system'):
-            raise AccessError(self.env._('Only system administrators can change AI contact connections.'))
+            raise AccessError(self.env._('Only system administrators can change AI assistants.'))
+
+    def action_test_connection(self):
+        """Test this assistant's AI connection (the n8n ping names the assistant, as before 18.0.2.0.0)."""
+        self.ensure_one()
+        self._check_admin()
+        return self.sudo().connection_id._test_connection(contact=self.sudo())
 
     # --- List / form (QA C: the action opened by URL by any internal user) ---
 
     @api.model
     def _woow_ai_ui_allowed(self):
-        """True when the current user may open the AI contact list and form
+        """True when the current user may open the AI assistant list and form
         (the web client's reads). Core: system administrators. Users chat with
-        AI contacts through Discuss and the portal, which never read them
+        AI assistants through Discuss and the portal, which never read them
         through these methods; bridges may allow more (Live Chat managers
-        pick the AI contact of a channel)."""
+        pick the AI assistant of a channel)."""
         return self.env.su or self.env.user.has_group('base.group_system')
 
     def _woow_ai_check_ui(self):
         if not self._woow_ai_ui_allowed():
-            raise AccessError(self.env._('Only system administrators can open the AI contacts.'))
+            raise AccessError(self.env._('Only system administrators can open the AI assistants.'))
 
     @api.model
     def web_search_read(self, domain, specification, offset=0, limit=None, order=None, count_limit=None):
@@ -290,32 +200,17 @@ class WoowAiContact(models.Model):
 
     # --- Constraints ---
 
-    @api.constrains('endpoint_url')
-    def _check_endpoint_url(self):
-        for contact in self.sudo():
-            url = (contact.endpoint_url or '').strip()
-            if url and not endpoint_url_allowed(url):
-                raise ValidationError(self.env._(
-                    'The endpoint URL must use https (plain http is only allowed for localhost '
-                    'and *.svc.cluster.local).'))
-
-    @api.constrains('max_history', 'timeout_seconds', 'max_download_mb', 'max_retries')
+    @api.constrains('max_history')
     def _check_limits(self):
         for contact in self.sudo():
             if not 1 <= contact.max_history <= MAX_MAX_HISTORY:
                 raise ValidationError(self.env._('History messages must be between 1 and 200.'))
-            if not 5 <= contact.timeout_seconds <= MAX_TIMEOUT:
-                raise ValidationError(self.env._('The timeout must be between 5 and 3600 seconds.'))
-            if not 1 <= contact.max_download_mb <= MAX_DOWNLOAD_MB:
-                raise ValidationError(self.env._('The maximum file size must be between 1 and 100 MB.'))
-            if not 0 <= contact.max_retries <= MAX_MAX_RETRIES:
-                raise ValidationError(self.env._('Retries must be between 0 and 2.'))
 
     @api.constrains('partner_id')
     def _check_partner(self):
         for contact in self.sudo():
             if contact.partner_id and contact.partner_id.with_context(active_test=False).user_ids:
-                raise ValidationError(self.env._('The bot partner of an AI contact cannot be a user.'))
+                raise ValidationError(self.env._('The bot partner of an AI assistant cannot be a user.'))
 
     # --- Bot partner ---
 
@@ -336,11 +231,16 @@ class WoowAiContact(models.Model):
 
     def _partner_should_be_active(self):
         """The bot partner is active only while people can chat with it directly:
-        an archived AI contact, or one without allowed groups (only used by
-        bridges such as Live Chat), keeps it archived (no chat search hit)."""
+        an archived AI assistant, one without direct chats in Discuss, or one
+        without allowed groups and shared users (only used by bridges such as
+        Live Chat or project chats) keeps it archived: no chat search hit, no
+        mention suggestion. An archived bot partner still posts and is read
+        where a bridge answers with it (Odoo reads message authors and channel
+        members with sudo; Live Chat assistants work like that)."""
         self.ensure_one()
         contact = self.sudo()
-        return bool(contact.active and (contact.allowed_group_ids or contact.shared_user_ids))
+        return bool(contact.active and contact.discuss_direct_chat
+                    and (contact.allowed_group_ids or contact.shared_user_ids))
 
     def _sync_partner_active(self):
         for contact in self.sudo():
@@ -360,36 +260,16 @@ class WoowAiContact(models.Model):
             contact._open_chats_for(contact.shared_user_ids)
         return contacts
 
-    def _key_target_changes(self, vals):
-        """True when `vals` sends this contact's saved key to another server
-        (other scheme / host / port, endpoint removed) or uses it in another
-        way (backend type changed: an n8n signing secret must never become a
-        Bearer token) without giving a new key."""
-        self.ensure_one()
-        contact = self.sudo()
-        if (vals.get('api_key') or '').strip():
-            return False
-        if 'backend_type' in vals and vals['backend_type'] != contact.backend_type:
-            return True
-        if 'endpoint_url' in vals:
-            old = endpoint_origin(contact.endpoint_url)
-            return bool(old) and endpoint_origin(vals['endpoint_url']) != old
-        return False
-
     def write(self, vals):
-        access_changed = bool({'allowed_group_ids', 'shared_user_ids'} & set(vals))
+        access_changed = bool({'allowed_group_ids', 'shared_user_ids', 'discuss_direct_chat'} & set(vals))
         shared_before = {contact.id: contact.shared_user_ids for contact in self.sudo()} if access_changed else {}
-        drop_key = self.browse()
-        if {'endpoint_url', 'backend_type'} & set(vals):
-            keys = self._get_api_keys()
-            drop_key = self.filtered(lambda c: keys.get(c.id) and c._key_target_changes(vals))
+        direct_before = {contact.id: contact.discuss_direct_chat for contact in self.sudo()} \
+            if 'discuss_direct_chat' in vals else {}
+        moved = self.sudo().filtered(lambda c: c.connection_id.id != vals['connection_id']) \
+            if vals.get('connection_id') else self.browse()
         res = super().write(vals)
-        for contact in drop_key:
-            contact._set_api_key(False)
-            _logger.warning("AI contact %s: saved API key removed because the endpoint host or the backend "
-                            "type changed (user %s)", contact.id, self.env.uid)
-        if drop_key:
-            self.invalidate_recordset(['api_key', 'api_key_set'])
+        if moved:
+            moved._drop_legacy_key()
         if {'name', 'image_1920'} & set(vals):
             for contact in self.sudo():
                 if contact.partner_id:
@@ -397,23 +277,35 @@ class WoowAiContact(models.Model):
                     if 'image_1920' in vals:
                         partner_vals['image_1920'] = contact.image_1920 or False
                     contact.partner_id.write(partner_vals)
-        if 'log_payload' in vals and not vals['log_payload']:
-            self.env['woow.ai.call.log'].sudo()._erase_payloads(self.ids)
         if access_changed or 'active' in vals:
             self._sync_partner_active()
         if access_changed:
             for contact in self.sudo():
-                contact._open_chats_for(contact.shared_user_ids - shared_before.get(contact.id, self.env['res.users']))
+                newly = contact.shared_user_ids - shared_before.get(contact.id, self.env['res.users'])
+                if contact.discuss_direct_chat and not direct_before.get(contact.id, True):
+                    newly = contact.shared_user_ids  # direct chats turned on again: shared chats come back
+                contact._open_chats_for(newly)
             self.sudo()._hide_chats_without_access()
-        if vals.get('active'):
-            # archived again later: its chats get the archived note once more
+        reopened = vals.get('active') or vals.get('discuss_direct_chat')
+        if reopened:
+            # archived (or direct chats turned off) again later: its chats get the note once more
             chats = self.env['discuss.channel'].sudo().search([
                 ('channel_type', '=', 'chat'), ('woow_ai_inactive_notice_sent', '=', True),
                 ('channel_member_ids.partner_id', 'in', self.sudo().partner_id.ids)])
             chats.write({'woow_ai_inactive_notice_sent': False})
-        if {'active', 'timeout_seconds'} & set(vals):
+        if {'active', 'connection_id'} & set(vals):
             self.env['woow.ai.job']._runner_cache_clear()
         return res
+
+    def _drop_legacy_key(self):
+        """Remove the 18.0.1.x copy of the key kept for a rollback
+        (``woow_ai_contact.api_key_secret``, upgraded databases only): it no
+        longer belongs to the assistant's connection."""
+        cr = self.env.cr
+        ids = [i for i in self.ids if isinstance(i, int)]
+        if ids and sql.column_exists(cr, 'woow_ai_contact', 'api_key_secret'):
+            cr.execute("UPDATE woow_ai_contact SET api_key_secret = NULL WHERE id IN %s AND api_key_secret IS NOT NULL",
+                       (tuple(ids),))
 
     def copy_data(self, default=None):
         vals_list = super().copy_data(default=default)
@@ -433,7 +325,7 @@ class WoowAiContact(models.Model):
             'push_key_hash': hash_push_key(key),
             'push_key_hint': key[:8] + '…' + key[-4:],
         })
-        _logger.info("AI contact %s: push key regenerated by user %s", self.id, self.env.uid)
+        _logger.info("AI assistant %s: push key regenerated by user %s", self.id, self.env.uid)
         return {
             'type': 'ir.actions.act_window',
             'name': self.env._('Push Key'),
@@ -447,12 +339,12 @@ class WoowAiContact(models.Model):
     def action_revoke_push_key(self):
         self._check_admin()
         self.sudo().write({'push_key_hash': False, 'push_key_hint': False})
-        _logger.info("AI contact(s) %s: push key revoked by user %s", self.ids, self.env.uid)
+        _logger.info("AI assistant(s) %s: push key revoked by user %s", self.ids, self.env.uid)
         return True
 
     @api.model
     def _find_by_push_key(self, key):
-        """Active AI contact whose push key is `key`, else an empty recordset."""
+        """Active AI assistant whose push key is `key`, else an empty recordset."""
         if not key or not key.startswith(PUSH_KEY_PREFIX):
             return self.browse()
         digest = hash_push_key(key)
@@ -464,28 +356,38 @@ class WoowAiContact(models.Model):
     # --- Access ---
 
     def _user_allowed(self, user):
-        """True when `user` (res.users) may chat with this AI contact."""
+        """True when `user` (res.users) may use this AI assistant: an allowed
+        group or shared with them. Where they may use it is up to the surface:
+        Discuss direct chats also need ``discuss_direct_chat``
+        (_direct_chat_allowed); bridges apply their own rules."""
         self.ensure_one()
         if not user or not user.active or user._is_public():
             return False
         contact = self.sudo()
         return bool(contact.allowed_group_ids & user.sudo().groups_id) or user in contact.shared_user_ids
 
+    def _direct_chat_allowed(self, user):
+        """True when `user` may chat with this AI assistant in a Discuss direct
+        chat (and on the portal): direct chats are on and the user is allowed."""
+        self.ensure_one()
+        return bool(self.sudo().discuss_direct_chat) and self._user_allowed(user)
+
     def _open_chats_for(self, users):
-        """Sharing: `users` just got this AI contact; their chat is created
+        """Sharing: `users` just got this AI assistant; their chat is created
         (welcome message, unread) or pinned again, so it is in their Discuss /
         portal list at once instead of on their next visit."""
         self.ensure_one()
-        if not self.active or not self.partner_id:
+        if not self.active or not self.partner_id or not self.sudo().discuss_direct_chat:
             return
         for user in users:
-            if self._user_allowed(user):
+            if self._direct_chat_allowed(user):
                 self._get_or_create_chat(user)
 
     def _hide_chats_without_access(self):
-        """Unpin the chats of people who may no longer use this AI contact
-        (sharing removed, group removed): the chat leaves their lists (history
-        kept) and the AI refuses to answer them."""
+        """Unpin the chats of people who may no longer chat with this AI
+        assistant (sharing removed, group removed, direct chats turned off):
+        the chat leaves their lists (history kept) and the AI no longer
+        answers them there."""
         now = fields.Datetime.now()
         for contact in self:
             if not contact.partner_id:
@@ -498,7 +400,7 @@ class WoowAiContact(models.Model):
                 users = member.partner_id.with_context(active_test=False).user_ids
                 # (archiving is not a loss of access: the chat stays and the AI
                 # answers with the archived note, see _woow_ai_inactive_note)
-                if users and not any(contact._user_allowed(user) for user in users):
+                if users and not any(contact._direct_chat_allowed(user) for user in users):
                     # later than the last activity, else Odoo still counts it
                     # as pinned (is_pinned compares with >=, to the second)
                     last = max(filter(None, [now, member.last_interest_dt, member.channel_id.last_interest_dt]))
@@ -508,12 +410,13 @@ class WoowAiContact(models.Model):
 
     @api.model
     def _contacts_for_user(self, user):
-        contacts = self.sudo().search([])
-        return contacts.filtered(lambda c: c._user_allowed(user))
+        """Active AI assistants `user` may chat with directly (portal lists)."""
+        contacts = self.sudo().search([('discuss_direct_chat', '=', True)])
+        return contacts.filtered(lambda c: c._direct_chat_allowed(user))
 
     @api.model
     def _contact_for_partners(self, partner_ids):
-        """Active or archived AI contact whose bot partner is one of `partner_ids`, else empty."""
+        """Active or archived AI assistant whose bot partner is one of `partner_ids`, else empty."""
         ids = [pid for pid in partner_ids or [] if isinstance(pid, int)]
         if not ids:
             return self.sudo().browse()
@@ -522,10 +425,10 @@ class WoowAiContact(models.Model):
     # --- Onboarding (decisions 30-36: like OdooBot) ---
 
     def _mark_onboarded(self, user):
-        """Add `user` to the onboarded users of these contacts.
+        """Add `user` to the onboarded users of these assistants.
 
         Returns:
-            woow.ai.contact: the contacts `user` was newly added to. ``ON CONFLICT
+            woow.ai.contact: the assistants `user` was newly added to. ``ON CONFLICT
             DO NOTHING`` on the (contact, user) primary key: a concurrent request
             onboarding the same pair waits for the other transaction, then gets
             nothing (or a serialization failure, retried by Odoo), so only one
@@ -547,12 +450,13 @@ class WoowAiContact(models.Model):
 
     @api.model
     def _contacts_to_onboard(self, user):
-        """Active AI contacts `user` may use whose chat was never created for them."""
+        """Active AI assistants `user` may chat with directly whose chat was never created for them."""
         if not user or not user.active or user._is_public():
             return self.sudo().browse()
         group_ids = user.sudo().groups_id.ids
         return self.sudo().search([
             ('partner_id', '!=', False),
+            ('discuss_direct_chat', '=', True),
             '|', ('allowed_group_ids', 'in', group_ids), ('shared_user_ids', 'in', [user.id]),
             ('onboarded_user_ids', 'not in', [user.id]),
         ])
@@ -560,7 +464,7 @@ class WoowAiContact(models.Model):
     @api.model
     def _onboard_user(self, user):
         """Create the pinned chat (with the welcome message, unread) of `user` with
-        every AI contact they may use and were never onboarded to, once per
+        every AI assistant they may chat with and were never onboarded to, once per
         (user, contact). An existing chat (opened before, possibly unpinned) is
         left as it is: the pair is only marked as onboarded.
 
@@ -572,7 +476,7 @@ class WoowAiContact(models.Model):
         if not pending:
             return chats
         for contact in pending._mark_onboarded(user):
-            if not contact._user_allowed(user):
+            if not contact._direct_chat_allowed(user):
                 continue
             if contact._find_chat(user.partner_id):
                 continue
@@ -580,13 +484,13 @@ class WoowAiContact(models.Model):
             if created:
                 chats |= chat
         if chats:
-            _logger.info("AI contacts: user %s onboarded, %s chat(s) created", user.id, len(chats))
+            _logger.info("AI assistants: user %s onboarded, %s chat(s) created", user.id, len(chats))
         return chats
 
     # --- Direct chat ---
 
     def _find_chat(self, partner):
-        """Existing chat between `partner` and this AI contact, or empty."""
+        """Existing chat between `partner` and this AI assistant, or empty."""
         self.ensure_one()
         Channel = self.env['discuss.channel'].sudo()
         bot = self.sudo().partner_id
@@ -612,12 +516,12 @@ class WoowAiContact(models.Model):
         return Channel.browse(row[0]) if row else Channel
 
     def _get_or_create_chat(self, user):
-        """Find or create the direct chat of `user` with this AI contact.
+        """Find or create the direct chat of `user` with this AI assistant.
 
         The chat is pinned for the user (an unpinned chat is pinned again) and
-        the user counts as onboarded for this contact (no automatic chat later).
+        the user counts as onboarded for this assistant (no automatic chat later).
         On creation the welcome message (if any) is posted by the AI: it is
-        unread for the user. Access (allowed groups) is checked by the caller.
+        unread for the user. Access (_direct_chat_allowed) is checked by the caller.
 
         Returns:
             tuple: (discuss.channel (sudo), created: bool)
@@ -677,7 +581,7 @@ class WoowAiContact(models.Model):
         lines = []
         if info['mode'] == 'cron':
             lines.append(env._('Replies are processed in the background by the scheduled action '
-                               '"AI Contacts: Run AI Replies", outside the web workers (at most %(n)s '
+                               '"AI Assistants: Run AI Replies", outside the web workers (at most %(n)s '
                                'conversations at a time).', n=env['ir.config_parameter'].sudo().get_param(
                                    'woow_ai_contact.max_concurrency') or 4))
         else:
@@ -691,7 +595,7 @@ class WoowAiContact(models.Model):
             'no_cron_runner': env._('No cron runner was found: max_cron_threads is 0 in this server, or it '
                                     'runs with --stop-after-init, and no other process ran the scheduled action '
                                     'recently.'),
-            'cron_limit_too_low': env._('The cron time limit (%(limit)s s) is shorter than the longest AI contact '
+            'cron_limit_too_low': env._('The cron time limit (%(limit)s s) is shorter than the longest AI connection '
                                         'timeout plus margins (%(required)s s). Set limit_time_real_cron to at least '
                                         '%(required)s to process replies in the cron runner.',
                                         limit=limit, required=info['required']),
@@ -711,7 +615,7 @@ class WoowAiContact(models.Model):
             lines.append(env._('Warning: the cron runner has %(threads)s cron thread(s) for %(dbs)s database(s), so '
                                'other scheduled actions (and databases) wait while replies run; each pass therefore '
                                'starts new replies for at most 60 seconds. max_cron_threads = 2 or more, and one '
-                               'cron process per database with AI contacts, is recommended.',
+                               'cron process per database with AI assistants, is recommended.',
                                threads=info.get('cron_threads'), dbs=info.get('dbs')))
         text = '\n'.join(lines)
         warning = info['reason'] in ('no_cron_runner', 'cron_limit_too_low', 'forced_cron_limit_too_low')

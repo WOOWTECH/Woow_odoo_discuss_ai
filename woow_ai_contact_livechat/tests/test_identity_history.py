@@ -10,7 +10,7 @@ from odoo.tests.common import new_test_user, tagged
 from odoo.addons.woow_ai_contact.tests.common import TINY_PDF, TINY_PNG
 from odoo.addons.woow_ai_contact_livechat.models.discuss_channel import OPERATOR_SYSTEM_NOTE
 
-from .common import BACKEND_POST, TEST_KEY, LivechatCase, http_response, openai_ok
+from .common import BACKEND_POST, TEST_KEY, LivechatCase, http_response, make_contact, openai_ok
 
 
 @tagged('woow_ai_contact_livechat', 'post_install', '-at_install')
@@ -188,9 +188,8 @@ class TestIdentity(LivechatCase):
             self.assertNotIn(forbidden, dumped)
 
     def test_n8n_channel_object(self):
-        n8n = self.env['woow.ai.contact'].create({
-            'name': 'Flow', 'backend_type': 'n8n', 'endpoint_url': 'https://n8n.example.com/webhook/x',
-            'api_key': TEST_KEY, 'allowed_group_ids': [(5, 0, 0)]})
+        n8n = make_contact(self.env, name='Flow', backend_type='n8n', endpoint_url='https://n8n.example.com/webhook/x',
+                           api_key=TEST_KEY, allowed_group_ids=[(5, 0, 0)])
         self.livechat.woow_ai_contact_id = n8n
         guest = self.new_guest()
         session = self.new_session(guest=guest)
@@ -274,7 +273,7 @@ class TestLinksAndFiles(LivechatCase):
         self.assertIn('spec.pdf', parts['text']['text'])
         self.assertEqual(parts['file']['file']['filename'], 'spec.pdf')  # document_mode file (default)
         # document_mode link: the signed link
-        self.contact.document_mode = 'link'
+        self.connection.document_mode = 'link'
         self.post(session, self.visitor, '再看一次')
         with patch(BACKEND_POST, return_value=openai_ok('好')) as post:
             self.run_job(self.jobs(session)[-1])

@@ -20,7 +20,7 @@ from odoo.addons.woow_ai_contact.models import ai_job
 from odoo.addons.woow_ai_contact.models.ai_job import LOCK_NAMESPACE
 from odoo.addons.woow_ai_contact.tools.dispatcher import BUSY, FAILED, Dispatcher
 
-from .common import BACKEND_POST, AiContactCase, openai_ok, refused
+from .common import BACKEND_POST, AiContactCase, make_contact, openai_ok, refused
 
 CRON_INFO = {'mode': 'cron', 'reason': 'cron_runner', 'forced': False, 'server': 'prefork', 'cron_limit': 900,
              'required': 430, 'max_timeout': 300, 'cron_runner': 'local'}
@@ -258,7 +258,9 @@ class TestDispatchModel(AiContactCase):
         self.assertEqual(cron.code.strip(), 'model._cron_run_jobs()')
         self.assertEqual((cron.interval_number, cron.interval_type), (1, 'minutes'))
         self.assertFalse(self.env.ref('woow_ai_contact.ir_cron_recover_ai_jobs', raise_if_not_found=False))
-        self.assertFalse(self.env['ir.cron'].search([('code', '=', 'model._cron_recover_jobs()')]))
+        # (im_livechat_ai has its own recovery cron with the same code)
+        self.assertFalse(self.env['ir.cron'].with_context(active_test=False).search(
+            [('code', '=', 'model._cron_recover_jobs()'), ('model_id.model', '=', 'woow.ai.job')]))
 
     def test_http_path_starts_no_thread_when_a_cron_runner_exists(self):
         chat = self.chat(self.internal)
@@ -290,8 +292,8 @@ class TestDispatchModel(AiContactCase):
         ICP = self.env['ir.config_parameter'].sudo()
         base = {'workers': 2, 'max_cron_threads': 1, 'stop_after_init': False,
                 'limit_time_real': 120, 'limit_time_real_cron': 900}
-        self.contact.timeout_seconds = 300
-        self.n8n.timeout_seconds = 200
+        self.connection.timeout_seconds = 300
+        self.n8n_connection.timeout_seconds = 200
         with patch.object(odoo_module, 'current_test', None), patch.dict(config.options, base):
             info = Job._compute_job_runner()
             self.assertEqual((info['mode'], info['reason'], info['cron_runner']), ('cron', 'cron_runner', 'local'))
@@ -351,8 +353,8 @@ class TestDispatchModel(AiContactCase):
         threads, cron pod threaded), the web pod judged the mode from its own
         config: same settings, cron in the cron pod but thread in the web pod."""
         Job = self.Job
-        self.contact.timeout_seconds = 300
-        self.n8n.timeout_seconds = 60
+        self.connection.timeout_seconds = 300
+        self.n8n_connection.timeout_seconds = 60
         settings = {'limit_time_real': 120, 'limit_time_real_cron': 400, 'stop_after_init': False}
         with patch.object(odoo_module, 'current_test', None):
             with patch.dict(config.options, dict(settings, workers=0, max_cron_threads=2)):
@@ -442,7 +444,7 @@ class TestDispatchModel(AiContactCase):
         self.assertEqual(compute.call_count, 2)
         self.assertEqual(logger.info.call_count, 1)  # same mode: logged once
         # a timeout change is seen at once
-        self.contact.timeout_seconds = 120
+        self.connection.timeout_seconds = 120
         self.assertNotIn(db, ai_job._runner_cache)
 
     def test_runner_shown_on_the_form(self):
@@ -453,7 +455,7 @@ class TestDispatchModel(AiContactCase):
         with self.runner(CRON_INFO):
             self.contact.invalidate_recordset(['job_runner_info', 'job_runner_warning'])
             self.assertFalse(self.contact.job_runner_warning)
-            self.assertIn('AI Contacts: Run AI Replies', self.contact.job_runner_info)
+            self.assertIn('AI Assistants: Run AI Replies', self.contact.job_runner_info)
             self.assertIn('900', self.contact.job_runner_info)
             self.assertNotIn('Warning: the cron runner', self.contact.job_runner_info)
         with self.runner(dict(CRON_INFO, shared=True, cron_threads=1, dbs=1)):
@@ -589,8 +591,8 @@ class TestDispatchModel(AiContactCase):
         self.assertEqual(Job._dispatch_candidates(exclude={a1.id}, limit=2, slots=2)[0], [n1.id])
         # ... but may with more slots, after the other contact
         self.assertEqual(Job._dispatch_candidates(exclude={a1.id}, limit=3, slots=4)[0], [n1.id, a2.id])
-        # one active contact: nothing to keep a slot for
-        self.n8n.active = False
+        # one active contact: nothing to keep a slot for (a copy of a live database has other assistants)
+        self.env['woow.ai.contact'].search([('id', '!=', self.contact.id)]).write({'active': False})
         self.env.flush_all()
         self.assertEqual(Job._dispatch_candidates(exclude={a1.id}, limit=2, slots=2)[0], [n1.id, a2.id])
 
@@ -658,8 +660,8 @@ class TestDispatchModel(AiContactCase):
 
     def test_settings(self):
         Job = self.Job
-        self.contact.timeout_seconds = 300
-        self.n8n.timeout_seconds = 300
+        self.connection.timeout_seconds = 300
+        self.n8n_connection.timeout_seconds = 300
         info = dict(CRON_INFO, max_timeout=300)
         thread = threading.current_thread()
         db_one = {'db_name': self.env.cr.dbname, 'max_cron_threads': 2}
@@ -782,7 +784,7 @@ class TestJobQueries(AiContactCase):
         chat = self.chat(self.internal, contact)
         self.fill(chat, count)
         job = self.jobs(chat)[-1]
-        reply = openai_ok('ok') if contact.backend_type == 'openai' else None
+        reply = openai_ok('ok') if contact.connection_id.backend_type == 'openai' else None
         if reply is None:
             from .common import http_response
             reply = http_response(200, {'reply': {'text': 'ok'}})
@@ -794,12 +796,12 @@ class TestJobQueries(AiContactCase):
     def test_history_attachments_no_n_plus_one(self):
         for contact in (self.contact, self.n8n):
             small = self.job_queries(contact, 2)
-            other = self.env['woow.ai.contact'].create({
-                'name': 'Big %s' % contact.backend_type, 'backend_type': contact.backend_type,
-                'endpoint_url': contact.endpoint_url, 'api_key': 'k', 'openai_stream': False})
+            backend_type = contact.connection_id.backend_type
+            other = make_contact(self.env, name='Big %s' % backend_type, backend_type=backend_type,
+                                 endpoint_url=contact.connection_id.endpoint_url, api_key='k', openai_stream=False)
             big = self.job_queries(other, 12)
             self.assertLessEqual(big - small, 2, '%s: %s queries for 2 messages, %s for 12' % (
-                contact.backend_type, small, big))
+                backend_type, small, big))
 
     def test_post_reply_files_batched(self):
         from .common import TINY_PNG

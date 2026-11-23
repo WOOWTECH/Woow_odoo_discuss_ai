@@ -5,18 +5,18 @@ Flow:
   user message_post
     -> discuss.channel._notify_thread creates a woow.ai.job in the SAME
        transaction as the message (state pending, due after the debounce)
-    -> the HTTP request only triggers the cron "AI Contacts: Run AI Replies"
+    -> the HTTP request only triggers the cron "AI Assistants: Run AI Replies"
        (ir.cron._trigger: a NOTIFY after commit wakes a cron worker at once);
        no thread is started in the web process
     -> the cron callback is a dispatcher (tools/dispatcher.py): it runs the
        due jobs on a bounded pool of threads INSIDE the cron process (one
        thread per conversation, ``woow_ai_contact.max_concurrency``, default
-       4, each with its own cursor; shared fairly between AI contacts),
+       4, each with its own cursor; shared fairly between AI assistants),
        keeps fetching newly due jobs while replies run (every
        DISPATCH_POLL_SECONDS, one query), stops starting new ones (also
        inside a conversation's chain) when its claiming window is used
        (derived from the cron time limit minus what the pass used, the
-       longest AI contact timeout and a margin; short on a shared cron
+       longest AI connection timeout and a margin; short on a shared cron
        worker) or the server is stopping, JOINS its threads and triggers
        itself again when work is left. A cron worker only recycles between
        passes, so no reply is ever cut by a recycling web worker any more.
@@ -27,16 +27,23 @@ Flow:
        recently, --stop-after-init, tests) or the cron time limit is too short
        for the longest timeout, the job runs in a postcommit thread of the
        process that created it (see _job_runner; the mode is logged once and
-       shown on the AI contact form)
+       shown on the AI assistant form)
     -> the job runs under a per-channel PostgreSQL advisory lock, so only
        one job per discuss.channel is processed at a time, across all
        processes; a conversation whose lock is busy is left alone and retried
     -> before calling the backend and again before posting, a job that has a
        newer job in the same channel is marked skipped; the newest job
-       answers with the full conversation as context. A job whose channel is
-       no longer answered by its AI contact (archived, AI turned off, contact
-       changed) is skipped too. The checks before posting run with the
-       channel row locked
+       answers with the full conversation as context. A channel with several
+       people may use the supersede policy "author" instead
+       (discuss.channel._woow_ai_supersede_policy): only a newer job of the
+       same author supersedes a job, jobs are answered oldest first and each
+       with the conversation up to its own message. A job whose channel is
+       no longer answered by its AI assistant (archived, AI turned off,
+       assistant changed) is skipped too. The checks before posting run with
+       the channel row locked
+    -> a posted reply (or the error message of a failed one) is counted in
+       the permanent monthly usage (woow.ai.usage.month) in the same
+       transaction
     -> while the backend answers, the bot member shows "typing" (refreshed
        every TYPING_REFRESH_SECONDS), switched off when the reply is posted
   The same cron (every minute) re-queues jobs left pending/running after a
@@ -69,6 +76,7 @@ from odoo.modules.registry import Registry
 from odoo.tools import config
 
 from ..tools.dispatcher import BUSY, FAILED, Dispatcher
+from .discuss_channel import SUPERSEDE_AUTHOR
 
 _logger = logging.getLogger(__name__)
 
@@ -240,7 +248,7 @@ def _report_runner_state(cr):
                 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, write_date = EXCLUDED.write_date
             """, (STATE_PARAM, json.dumps(_local_runner_view(), sort_keys=True), SUPERUSER_ID, SUPERUSER_ID))
     except Exception:  # noqa: BLE001
-        _logger.warning("AI contacts: could not report the cron runner state", exc_info=True)
+        _logger.warning("AI assistants: could not report the cron runner state", exc_info=True)
         return
     _state_written[cr.dbname] = time.monotonic()
 
@@ -333,7 +341,7 @@ def _job_worker(db_name, job_id, wait=True):
                 return
             job_id, first, wait = next_id, False, True
     except Exception:  # noqa: BLE001 - a background thread must never die loudly
-        _logger.exception("AI contact job worker failed (job %s)", job_id)
+        _logger.exception("AI assistant job worker failed (job %s)", job_id)
 
 
 def _recovery_worker(db_name, job_ids):
@@ -441,7 +449,7 @@ class _TypingHub:
                         if member:
                             member._notify_typing(True)
             except Exception:  # noqa: BLE001 - typing is cosmetic
-                _logger.warning("AI contact: typing refresh failed (%s)", db_name, exc_info=True)
+                _logger.warning("AI assistant: typing refresh failed (%s)", db_name, exc_info=True)
             with self._lock:
                 for key in db_keys:
                     if key in self._entries:
@@ -454,12 +462,12 @@ _typing_hub = _TypingHub()
 class WoowAiJob(models.Model):
     """One AI reply to produce for one message (the reply queue)."""
     _name = 'woow.ai.job'
-    _description = 'AI Contact Reply Job'
+    _description = 'AI Assistant Reply Job'
     _order = 'id desc'
 
     channel_id = fields.Many2one('discuss.channel', string='Conversation', required=True,
                                  ondelete='cascade', index=True, readonly=True)
-    contact_id = fields.Many2one('woow.ai.contact', string='AI Contact', required=True,
+    contact_id = fields.Many2one('woow.ai.contact', string='AI Assistant', required=True,
                                  ondelete='cascade', index=True, readonly=True)
     kind = fields.Selection([('reply', 'AI Reply'), ('handoff', 'Human Handoff')], string='Type',
                             default='reply', required=True, readonly=True)
@@ -531,7 +539,7 @@ class WoowAiJob(models.Model):
                     threading.Thread(target=_job_worker, args=(db_name, job_id),
                                      name='woow_ai_contact.job.%s' % job_id, daemon=False).start()
                 except Exception:  # noqa: BLE001 - the cron recovers the job
-                    _logger.exception("Could not start AI contact job %s", job_id)
+                    _logger.exception("Could not start AI assistant job %s", job_id)
 
         start_ai_job_threads.woow_ai_job_ids = job_ids
         self.env.cr.postcommit.add(start_ai_job_threads)
@@ -560,7 +568,7 @@ class WoowAiJob(models.Model):
         not --stop-after-init / tests, or a cron process reported in the
         last HEARTBEAT_MINUTES: crons run in another process, whose server
         type and time limit are then used) and its time limit fits the
-        longest AI contact timeout; otherwise "thread". Cached per database
+        longest AI connection timeout; otherwise "thread". Cached per database
         for RUNNER_CACHE_SECONDS; logged once per change."""
         db_name = self.env.cr.dbname
         cached = _runner_cache.get(db_name)
@@ -575,7 +583,7 @@ class WoowAiJob(models.Model):
             _runner_logged[db_name] = (info['mode'], info['reason'])
             log = _logger.warning if info['reason'] in ('cron_limit_too_low', 'forced_cron_limit_too_low',
                                                          'no_cron_runner') else _logger.info
-            log("AI contacts (%s): replies run in %s mode (%s; cron limit %s s, needed %s s, "
+            log("AI assistants (%s): replies run in %s mode (%s; cron limit %s s, needed %s s, "
                 "longest timeout %s s)", db_name, info['mode'], info['reason'], info['cron_limit'] or 'none',
                 info['required'], info['max_timeout'])
         return info
@@ -591,7 +599,11 @@ class WoowAiJob(models.Model):
         forced = (self.env['ir.config_parameter'].sudo().get_param(RUNNER_PARAM) or 'auto').strip().lower()
         if forced not in ('cron', 'thread'):
             forced = 'auto'
-        cr.execute("SELECT max(timeout_seconds) FROM woow_ai_contact WHERE active")
+        # the longest timeout of the AI connections the active assistants use
+        cr.execute("""
+            SELECT max(n.timeout_seconds) FROM woow_ai_connection n
+             WHERE n.active AND EXISTS (SELECT 1 FROM woow_ai_contact c WHERE c.connection_id = n.id AND c.active)
+        """)
         max_timeout = (cr.fetchone() or [None])[0] or 300
         local = (config.get('max_cron_threads') or 0) > 0 and not config.get('stop_after_init') \
             and not getattr(odoo_module, 'current_test', False)
@@ -668,9 +680,43 @@ class WoowAiJob(models.Model):
         return (job.run_after - fields.Datetime.now()).total_seconds()
 
     @api.model
+    def _channel_policy(self, channel_id):
+        """Supersede policy of a conversation (discuss.channel._woow_ai_supersede_policy)."""
+        channel = self.env['discuss.channel'].sudo().browse(channel_id).exists()
+        return channel._woow_ai_supersede_policy() if channel else None
+
+    def _policy(self):
+        self.ensure_one()
+        return self.channel_id.sudo()._woow_ai_supersede_policy()
+
+    def _same_author_domain(self):
+        """Jobs whose trigger message has the same author as this one's
+        (supersede policy ``author``); a job without trigger message is its
+        own group."""
+        self.ensure_one()
+        message = self.message_id.sudo()
+        if message.author_id:
+            return [('message_id.author_id', '=', message.author_id.id)]
+        if message.author_guest_id:
+            return [('message_id.author_guest_id', '=', message.author_guest_id.id)]
+        return [('id', '=', self.id)]
+
+    def _supersede_domain(self):
+        """Jobs this one competes with: the whole channel, or (policy
+        ``author``) only the jobs of the same author."""
+        self.ensure_one()
+        domain = [('channel_id', '=', self.channel_id.id)]
+        if self._policy() == SUPERSEDE_AUTHOR:
+            domain += self._same_author_domain()
+        return domain
+
+    @api.model
     def _next_pending_job_id(self, channel_id):
+        """The pending job to run next in a conversation: the newest (policy
+        ``channel``: it answers everything) or the oldest (policy ``author``)."""
+        order = 'id asc' if self._channel_policy(channel_id) == SUPERSEDE_AUTHOR else 'id desc'
         return self.search([('channel_id', '=', channel_id), ('state', '=', 'pending')],
-                           order='id desc', limit=1).id
+                           order=order, limit=1).id
 
     def _run_job(self, commit=True):
         """Process this job if no other job of its channel is being processed.
@@ -758,13 +804,18 @@ class WoowAiJob(models.Model):
 
         contact = self.contact_id.sudo()
         channel = self.channel_id.sudo()
-        context = channel._woow_ai_context_messages(contact)
+        # policy "author": the conversation up to this job's message (a later
+        # question of someone else gets its own answer)
+        until = self.message_id if self.message_id and self._policy() == SUPERSEDE_AUTHOR else None
+        context = channel._woow_ai_context_messages(contact, until=until)
         history = channel._woow_ai_history(contact, context)
         if not any(entry['role'] == 'user' for entry in history):
             self._finish('skipped', 'no user message in the conversation')
             commit_step()
             return
-        self.write({'context_message_id': max(context.ids)})
+        # what the reply covers (_already_answered): everything up to this id; with "author" the
+        # context also has the assistant's later answers, but other people's later messages are not in it
+        self.write({'context_message_id': until.id if until else max(context.ids)})
 
         self._set_typing(True)
         commit_step()
@@ -777,7 +828,8 @@ class WoowAiJob(models.Model):
             handoff = not result['error'] and channel._woow_ai_review_answer(contact, result)
             if not result['error'] and (not result['skip'] or handoff):
                 # downloads happen here: no row lock held, nothing written yet
-                prepared = [contact._prepare_reply(reply, channel=channel) for reply in result['replies']]
+                prepared = [contact._prepare_reply(reply, channel=channel, message=self.message_id)
+                            for reply in result['replies']]
         finally:
             if typing:
                 _typing_hub.remove(typing)
@@ -802,10 +854,13 @@ class WoowAiJob(models.Model):
             self._supersede_older()
             commit_step()
             return
+        call_log = result.get('call_log')
         if result['error']:
-            self._give_up(result['error'])
+            self._give_up(result['error'], call_log=call_log)
         elif handoff:
             messages = contact._post_replies(channel, prepared) if prepared else self.env['mail.message']
+            if messages:
+                self._record_usage(True, call_log)
             self._process_backend_handoff(commit_step, messages, result.get('handoff_reason'))
             return
         elif result['skip']:
@@ -814,8 +869,9 @@ class WoowAiJob(models.Model):
             messages = contact._post_replies(channel, prepared)
             if messages:
                 self._finish('done', False, reply_message=messages.sorted('id')[-1:])
+                self._record_usage(True, call_log)
             else:
-                self._give_up('empty reply')
+                self._give_up('empty reply', call_log=call_log)
         self._supersede_older()
         commit_step()
 
@@ -835,7 +891,7 @@ class WoowAiJob(models.Model):
         """Finish a reply job without calling the backend when it must not answer."""
         contact = self.contact_id.sudo()
         if not contact.active:
-            self._finish('skipped', 'AI contact archived')
+            self._finish('skipped', 'AI assistant archived')
         elif not self._contact_still_answers():
             self._finish('skipped', 'AI turned off or contact changed')
         elif self._has_newer_job():
@@ -895,19 +951,44 @@ class WoowAiJob(models.Model):
         if (contact.error_message or '').strip():
             return contact.error_message.strip()
         try:
-            lang = self.channel_id.sudo()._woow_ai_identity(contact).get('lang')
+            lang = self.channel_id.sudo()._woow_ai_identity(contact, self.message_id).get('lang')
         except Exception:  # noqa: BLE001 - the error message must always be posted
             _logger.warning("AI job %s: no identity language for the error message", self.id, exc_info=True)
             lang = None
         return self.with_context(lang=contact._installed_lang(lang)).env._(
             'Sorry, I cannot answer right now. Please try again later.')
 
-    def _give_up(self, error):
-        """Final failure: the user gets the error message."""
+    def _give_up(self, error, call_log=None):
+        """Final failure: the user gets the error message (counted as a failed
+        reply in the monthly usage)."""
         contact = self.contact_id.sudo()
         message = contact._post_text(self.channel_id.sudo(), self._error_text())
         self._finish('failed', error, reply_message=message or None)
+        self._record_usage(False, call_log)
         self._notify_failure(error, visitor_told=True)
+
+    def _record_usage(self, ok, call_log=None):
+        """Count this job's reply in the monthly usage, in the current
+        transaction (the one that posts the reply): ``ok`` a reply of the
+        backend was posted, else the user got the error message. Tokens come
+        from the call log (0 for n8n, which reports none). Never raises
+        (usage must not undo a reply)."""
+        self.ensure_one()
+        channel = self.channel_id.sudo()
+        contact = self.contact_id.sudo()
+        try:
+            surface = channel._woow_ai_surface_info() or {}
+            scope_model, scope_res_id = channel._woow_ai_usage_scope() or (False, False)
+            # the connection this reply was asked from (the assistant may point elsewhere meanwhile)
+            connection = (call_log and call_log.connection_id) or contact.connection_id
+            with self.env.cr.savepoint():
+                self.env['woow.ai.usage.month'].sudo()._add(
+                    contact, connection, surface_type=surface.get('type'),
+                    scope_model=scope_model, scope_res_id=scope_res_id, ok=ok,
+                    prompt_tokens=call_log.prompt_tokens if call_log else 0,
+                    completion_tokens=call_log.completion_tokens if call_log else 0)
+        except Exception:  # noqa: BLE001
+            _logger.exception("AI job %s: could not record the monthly usage", self.id)
 
     def _notify_failure(self, reason, visitor_told=True):
         """Hook for bridges (Live Chat alerts the operators). Core: log only.
@@ -922,13 +1003,12 @@ class WoowAiJob(models.Model):
                         self.id, self.channel_id.id, visitor_told, reason)
 
     def _has_newer_job(self):
-        return bool(self.search_count([('channel_id', '=', self.channel_id.id), ('id', '>', self.id)], limit=1))
+        return bool(self.search_count(self._supersede_domain() + [('id', '>', self.id)], limit=1))
 
     def _already_answered(self):
         if not self.message_id:
             return False
-        return bool(self.search_count([
-            ('channel_id', '=', self.channel_id.id),
+        return bool(self.search_count(self._supersede_domain() + [
             ('id', '!=', self.id),
             ('kind', '=', 'reply'),
             ('state', '=', 'done'),
@@ -937,8 +1017,7 @@ class WoowAiJob(models.Model):
         ], limit=1))
 
     def _supersede_older(self):
-        older = self.search([
-            ('channel_id', '=', self.channel_id.id),
+        older = self.search(self._supersede_domain() + [
             ('id', '<', self.id),
             ('state', 'in', ('pending', 'running')),
         ])
@@ -946,15 +1025,17 @@ class WoowAiJob(models.Model):
             older.write({'state': 'skipped', 'finished_at': fields.Datetime.now(),
                          'error': 'answered by a newer job'})
 
-    # --- Dispatcher (cron "AI Contacts: Run AI Replies") ---
+    # --- Dispatcher (cron "AI Assistants: Run AI Replies") ---
 
     @api.model
     def _dispatch_candidates(self, exclude=(), limit=1, grace=0, slots=None):
         """Conversations with a due job, for the dispatcher.
 
         One row per conversation: its newest pending job, or its newest job
-        left 'running' for STALE_RUNNING_SECONDS (lost owner). A conversation
-        is due when that job is due (``run_after`` reached, plus ``grace``
+        left 'running' for STALE_RUNNING_SECONDS (lost owner); with the
+        supersede policy ``author``, its oldest such job that is due when the
+        newest one is not (different people's questions do not wait for each
+        other's debounce or deferral). A conversation is due when that job is due (``run_after`` reached, plus ``grace``
         seconds in "thread" mode, where the creating process runs fresh jobs
         itself) and nobody holds its advisory lock: a live owner (another
         dispatcher, a "thread" mode worker, the bridge) keeps it, so a job is
@@ -977,7 +1058,7 @@ class WoowAiJob(models.Model):
         self.flush_model()
         cr = self.env.cr
         cr.execute("""
-            SELECT DISTINCT ON (channel_id) channel_id, id, state, contact_id,
+            SELECT channel_id, id, state, contact_id,
                    EXTRACT(EPOCH FROM (COALESCE(run_after, create_date) - (statement_timestamp() AT TIME ZONE 'UTC')))
               FROM woow_ai_job
              WHERE state = 'pending'
@@ -986,15 +1067,26 @@ class WoowAiJob(models.Model):
              ORDER BY channel_id, id DESC
         """, (STALE_RUNNING_SECONDS,))
         exclude = set(exclude or ())
-        due, next_due = [], None
+        by_channel = {}  # channel id -> [(job id, state, contact id, due in)], newest first
         for channel_id, job_id, state, contact_id, due_in in cr.fetchall():
             if channel_id in exclude:
                 continue
             due_in = float(due_in or 0) + (grace if state == 'pending' else 0)
-            if state == 'running' or due_in <= 0:
-                due.append((job_id, channel_id, contact_id))
-            elif next_due is None or due_in < next_due:
-                next_due = due_in
+            by_channel.setdefault(channel_id, []).append((job_id, state, contact_id, due_in))
+        due, next_due = [], None
+        for channel_id, jobs in by_channel.items():
+            ready = [job for job in jobs if job[1] == 'running' or job[3] <= 0]
+            if ready and ready[0] is jobs[0]:
+                due.append((jobs[0][0], channel_id, jobs[0][2]))  # the newest is due (as before)
+                continue
+            if ready and self._channel_policy(channel_id) == SUPERSEDE_AUTHOR:
+                # questions of different people: an older one that is due does not wait for the
+                # newest one's debounce or deferral (the oldest due job runs first, _due_job_id)
+                oldest = ready[-1]
+                due.append((oldest[0], channel_id, oldest[2]))
+                continue
+            if next_due is None or jobs[0][3] < next_due:
+                next_due = jobs[0][3]
         if not due or limit <= 0:
             return [], next_due
         cr.execute("""
@@ -1041,8 +1133,22 @@ class WoowAiJob(models.Model):
 
     @api.model
     def _due_job_id(self, channel_id, grace=0):
-        """Newest job of `channel_id` if it is due (see _dispatch_candidates), else False."""
+        """Newest job of `channel_id` if it is due (see _dispatch_candidates),
+        else False. Supersede policy ``author``: the oldest due job."""
         self.flush_model()
+        if self._channel_policy(channel_id) == SUPERSEDE_AUTHOR:
+            self.env.cr.execute("""
+                SELECT id FROM woow_ai_job
+                 WHERE channel_id = %s
+                   AND ((state = 'pending'
+                         AND EXTRACT(EPOCH FROM (COALESCE(run_after, create_date)
+                                                 - (statement_timestamp() AT TIME ZONE 'UTC'))) + %s <= 0)
+                        OR (state = 'running'
+                            AND started_at < (statement_timestamp() AT TIME ZONE 'UTC') - make_interval(secs => %s)))
+                 ORDER BY id LIMIT 1
+            """, (channel_id, grace, STALE_RUNNING_SECONDS))
+            row = self.env.cr.fetchone()
+            return row[0] if row else False
         self.env.cr.execute("""
             SELECT id, state, EXTRACT(EPOCH FROM (COALESCE(run_after, create_date) - (statement_timestamp() AT TIME ZONE 'UTC')))
               FROM woow_ai_job
@@ -1164,7 +1270,7 @@ class WoowAiJob(models.Model):
                     cron._trigger(at)
         if stats['started'] or stats['budget_reached'] or stats['stopped'] or stats['fetch_errors'] \
                 or stats['failed']:
-            _logger.info("AI contacts: dispatcher pass: %(started)s conversation(s), at most %(max_parallel)s "
+            _logger.info("AI assistants: dispatcher pass: %(started)s conversation(s), at most %(max_parallel)s "
                          "at once, %(fetches)s fetches (%(fetch_errors)s failed), %(failed)s unit(s) failed, "
                          "budget reached: %(budget_reached)s, server stopping: %(stopped)s, next run in "
                          "%(retrigger_in)s s; window %(budget).0f s, concurrency %(concurrency)s, cron limit "
@@ -1209,7 +1315,7 @@ class WoowAiJob(models.Model):
                 break
         for channel_jobs in batch:
             job_ids = [job.id for job in channel_jobs]
-            _logger.info("Recovering AI contact jobs %s", job_ids)
+            _logger.info("Recovering AI assistant jobs %s", job_ids)
             if commit:
                 threading.Thread(target=_recovery_worker, args=(self.env.cr.dbname, job_ids),
                                  name='woow_ai_contact.recover.%s' % job_ids[0], daemon=False).start()

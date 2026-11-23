@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 18.0-20250807\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-31 10:00+0000\n"
-"PO-Revision-Date: 2026-10-31 10:00+0000\n"
+"POT-Creation-Date: 2026-11-23 16:31+0000\n"
+"PO-Revision-Date: 2026-11-23 16:31+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "Language: zh_TW\n"
@@ -21,11 +21,17 @@ msgstr ""
 #: code:addons/woow_ai_contact_livechat/wizard/switch_wizard.py:0
 msgid ""
 "%(moved)s waiting job(s) moved; %(busy)s conversation(s) were being answered"
-" by im_livechat_ai: the AI contact answers their waiting messages once it is"
-" done."
+" by im_livechat_ai: the AI assistant answers their waiting messages once it "
+"is done."
 msgstr ""
 "已搬移 %(moved)s 筆等待中的工作；%(busy)s 段對話當時正由 im_livechat_ai 回覆：等它回完，AI "
-"聯絡人再回覆其中還在等的訊息。"
+"助理再回覆其中還在等的訊息。"
+
+#. module: woow_ai_contact_livechat
+#. odoo-python
+#: code:addons/woow_ai_contact_livechat/models/legacy_migration.py:0
+msgid "%(name)s (AI Connection)"
+msgstr "%(name)s（AI 連線）"
 
 #. module: woow_ai_contact_livechat
 #. odoo-python
@@ -40,28 +46,28 @@ msgstr "訪客在對話「%(name)s」等待回覆：AI 暫停到 %(time)s。在�
 #: model:ir.model.fields,field_description:woow_ai_contact_livechat.field_im_livechat_channel__woow_ai_contact_id
 #: model:ir.model.fields,field_description:woow_ai_contact_livechat.field_woow_ai_livechat_switch_wizard__contact_id
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact_livechat.im_livechat_channel_view_form_woow_ai
-msgid "AI Contact"
-msgstr "AI 聯絡人"
+msgid "AI Assistant"
+msgstr "AI 助理"
 
 #. module: woow_ai_contact_livechat
 #: model:ir.model.fields,field_description:woow_ai_contact_livechat.field_discuss_channel__woow_ai_livechat_enabled
-msgid "AI Contact Answers"
-msgstr "AI 聯絡人回覆中"
+msgid "AI Assistant Answers"
+msgstr "AI 助理回覆中"
 
 #. module: woow_ai_contact_livechat
 #: model:ir.model.fields,field_description:woow_ai_contact_livechat.field_discuss_channel__woow_ai_paused_until
-msgid "AI Contact Paused Until"
-msgstr "AI 聯絡人暫停到"
+msgid "AI Assistant Paused Until"
+msgstr "AI 助理暫停到"
 
 #. module: woow_ai_contact_livechat
 #: model:ir.model,name:woow_ai_contact_livechat.model_woow_ai_job
-msgid "AI Contact Reply Job"
-msgstr "AI 聯絡人回覆工作"
+msgid "AI Assistant Reply Job"
+msgstr "AI 助理回覆工作"
 
 #. module: woow_ai_contact_livechat
 #: model:ir.model,name:woow_ai_contact_livechat.model_woow_ai_livechat_migration
-msgid "AI Contacts: migration from im_livechat_ai"
-msgstr "AI 聯絡人：從 im_livechat_ai 搬移"
+msgid "AI Assistants: migration from im_livechat_ai"
+msgstr "AI 助理：從 im_livechat_ai 搬移"
 
 #. module: woow_ai_contact_livechat
 #: model:ir.model.fields,field_description:woow_ai_contact_livechat.field_im_livechat_channel__woow_ai_handoff_message
@@ -118,15 +124,15 @@ msgid "AI Was On In im_livechat_ai"
 msgstr "im_livechat_ai 原本開啟 AI"
 
 #. module: woow_ai_contact_livechat
+#. odoo-javascript
+#: code:addons/woow_ai_contact_livechat/static/src/channel_commands.js:0
+msgid "AI assistant: /ai on resumes it now, /ai off pauses it"
+msgstr "AI 助理：/ai on 立即恢復，/ai off 暫停"
+
+#. module: woow_ai_contact_livechat
 #: model:ir.model.fields.selection,name:woow_ai_contact_livechat.selection__woow_ai_livechat_event__source__backend
 msgid "AI backend"
 msgstr "AI 後端"
-
-#. module: woow_ai_contact_livechat
-#. odoo-javascript
-#: code:addons/woow_ai_contact_livechat/static/src/channel_commands.js:0
-msgid "AI contact: /ai on resumes it now, /ai off pauses it"
-msgstr "AI 聯絡人：/ai on 立即恢復，/ai off 暫停"
 
 #. module: woow_ai_contact_livechat
 #: model:ir.model.fields.selection,name:woow_ai_contact_livechat.selection__woow_ai_livechat_event__kind__pause
@@ -147,9 +153,9 @@ msgstr "im_livechat_ai 原本開啟 AI"
 #. odoo-python
 #: code:addons/woow_ai_contact_livechat/models/im_livechat_channel.py:0
 msgid ""
-"An AI contact answers this channel (AI Contact tab). Turn it off before "
+"An AI assistant answers this channel (AI Assistant tab). Turn it off before "
 "turning on im_livechat_ai."
-msgstr "這個頻道由 AI 聯絡人回覆（「AI 聯絡人」分頁）。要開啟 im_livechat_ai 前請先關閉它。"
+msgstr "這個頻道由 AI 助理回覆（「AI 助理」分頁）。要開啟 im_livechat_ai 前請先關閉它。"
 
 #. module: woow_ai_contact_livechat
 #: model:ir.model.fields,help:woow_ai_contact_livechat.field_im_livechat_channel__woow_ai_legacy_bot_partner_id
@@ -177,8 +183,8 @@ msgstr "頻道「%(name)s」尚未切換。"
 #. module: woow_ai_contact_livechat
 #. odoo-python
 #: code:addons/woow_ai_contact_livechat/models/im_livechat_channel.py:0
-msgid "Choose the AI contact that answers this channel."
-msgstr "請選擇回覆這個頻道的 AI 聯絡人。"
+msgid "Choose the AI assistant that answers this channel."
+msgstr "請選擇回覆這個頻道的 AI 助理。"
 
 #. module: woow_ai_contact_livechat
 #. odoo-python
@@ -234,24 +240,24 @@ msgstr "所有頻道都必須已切換。im_livechat_ai 的系統參數（含 AP
 #. module: woow_ai_contact_livechat
 #. odoo-python
 #: code:addons/woow_ai_contact_livechat/models/legacy_migration.py:0
-msgid "Fill in the API key of the AI contact (1.1.0 had none)."
-msgstr "請填寫 AI 聯絡人的 API 金鑰（1.1.0 沒有設定）。"
+msgid "Fill in the API key of the AI connection (1.1.0 had none)."
+msgstr "請填寫 AI 連線的 API 金鑰（1.1.0 沒有設定）。"
 
 #. module: woow_ai_contact_livechat
 #. odoo-python
 #: code:addons/woow_ai_contact_livechat/models/legacy_migration.py:0
 msgid ""
-"Fill in the endpoint URL and the API key of the AI contact \"%(name)s\" "
-"first."
-msgstr "請先填寫 AI 聯絡人「%(name)s」的端點網址與 API 金鑰。"
+"Fill in the endpoint URL and the API key of the AI connection of "
+"\"%(name)s\" first."
+msgstr "請先填寫「%(name)s」的 AI 連線的端點網址與 API 金鑰。"
 
 #. module: woow_ai_contact_livechat
 #. odoo-python
 #: code:addons/woow_ai_contact_livechat/models/legacy_migration.py:0
 msgid ""
-"Fill in the endpoint URL of the AI contact (the 1.1.0 URL was empty or not "
-"https)."
-msgstr "請填寫 AI 聯絡人的端點網址（1.1.0 的網址空白或不是 https）。"
+"Fill in the endpoint URL of the AI connection (the 1.1.0 URL was empty or "
+"not https)."
+msgstr "請填寫 AI 連線的端點網址（1.1.0 的網址空白或不是 https）。"
 
 #. module: woow_ai_contact_livechat
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact_livechat.im_livechat_channel_view_form_woow_ai
@@ -267,10 +273,10 @@ msgstr "已完成"
 #. odoo-python
 #: code:addons/woow_ai_contact_livechat/models/legacy_migration.py:0
 msgid ""
-"Found on %(date)s (UTC) with the AI contact \"%(name)s\" already set by "
+"Found on %(date)s (UTC) with the AI assistant \"%(name)s\" already set by "
 "hand: kept. im_livechat_ai answered this channel: %(answer)s."
 msgstr ""
-"%(date)s（UTC）發現已手動設定 AI 聯絡人「%(name)s」：保留。im_livechat_ai 原本回覆這個頻道：%(answer)s。"
+"%(date)s（UTC）發現已手動設定 AI 助理「%(name)s」：保留。im_livechat_ai 原本回覆這個頻道：%(answer)s。"
 
 #. module: woow_ai_contact_livechat
 #: model:ir.model.fields.selection,name:woow_ai_contact_livechat.selection__woow_ai_livechat_event__kind__handoff
@@ -339,18 +345,18 @@ msgstr "Live Chat 頻道"
 #. module: woow_ai_contact_livechat
 #: model:ir.model.fields,help:woow_ai_contact_livechat.field_woow_ai_contact__livechat_channel_ids
 msgid ""
-"Live Chat channels that chose this AI contact. Their visitors (often "
+"Live Chat channels that chose this AI assistant. Their visitors (often "
 "anonymous) reach its backend: give it public data tools only."
-msgstr "選用這個 AI 聯絡人的 Live Chat 頻道。這些訪客（多半匿名）會用到它的後端：只給它公開資料的工具。"
+msgstr "選用這個 AI 助理的 Live Chat 頻道。這些訪客（多半匿名）會用到它的後端：只給它公開資料的工具。"
 
 #. module: woow_ai_contact_livechat
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact_livechat.view_woow_ai_contact_form_livechat
 msgid ""
-"Live Chat visitors are often anonymous: an AI contact used here should only reach public\n"
+"Live Chat visitors are often anonymous: an AI assistant used here should only reach public\n"
 "                        data (products, prices, opening hours). The backend receives channel type \"livechat\" and\n"
 "                        user.is_guest."
 msgstr ""
-"Live Chat 訪客多半是匿名的：用在這裡的 AI 聯絡人只應查得到公開資料（商品、價格、營業時間）。後端會收到 channel "
+"Live Chat 訪客多半是匿名的：用在這裡的 AI 助理只應查得到公開資料（商品、價格、營業時間）。後端會收到 channel "
 "type「livechat」與 user.is_guest。"
 
 #. module: woow_ai_contact_livechat
@@ -377,8 +383,8 @@ msgstr "從 im_livechat_ai 搬移"
 #. module: woow_ai_contact_livechat
 #. odoo-python
 #: code:addons/woow_ai_contact_livechat/models/discuss_channel.py:0
-msgid "No AI contact answers this conversation."
-msgstr "這段對話沒有 AI 聯絡人回覆。"
+msgid "No AI assistant answers this conversation."
+msgstr "這段對話沒有 AI 助理回覆。"
 
 #. module: woow_ai_contact_livechat
 #: model:ir.model.fields.selection,name:woow_ai_contact_livechat.selection__im_livechat_channel__woow_ai_migration_state__none
@@ -501,9 +507,9 @@ msgstr "已準備"
 #. odoo-python
 #: code:addons/woow_ai_contact_livechat/models/legacy_migration.py:0
 msgid ""
-"Prepared from im_livechat_ai on %(date)s (UTC): AI contact \"%(name)s\" (id "
-"%(id)s)."
-msgstr "%(date)s（UTC）從 im_livechat_ai 準備：AI 聯絡人「%(name)s」（id %(id)s）。"
+"Prepared from im_livechat_ai on %(date)s (UTC): AI assistant \"%(name)s\" "
+"(id %(id)s)."
+msgstr "%(date)s（UTC）從 im_livechat_ai 準備：AI 助理「%(name)s」（id %(id)s）。"
 
 #. module: woow_ai_contact_livechat
 #: model:ir.model.fields,field_description:woow_ai_contact_livechat.field_im_livechat_channel__woow_ai_legacy_bot_partner_id
@@ -563,11 +569,11 @@ msgstr "已從 im_livechat_ai 切換"
 #: code:addons/woow_ai_contact_livechat/models/legacy_migration.py:0
 msgid ""
 "Switched on %(date)s (UTC) by %(user)s: AI %(state)s, %(moved)s job(s) moved"
-" (%(busy)s conversation(s) answered by the AI contact once im_livechat_ai is"
-" done)."
+" (%(busy)s conversation(s) answered by the AI assistant once im_livechat_ai "
+"is done)."
 msgstr ""
 "%(date)s（UTC）由 %(user)s 切換：AI %(state)s，搬移 %(moved)s 筆工作（%(busy)s 段對話等 "
-"im_livechat_ai 回完後由 AI 聯絡人接著回覆）。"
+"im_livechat_ai 回完後由 AI 助理接著回覆）。"
 
 #. module: woow_ai_contact_livechat
 #. odoo-python
@@ -596,37 +602,37 @@ msgstr "AI 正在回覆這段對話。輸入 /ai off 可暫停。"
 #. module: woow_ai_contact_livechat
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact_livechat.im_livechat_channel_view_form_woow_ai
 msgid ""
-"The AI contact answers the visitors of this channel. An operator's message pauses it in\n"
+"The AI assistant answers the visitors of this channel. An operator's message pauses it in\n"
 "                                that conversation; operators type <code>/ai on</code> to resume it at once or\n"
 "                                <code>/ai off</code> to pause it. The backend should only use public data tools here\n"
 "                                (anonymous visitors)."
 msgstr ""
-"AI 聯絡人回覆這個頻道的訪客。客服在對話中發言會讓 AI 在該對話暫停；客服輸入 <code>/ai on</code> 立即恢復、<code>/ai"
-" off</code> 暫停。這裡的後端只應使用公開資料的工具（訪客多半匿名）。"
+"AI 助理回覆這個頻道的訪客。客服在對話中發言會讓 AI 在該對話暫停；客服輸入 <code>/ai on</code> 立即恢復、<code>/ai "
+"off</code> 暫停。這裡的後端只應使用公開資料的工具（訪客多半匿名）。"
 
 #. module: woow_ai_contact_livechat
 #: model:ir.model.fields,help:woow_ai_contact_livechat.field_discuss_channel__woow_ai_paused_until
 msgid ""
-"The AI contact does not answer this Live Chat conversation before this time:"
-" an operator wrote, or the visitor asked for a human. \"/ai on\" resumes it "
-"at once."
-msgstr "這個時間之前 AI 聯絡人不回覆這段 Live Chat 對話：客服發言了，或訪客要求真人客服。輸入「/ai on」可立即恢復。"
+"The AI assistant does not answer this Live Chat conversation before this "
+"time: an operator wrote, or the visitor asked for a human. \"/ai on\" "
+"resumes it at once."
+msgstr "這個時間之前 AI 助理不回覆這段 Live Chat 對話：客服發言了，或訪客要求真人客服。輸入「/ai on」可立即恢復。"
 
 #. module: woow_ai_contact_livechat
 #. odoo-python
 #: code:addons/woow_ai_contact_livechat/models/im_livechat_channel.py:0
-msgid "The AI contact of this channel is archived."
-msgstr "這個頻道的 AI 聯絡人已封存。"
+msgid "The AI assistant of this channel is archived."
+msgstr "這個頻道的 AI 助理已封存。"
 
 #. module: woow_ai_contact_livechat
 #: model:ir.model.fields,help:woow_ai_contact_livechat.field_im_livechat_channel__woow_ai_contact_id
 #: model:ir.model.fields,help:woow_ai_contact_livechat.field_woow_ai_livechat_switch_wizard__contact_id
 msgid ""
-"The AI contact that answers the visitors. Only system administrators see and"
-" change its backend. The backend should only use public data tools for Live "
-"Chat (channel type \"livechat\", guest visitors)."
+"The AI assistant that answers the visitors. Only system administrators see "
+"and change its backend. The backend should only use public data tools for "
+"Live Chat (channel type \"livechat\", guest visitors)."
 msgstr ""
-"回覆訪客的 AI 聯絡人。只有系統管理員看得到並能修改它的後端。後端對 Live Chat（channel type「livechat」、guest "
+"回覆訪客的 AI 助理。只有系統管理員看得到並能修改它的後端。後端對 Live Chat（channel type「livechat」、guest "
 "訪客）只應使用公開資料的工具。"
 
 #. module: woow_ai_contact_livechat
@@ -669,18 +675,18 @@ msgstr "AI 暫停到 %(time)s。輸入 /ai on 可立即恢復。"
 #. module: woow_ai_contact_livechat
 #. odoo-python
 #: code:addons/woow_ai_contact_livechat/models/legacy_migration.py:0
-msgid "The channel has no active AI contact."
-msgstr "這個頻道沒有有效的 AI 聯絡人。"
+msgid "The channel has no active AI assistant."
+msgstr "這個頻道沒有有效的 AI 助理。"
 
 #. module: woow_ai_contact_livechat
 #. odoo-python
 #: code:addons/woow_ai_contact_livechat/models/legacy_migration.py:0
 msgid ""
-"The channel used the 1.1.0 product tools. The new contact has none: its "
-"prompt forbids quoting prices until the backend looks them up (Hermes / n8n "
-"with Odoo MCP); run the price regression before switching."
+"The channel used the 1.1.0 product tools. The new AI assistant has none: its"
+" prompt forbids quoting prices until the backend looks them up (Hermes / n8n"
+" with Odoo MCP); run the price regression before switching."
 msgstr ""
-"這個頻道原本使用 1.1.0 的商品查詢工具。新的聯絡人沒有工具：在後端能查價（Hermes／n8n＋Odoo "
+"這個頻道原本使用 1.1.0 的商品查詢工具。新的 AI 助理沒有工具：在後端能查價（Hermes／n8n＋Odoo "
 "MCP）之前，提示詞禁止報價；切換前請跑價格回歸測試。"
 
 #. module: woow_ai_contact_livechat
@@ -727,8 +733,8 @@ msgstr "訪客訊息"
 
 #. module: woow_ai_contact_livechat
 #: model:ir.model.fields,help:woow_ai_contact_livechat.field_im_livechat_channel__woow_ai_enabled
-msgid "Visitor messages of this channel are answered by the AI contact."
-msgstr "這個頻道的訪客訊息由 AI 聯絡人回覆。"
+msgid "Visitor messages of this channel are answered by the AI assistant."
+msgstr "這個頻道的訪客訊息由 AI 助理回覆。"
 
 #. module: woow_ai_contact_livechat
 #: model:ir.model.fields,help:woow_ai_contact_livechat.field_im_livechat_channel__woow_ai_pause_minutes
@@ -776,12 +782,12 @@ msgstr "沒有安裝 im_livechat_ai。"
 #. module: woow_ai_contact_livechat
 #: model:ir.model.fields,help:woow_ai_contact_livechat.field_woow_ai_livechat_switch_wizard__price_regression_confirmed
 msgid ""
-"im_livechat_ai looked prices up with its own product tools; the AI contact "
-"relies on its backend (Hermes / n8n with Odoo MCP). Ask the price questions "
-"of docs/LIVECHAT.md as a guest first: every price right, no invented price, "
-"links to the website only."
+"im_livechat_ai looked prices up with its own product tools; the AI assistant"
+" relies on its backend (Hermes / n8n with Odoo MCP). Ask the price questions"
+" of docs/LIVECHAT.md as a guest first: every price right, no invented price,"
+" links to the website only."
 msgstr ""
-"im_livechat_ai 用自己的商品工具查價；AI 聯絡人靠它的後端（Hermes／n8n＋Odoo MCP）。請先以訪客身分問 "
+"im_livechat_ai 用自己的商品工具查價；AI 助理靠它的後端（Hermes／n8n＋Odoo MCP）。請先以訪客身分問 "
 "docs/LIVECHAT.md 的價格題：每個價格都正確、沒有編造價格、連結只指向官網。"
 
 #. module: woow_ai_contact_livechat
@@ -817,11 +823,11 @@ msgstr "im_livechat_ai 仍有 18.0.1.0.x 的每頻道金鑰欄位：它的 18.0.
 #. module: woow_ai_contact_livechat
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact_livechat.view_woow_ai_livechat_switch_wizard_form
 msgid ""
-"im_livechat_ai stops answering this channel and the AI contact takes over (on if im_livechat_ai\n"
-"                    was on). Its product tools are gone: prices now come from the AI contact's backend only."
+"im_livechat_ai stops answering this channel and the AI assistant takes over (on if im_livechat_ai\n"
+"                    was on). Its product tools are gone: prices now come from the AI assistant's backend only."
 msgstr ""
-"im_livechat_ai 停止回覆這個頻道，改由 AI 聯絡人接手（im_livechat_ai 原本開著才會開啟）。商品工具不再提供：價格只來自 "
-"AI 聯絡人的後端。"
+"im_livechat_ai 停止回覆這個頻道，改由 AI 助理接手（im_livechat_ai 原本開著才會開啟）。商品工具不再提供：價格只來自 "
+"AI 助理的後端。"
 
 #. module: woow_ai_contact_livechat
 #. odoo-python

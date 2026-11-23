@@ -12,7 +12,7 @@ from odoo.tests.common import new_test_user, tagged
 
 from odoo.addons.mail.tools.discuss import Store
 
-from .common import AiContactCase
+from .common import AiContactCase, make_contact
 
 
 @tagged('woow_ai_contact')
@@ -23,11 +23,11 @@ class TestAiContactOnboarding(AiContactCase):
         super().setUpClass()
         cls.contact.welcome_message = '您好，我是**產品顧問**'
         cls.n8n.welcome_message = 'Hi from the workflow bot'
-        cls.hidden = cls.env['woow.ai.contact'].create({
-            'name': 'Hidden Helper', 'allowed_group_ids': [Command.set([])], 'welcome_message': 'never'})
-        cls.testers_only = cls.env['woow.ai.contact'].create({
-            'name': 'Tester Helper', 'allowed_group_ids': [Command.set([cls.group_testers.id])],
-            'welcome_message': 'testers'})
+        cls.hidden = make_contact(cls.env, cls.connection, name='Hidden Helper', allowed_group_ids=[Command.set([])],
+                                  welcome_message='never')
+        cls.testers_only = make_contact(cls.env, cls.connection, name='Tester Helper',
+                                        allowed_group_ids=[Command.set([cls.group_testers.id])],
+                                        welcome_message='testers')
 
     def init_messaging(self, user):
         store = Store()
@@ -103,7 +103,7 @@ class TestAiContactOnboarding(AiContactCase):
 
     def test_contact_added_or_allowed_later(self):
         self.init_messaging(self.internal)
-        later = self.env['woow.ai.contact'].create({'name': 'Later Bot', 'welcome_message': 'new here'})
+        later = make_contact(self.env, self.connection, name='Later Bot', welcome_message='new here')
         self.assertFalse(later._find_chat(self.internal.partner_id))
         self.init_messaging(self.internal)
         self.assertTrue(later._find_chat(self.internal.partner_id))
@@ -251,10 +251,15 @@ class TestAiContactOnboarding(AiContactCase):
     def test_menus_under_discuss_configuration(self):
         config = self.env.ref('mail.menu_configuration')
         system = self.env.ref('base.group_system')
-        for xmlid in ('menu_woow_ai_contact', 'menu_woow_ai_job', 'menu_woow_ai_call_log'):
+        for xmlid in ('menu_woow_ai_contact', 'menu_woow_ai_connection', 'menu_woow_ai_job', 'menu_woow_ai_call_log',
+                      'menu_woow_ai_usage_month'):
             menu = self.env.ref('woow_ai_contact.%s' % xmlid)
             self.assertEqual(menu.parent_id, config, xmlid)
             self.assertEqual(menu.groups_id, system, xmlid)
+        self.assertEqual(self.env.ref('woow_ai_contact.menu_woow_ai_contact').with_context(lang='en_US').name,
+                         'AI Assistants')
+        self.assertEqual(self.env.ref('woow_ai_contact.menu_woow_ai_connection').with_context(lang='en_US').name,
+                         'AI Connections')
         self.assertFalse(self.env.ref('woow_ai_contact.menu_woow_ai_root', raise_if_not_found=False))
         admin = new_test_user(self.env, 'ai_admin', groups='base.group_user,base.group_system')
         visible = self.env['ir.ui.menu'].with_user(admin)._visible_menu_ids()

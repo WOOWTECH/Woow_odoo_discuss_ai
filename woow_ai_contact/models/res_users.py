@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Onboarding like OdooBot: the chats with the AI contacts a user may use are
-created (pinned, with an unread welcome message) when the user's messaging is
-initialized, once per (user, AI contact)."""
+"""Onboarding like OdooBot: the chats with the AI assistants a user may chat
+with are created (pinned, with an unread welcome message) when the user's
+messaging is initialized, once per (user, AI assistant)."""
 
 import logging
 
@@ -23,7 +23,7 @@ class ResUsers(models.Model):
         return super()._init_messaging(store)
 
     def _woow_ai_onboard(self):
-        """Onboard this user to the AI contacts they may use; never raises
+        """Onboard this user to the AI assistants they may chat with; never raises
         (except a write on a read-only cursor, which Odoo retries read/write).
 
         ``/mail/data`` is a read-only route: when nothing is pending this runs
@@ -36,7 +36,7 @@ class ResUsers(models.Model):
             if Contact._contacts_to_onboard(self):
                 # no failed write ("bad query" error log): ask for the read/write replay at once
                 raise psycopg2.errors.ReadOnlySqlTransaction(
-                    'woow_ai_contact: creating the AI contact chats of user %s' % self.id)
+                    'woow_ai_contact: creating the AI assistant chats of user %s' % self.id)
             return self.env['discuss.channel'].sudo()
         try:
             with self.env.cr.savepoint():
@@ -46,5 +46,5 @@ class ResUsers(models.Model):
         except PG_CONCURRENCY_EXCEPTIONS_TO_RETRY:
             raise  # concurrent onboarding: Odoo retries the request
         except Exception:  # noqa: BLE001 - onboarding must never break Discuss
-            _logger.exception("AI contacts: could not onboard user %s", self.id)
+            _logger.exception("AI assistants: could not onboard user %s", self.id)
             return self.env['discuss.channel'].sudo()

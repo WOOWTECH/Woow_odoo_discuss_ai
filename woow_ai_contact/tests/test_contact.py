@@ -13,7 +13,7 @@ from odoo.tests.common import new_test_user, tagged
 
 from odoo.addons.woow_ai_contact.models.ai_contact import endpoint_url_allowed, hash_push_key
 
-from .common import BACKEND_GET, BACKEND_POST, TEST_KEY, TINY_PNG, AiContactCase, http_response
+from .common import BACKEND_GET, BACKEND_POST, TEST_KEY, TINY_PNG, AiContactCase, http_response, make_contact
 
 
 @tagged('woow_ai_contact')
@@ -38,7 +38,7 @@ class TestAiContact(AiContactCase):
         self.assertFalse(partner.active)
         self.contact.allowed_group_ids = self.env.ref('base.group_user')
         self.assertTrue(partner.active)
-        livechat_only = self.env['woow.ai.contact'].create({'name': 'Site bot', 'allowed_group_ids': False})
+        livechat_only = make_contact(self.env, self.connection, name='Site bot', allowed_group_ids=False)
         self.assertFalse(livechat_only.partner_id.active)
         self.assertTrue(livechat_only.partner_id.exists())
         # archived AI contact with groups: archived partner; unarchived: active again
@@ -52,11 +52,11 @@ class TestAiContact(AiContactCase):
         self.assertFalse(livechat_only.partner_id.active)
 
     def test_new_backend_defaults(self):
-        self.assertTrue(self.contact.openai_stream)
-        self.assertEqual(self.contact.max_retries, 1)
+        self.assertTrue(self.connection.openai_stream)
+        self.assertEqual(self.connection.max_retries, 1)
         with self.assertRaises(ValidationError):
-            self.contact.max_retries = 3
-        self.contact.max_retries = 0
+            self.connection.max_retries = 3
+        self.connection.max_retries = 0
 
     def test_test_connection_openai(self):
         with patch(BACKEND_GET, return_value=http_response(200, {'data': [{'id': 'secret-model-list'}]})) as get:
@@ -95,9 +95,11 @@ class TestAiContact(AiContactCase):
         expected = hmac.new(TEST_KEY.encode(), headers['X-Woow-Timestamp'].encode() + b'.' + kwargs['data'],
                             hashlib.sha256).hexdigest()
         self.assertEqual(headers['X-Woow-Signature'], 'sha256=%s' % expected)
-        # same ping as im_livechat_ai 18.0.1.2.0: a Chat Trigger answers loadPreviousSession without the agent
+        # same ping as im_livechat_ai 18.0.1.2.0: a Chat Trigger answers loadPreviousSession without the agent;
+        # from an AI assistant it names the assistant, as before 18.0.2.0.0 (plus the connection)
         self.assertEqual(json.loads(kwargs['data']), {
             'event': 'ping', 'contact': {'id': self.n8n.id, 'name': 'Workflow Bot'},
+            'connection': {'id': self.n8n_connection.id, 'name': 'Workflow Bot connection'},
             'action': 'loadPreviousSession', 'sessionId': 'woow-ai-ping-%s' % self.n8n.id,
         })
         self.assertFalse(kwargs['allow_redirects'])
@@ -106,11 +108,9 @@ class TestAiContact(AiContactCase):
 
     def test_n8n_contact_without_signing_secret(self):
         # e.g. a public n8n Chat Trigger: the contact works without a secret, nothing is signed
-        contact = self.env['woow.ai.contact'].create({
-            'name': 'Smart Home Advisor', 'backend_type': 'n8n',
-            'endpoint_url': 'https://n8n.example.com/webhook/smart-home-advisor/chat',
-        })
-        self.assertFalse(contact.api_key_set)
+        contact = make_contact(self.env, name='Smart Home Advisor', backend_type='n8n',
+                               endpoint_url='https://n8n.example.com/webhook/smart-home-advisor/chat')
+        self.assertFalse(contact.connection_id.api_key_set)
         with patch(BACKEND_POST, return_value=http_response(200, {'data': []})) as post:
             params = contact.action_test_connection()['params']
         self.assertEqual(params['type'], 'success', params['message'])
@@ -120,6 +120,7 @@ class TestAiContact(AiContactCase):
         self.assertEqual(kwargs['headers'], {'Content-Type': 'application/json'})
         self.assertEqual(json.loads(kwargs['data']), {
             'event': 'ping', 'contact': {'id': contact.id, 'name': 'Smart Home Advisor'},
+            'connection': {'id': contact.connection_id.id, 'name': 'Smart Home Advisor connection'},
             'action': 'loadPreviousSession', 'sessionId': 'woow-ai-ping-%s' % contact.id,
         })
         # a chat with it is answered
@@ -132,19 +133,19 @@ class TestAiContact(AiContactCase):
         self.assertEqual(post.call_args.kwargs['headers'], {'Content-Type': 'application/json'})
         self.assertIn('您好！', job.reply_message_id.body)
         # without an endpoint nothing is sent
-        contact.endpoint_url = False
+        contact.connection_id.endpoint_url = False
         with patch(BACKEND_POST) as post:
             params = contact.action_test_connection()['params']
         post.assert_not_called()
         self.assertEqual(params['type'], 'danger')
-        # the form shows Test Connection for an n8n contact without a secret, never for openai without a key
-        arch = self.env['woow.ai.contact'].get_view(view_type='form')['arch']
+        # the connection form shows Test Connection for n8n without a secret, never for openai without a key
+        arch = self.env['woow.ai.connection'].get_view(view_type='form')['arch']
         self.assertIn("(backend_type == 'openai' and not api_key_set)", arch)
 
     def test_test_connection_admin_only(self):
         with self.assertRaises(AccessError):
             self.contact.with_user(self.internal).action_test_connection()
-        self.contact.action_clear_api_key()
+        self.connection.action_clear_api_key()
         with patch(BACKEND_GET) as get:
             params = self.contact.action_test_connection()['params']
         get.assert_not_called()
@@ -152,8 +153,9 @@ class TestAiContact(AiContactCase):
 
     def test_default_groups(self):
         # QA C: internal users only by default; administrators add portal users explicitly
-        contact = self.env['woow.ai.contact'].create({'name': 'New helper'})
+        contact = make_contact(self.env, self.connection, name='New helper')
         self.assertEqual(contact.allowed_group_ids, self.env.ref('base.group_user'))
+        self.assertTrue(contact.discuss_direct_chat)
         self.assertFalse(contact._user_allowed(self.portal))
         self.assertTrue(contact._user_allowed(self.internal))
         # existing contacts keep what they have
@@ -172,64 +174,12 @@ class TestAiContact(AiContactCase):
             with self.assertRaises(AccessError):
                 self.contact.with_user(user).web_read(spec)
             with self.assertRaises(AccessError):
-                Contact.web_read_group([], ['name'], ['backend_type'])
+                Contact.web_read_group([], ['name'], ['active'])
             # chatting still works: Discuss and the portal read through the ORM
             self.assertIn(self.contact, Contact._contacts_for_user(user))
         admin = new_test_user(self.env, 'ai_admin_ui', groups='base.group_user,base.group_system')
         rows = self.env['woow.ai.contact'].with_user(admin).web_search_read([('id', '=', self.contact.id)], spec)
         self.assertEqual(rows['records'][0]['name'], 'Product Advisor')
-
-    def test_api_key_write_only(self):
-        self.assertEqual(self.contact._get_api_key(), TEST_KEY)
-        data = self.contact.read(['api_key', 'api_key_set'])[0]
-        self.assertFalse(data['api_key'])
-        self.assertTrue(data['api_key_set'])
-        self.assertNotIn('api_key_secret', self.env['woow.ai.contact']._fields)
-        # web_save read-back does not echo the key
-        result = self.contact.web_save({'api_key': 'new-key'}, {'api_key': {}, 'api_key_set': {}})
-        self.assertFalse(result[0]['api_key'])
-        self.assertEqual(self.contact._get_api_key(), 'new-key')
-        # empty keeps the key
-        self.contact.write({'api_key': ''})
-        self.assertEqual(self.contact._get_api_key(), 'new-key')
-        self.contact.action_clear_api_key()
-        self.assertFalse(self.contact._get_api_key())
-        self.assertFalse(self.contact.api_key_set)
-        # never in an export either
-        export = self.contact.export_data(['api_key'])['datas']
-        self.assertFalse(export[0][0])
-
-    def test_api_key_removed_when_the_server_changes(self):
-        contact = self.contact
-        # same server, other path: kept
-        contact.endpoint_url = 'https://llm.example.com/v2'
-        self.assertEqual(contact._get_api_key(), TEST_KEY)
-        contact.endpoint_url = 'HTTPS://LLM.example.com:443/v1'
-        self.assertEqual(contact._get_api_key(), TEST_KEY)
-        # other host without a new key: removed before anything is sent there
-        contact.endpoint_url = 'https://openrouter.example.org/api/v1'
-        self.assertFalse(contact.api_key_set)
-        self.assertEqual(contact._get_api_key(), '')
-        with patch(BACKEND_GET) as get:
-            result = contact.action_test_connection()
-        get.assert_not_called()
-        self.assertEqual(result['params']['type'], 'danger')
-        # other host with a new key in the same write: the new key is kept
-        contact.write({'endpoint_url': 'https://llm2.example.com/v1', 'api_key': 'second-placeholder'})
-        self.assertEqual(contact._get_api_key(), 'second-placeholder')
-        # other port / scheme counts as another server
-        contact.endpoint_url = 'https://llm2.example.com:8443/v1'
-        self.assertFalse(contact.api_key_set)
-        # a key set while the URL was empty survives filling the URL in (migration)
-        contact.write({'endpoint_url': False, 'api_key': 'third-placeholder'})
-        contact.endpoint_url = 'https://llm.example.com/v1'
-        self.assertEqual(contact._get_api_key(), 'third-placeholder')
-        # n8n signing secret -> openai: never becomes a Bearer token
-        self.n8n.backend_type = 'openai'
-        self.assertFalse(self.n8n.api_key_set)
-        self.n8n.write({'backend_type': 'n8n', 'api_key': 'n8n-placeholder'})
-        self.n8n.write({'name': 'Renamed', 'backend_type': 'n8n'})  # unchanged type: kept
-        self.assertEqual(self.n8n._get_api_key(), 'n8n-placeholder')
 
     def test_uninstall_hook_archives_bot_partners(self):
         from odoo.addons.woow_ai_contact.hooks import uninstall_hook
@@ -247,9 +197,9 @@ class TestAiContact(AiContactCase):
         contact = self.contact.with_user(self.internal)
         self.assertEqual(contact.name, 'Product Advisor')
         with self.assertRaises(AccessError):
-            contact.read(['endpoint_url'])
+            contact.read(['connection_id'])
         with self.assertRaises(AccessError):
-            contact.read(['api_key_set'])
+            contact.read(['system_prompt'])
         with self.assertRaises(AccessError):
             contact.write({'name': 'x'})
         with self.assertRaises(AccessError):
@@ -276,7 +226,7 @@ class TestAiContact(AiContactCase):
         self.assertFalse(endpoint_url_allowed('http://svc.cluster.local.evil.com/v1'))
         self.assertFalse(endpoint_url_allowed('ftp://llm.example.com'))
         with self.assertRaises(ValidationError):
-            self.contact.endpoint_url = 'http://llm.example.com/v1'
+            self.connection.endpoint_url = 'http://llm.example.com/v1'
 
     def test_limits(self):
         with self.assertRaises(ValidationError):
@@ -284,9 +234,9 @@ class TestAiContact(AiContactCase):
         with self.assertRaises(ValidationError):
             self.contact.max_history = 201
         with self.assertRaises(ValidationError):
-            self.contact.timeout_seconds = 1
+            self.connection.timeout_seconds = 1
         with self.assertRaises(ValidationError):
-            self.contact.max_download_mb = 0
+            self.connection.max_download_mb = 0
 
     def test_push_key_hash_only(self):
         action = self.contact.action_generate_push_key()
@@ -319,12 +269,11 @@ class TestAiContact(AiContactCase):
                        if name.startswith('action_') and callable(getattr(Contact, name))
                        and getattr(Contact, name).__module__.startswith('odoo.addons.woow_ai_contact.'))
         # guard against the introspection silently selecting nothing
-        self.assertTrue({'action_revoke_push_key', 'action_clear_api_key', 'action_generate_push_key',
+        self.assertTrue({'action_revoke_push_key', 'action_generate_push_key',
                          'action_test_connection', 'action_view_call_logs',
                          'action_open_bot_partner'} <= set(names), names)
         for name in names:
             contact = self.contact.copy()
-            contact.write({'api_key': TEST_KEY, 'endpoint_url': self.contact.endpoint_url})
             with self.subTest(action=name), \
                     patch(BACKEND_GET, return_value=http_response(200)), \
                     patch(BACKEND_POST, return_value=http_response(200)):
@@ -335,14 +284,12 @@ class TestAiContact(AiContactCase):
         self.contact.action_generate_push_key()
         self.assertIs(self.contact.action_revoke_push_key(), True)
         self.assertFalse(self.contact.push_key_hash)
-        self.assertIs(self.contact.action_clear_api_key(), True)
-        self.assertFalse(self.contact._get_api_key())
 
     def test_copy_gets_own_partner(self):
         copy = self.contact.copy()
         self.assertTrue(copy.partner_id)
         self.assertNotEqual(copy.partner_id, self.contact.partner_id)
-        self.assertFalse(copy._get_api_key())
+        self.assertEqual(copy.connection_id, self.connection, 'a copy uses the same AI connection')
 
     def test_welcome_message_only_on_creation(self):
         self.contact.welcome_message = '您好！**歡迎**'
@@ -363,8 +310,9 @@ class TestAiContact(AiContactCase):
 
     def test_contacts_for_user(self):
         self.n8n.allowed_group_ids = self.env.ref('base.group_portal')
-        self.assertEqual(self.env['woow.ai.contact']._contacts_for_user(self.internal), self.contact)
-        self.assertEqual(self.env['woow.ai.contact']._contacts_for_user(self.portal), self.contact | self.n8n)
+        mine = self.contact | self.n8n  # (a copy of a live database has other assistants)
+        self.assertEqual(self.env['woow.ai.contact']._contacts_for_user(self.internal) & mine, self.contact)
+        self.assertEqual(self.env['woow.ai.contact']._contacts_for_user(self.portal) & mine, self.contact | self.n8n)
 
     def test_existing_chat_reused_without_welcome(self):
         """A chat created by plain channel_get before 18.0.1.3.0 (no upload flag yet)
