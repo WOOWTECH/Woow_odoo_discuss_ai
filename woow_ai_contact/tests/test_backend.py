@@ -77,7 +77,7 @@ class TestStreaming(AiContactCase):
         self.assertEqual(body['stream_options'], {'include_usage': True})
 
     def test_no_stream_options_without_stream(self):
-        self.contact.openai_stream = False
+        self.connection.openai_stream = False
         chat, job, post = self.ask(openai_ok('not streamed'))
         self.assertNotIn('stream_options', json.loads(post.call_args.kwargs['data']))
 
@@ -149,7 +149,7 @@ class TestStreaming(AiContactCase):
         self.assertEqual((log.status, log.http_status), ('http_error', 307))
 
     def test_stream_off(self):
-        self.contact.openai_stream = False
+        self.connection.openai_stream = False
         chat, job, post = self.ask(openai_ok('not streamed'))
         self.assertEqual(job.state, 'done')
         body = json.loads(post.call_args.kwargs['data'])
@@ -158,7 +158,7 @@ class TestStreaming(AiContactCase):
         self.assertEqual(post.call_args.kwargs['timeout'], (10, 300))
 
     def test_stream_log_payload(self):
-        self.contact.log_payload = True
+        self.connection.log_payload = True
         chat, job, _post = self.ask(sse_response([sse_event(delta('streamed text', 'stop')), 'data: [DONE]\n\n']))
         log = call_log(self.env, job)
         self.assertIn('streamed text', log.response_payload)
@@ -168,9 +168,9 @@ class TestStreaming(AiContactCase):
 @tagged('woow_ai_contact')
 class TestRetries(AiContactCase):
 
-    def ask(self, side_effect, **contact_vals):
-        if contact_vals:
-            self.contact.write(contact_vals)
+    def ask(self, side_effect, **connection_vals):
+        if connection_vals:
+            self.connection.write(connection_vals)
         chat = self.chat(self.internal)
         self.post(chat, self.internal, 'x')
         job = self.jobs(chat)[-1]
@@ -179,7 +179,7 @@ class TestRetries(AiContactCase):
         return job, post, sleep
 
     def test_default_one_retry_on_429_and_503(self):
-        self.assertEqual(self.contact.max_retries, 1)
+        self.assertEqual(self.connection.max_retries, 1)
         job, post, sleep = self.ask([http_response(429, text='slow down'), openai_ok('ok')])
         self.assertEqual(post.call_count, 2)
         self.assertEqual([c.args[0] for c in sleep.call_args_list], [3])
@@ -371,9 +371,9 @@ class TestOpenAiMessages(AiContactCase):
 @tagged('woow_ai_contact')
 class TestReplyContent(AiContactCase):
 
-    def reply(self, content, contact_vals=None):
-        if contact_vals:
-            self.contact.write(contact_vals)
+    def reply(self, content, connection_vals=None):
+        if connection_vals:
+            self.connection.write(connection_vals)
         chat = self.chat(self.internal)
         self.post(chat, self.internal, 'q')
         job = self.jobs(chat)[-1]

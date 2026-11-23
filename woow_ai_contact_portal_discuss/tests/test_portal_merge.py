@@ -18,12 +18,18 @@ class TestPortalMerge(HttpCase):
         cls.portal = new_test_user(cls.env, 'aipd_portal', groups='base.group_portal', name='Portal Pia')
         cls.internal = new_test_user(cls.env, 'aipd_internal', groups='base.group_user', name='Internal Ivy')
         groups = [cls.env.ref('base.group_user').id, cls.env.ref('base.group_portal').id]
+        connection = cls.env['woow.ai.connection'].create({
+            'name': 'Merge LLM', 'backend_type': 'openai', 'endpoint_url': 'https://llm.example.com/v1'})
         cls.advisor = cls.env['woow.ai.contact'].create({
-            'name': 'Merge Advisor', 'backend_type': 'openai', 'endpoint_url': 'https://llm.example.com/v1',
+            'name': 'Merge Advisor', 'connection_id': connection.id,
             'welcome_message': '歡迎', 'description': 'Answers product questions',
             'allowed_group_ids': [Command.set(groups)]})
         cls.helper = cls.env['woow.ai.contact'].create({
-            'name': 'Merge Helper', 'backend_type': 'openai', 'endpoint_url': 'https://llm.example.com/v1',
+            'name': 'Merge Helper', 'connection_id': connection.id,
+            'allowed_group_ids': [Command.set(groups)]})
+        # an assistant without direct chats is never offered on the portal
+        cls.project_only = cls.env['woow.ai.contact'].create({
+            'name': 'Merge Project AI', 'connection_id': connection.id, 'discuss_direct_chat': False,
             'allowed_group_ids': [Command.set(groups)]})
         # a person-to-person chat, to tell both tabs apart
         cls.human_chat = cls.env['discuss.channel'].with_user(cls.internal).channel_get(
@@ -68,6 +74,9 @@ class TestPortalMerge(HttpCase):
         self.assertNotIn('/discuss/channel/%s?' % self.human_chat.id, ai_page)
         self.assertIn('AI Assistant', ai_page)
         self.assertNotIn('o_woow_ai_start_contact', ai_page)
+        # no chat with an assistant without direct chats, and it is not offered either
+        self.assertFalse(self.project_only._find_chat(self.portal.partner_id))
+        self.assertNotIn('Merge Project AI', ai_page)
 
         chat_page = self._page('/my/discussions?filterby=chat')
         self.assertIn('/discuss/channel/%s?' % self.human_chat.id, chat_page)

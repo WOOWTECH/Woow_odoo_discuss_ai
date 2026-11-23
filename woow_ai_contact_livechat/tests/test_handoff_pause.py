@@ -13,7 +13,7 @@ from odoo.addons.woow_ai_contact_livechat.models.im_livechat_channel import (
     DEFAULT_HANDOFF_MESSAGE, DEFAULT_PAUSED_MESSAGE, is_handoff_request,
 )
 
-from .common import PREVIOUS_DEFAULT_HANDOFF_KEYWORDS, BACKEND_POST, LivechatCase, http_response, openai_ok
+from .common import PREVIOUS_DEFAULT_HANDOFF_KEYWORDS, BACKEND_POST, LivechatCase, http_response, make_contact, openai_ok
 
 
 @tagged('woow_ai_contact_livechat', 'post_install', '-at_install')
@@ -72,7 +72,7 @@ class TestTrigger(LivechatCase):
         self.assertFalse(self.jobs(session))
 
     def test_bots_neither_trigger_nor_pause(self):
-        other = self.env['woow.ai.contact'].create({'name': 'Other AI', 'endpoint_url': 'https://x.example.com/v1'})
+        other = make_contact(self.env, name='Other AI', endpoint_url='https://x.example.com/v1')
         session = self.new_session(visitor=self.visitor)
         for author in (self.bot, other.partner_id, self.env.ref('base.partner_root')):
             self.post(session, author, '我是機器人')
@@ -236,7 +236,7 @@ class TestHandoff(LivechatCase):
         self.assertIn('好的，專人馬上來。', self.bot_messages(session).body)
 
     def test_handoff_without_backend_key(self):
-        self.contact.action_clear_api_key()
+        self.connection.action_clear_api_key()
         session = self.new_session(visitor=self.visitor)
         self.post(session, self.visitor, '找客服')
         job = self.run_job(self.jobs(session))

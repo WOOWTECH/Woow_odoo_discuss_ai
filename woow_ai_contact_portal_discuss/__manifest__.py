@@ -1,23 +1,23 @@
 # -*- coding: utf-8 -*-
 {
-    'name': 'AI Contacts in Portal Discussions',
-    'version': '18.0.1.1.0',
+    'name': 'AI Assistants in Portal Discussions',
+    'version': '18.0.1.1.1',
     'category': 'Productivity/Discuss',
-    'summary': 'One portal entry: the AI contacts become a tab of the portal discussion list',
+    'summary': 'One portal entry: the AI assistants become a tab of the portal discussion list',
     'description': """
-AI Contacts in Portal Discussions
-=================================
+AI Assistants in Portal Discussions
+===================================
 
-Bridge between "AI Contacts for Discuss" (woow_ai_contact) and the portal
+Bridge between "AI Assistants for Discuss" (woow_ai_contact) and the portal
 discussion list of woow_odoo_portal_discuss. Installed automatically when both are
 installed.
 
-* One entry on the portal home: the "Discussions" card; the "AI Contacts"
+* One entry on the portal home: the "Discussions" card; the "AI Assistants"
   card is hidden
 * /my/discussions gets an "AI Assistants" tab (?filterby=ai) next to
-  All / Direct Message / Group / Channel; direct messages with AI contacts
+  All / Direct Message / Group / Channel; direct messages with AI assistants
   are listed there (and no longer under Direct Message)
-* The AI tab also offers the AI contacts the user has no open chat with
+* The AI tab also offers the AI assistants the user has no open chat with
   ("More AI assistants")
 * /my/ai leads to the AI tab; a chat opened from it has the portal back bar,
   which returns to the AI tab

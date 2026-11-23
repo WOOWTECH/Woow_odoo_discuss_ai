@@ -10,7 +10,7 @@ from odoo.tests.common import HttpCase, new_test_user, tagged
 
 from odoo.addons.woow_ai_contact.tools import media
 
-from .common import TEST_KEY, TINY_PDF, TINY_PNG
+from .common import TEST_KEY, TINY_PDF, TINY_PNG, make_contact
 
 
 @tagged('post_install', '-at_install', 'woow_ai_contact')
@@ -23,15 +23,16 @@ class TestAiContactHttp(HttpCase):
                                      email='ivy@example.com')
         cls.portal = new_test_user(cls.env, 'aih_portal', groups='base.group_portal', name='Portal Pia',
                                    email='pia@example.com')
-        cls.contact = cls.env['woow.ai.contact'].create({
-            'name': 'HTTP Advisor',
-            'backend_type': 'openai',
-            'endpoint_url': 'https://llm.example.com/v1',
-            'api_key': TEST_KEY,
-            'welcome_message': '歡迎使用',
-            'allowed_group_ids': [Command.set([cls.env.ref('base.group_user').id, cls.env.ref('base.group_portal').id])],
-            'download_domains': 'files.example.com',
-        })
+        cls.contact = make_contact(
+            cls.env,
+            name='HTTP Advisor',
+            backend_type='openai',
+            endpoint_url='https://llm.example.com/v1',
+            api_key=TEST_KEY,
+            welcome_message='歡迎使用',
+            allowed_group_ids=[Command.set([cls.env.ref('base.group_user').id, cls.env.ref('base.group_portal').id])],
+            download_domains='files.example.com',
+        )
         cls.Job = cls.env['woow.ai.job']
 
     def setUp(self):
@@ -126,6 +127,25 @@ class TestAiContactHttp(HttpCase):
         self.contact.active = False
         self.assertEqual(self.push({'to': {'user_id': self.portal.id}, 'text': 'x'}, key=key).status_code, 401)
 
+    def test_assistant_without_direct_chats(self):
+        """discuss_direct_chat off (project-only assistant): not on the portal, no chat opened, no push."""
+        project_ai = make_contact(self.env, self.contact.connection_id, name='HTTP Project AI',
+                                  discuss_direct_chat=False,
+                                  allowed_group_ids=[Command.set([self.env.ref('base.group_user').id,
+                                                                  self.env.ref('base.group_portal').id])])
+        key = project_ai.action_generate_push_key()['context']['default_push_key']
+        response = self.push({'to': {'user_id': self.portal.id}, 'text': 'x'}, key=key)
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json()['error'], 'direct_chat_disabled')
+        self.authenticate('aih_portal', 'aih_portal')
+        self.assertNotIn('HTTP Project AI', self.url_open('/my/ai').text)
+        if 'woow_ai_contact_portal_discuss' in self.env.registry._init_modules:
+            self.assertNotIn('HTTP Project AI', self.url_open('/my/discussions?filterby=ai').text)
+        self.assertEqual(self.url_open('/my/ai/%s/open' % project_ai.id, allow_redirects=False).status_code, 404)
+        counters = self.make_jsonrpc_request('/my/counters', {'counters': ['woow_ai_contact_count']})
+        self.assertEqual(counters['woow_ai_contact_count'], 1, 'only HTTP Advisor')
+        self.assertFalse(project_ai._find_chat(self.portal.partner_id))
+
     def test_push_email_is_an_exact_match(self):
         # '_' and '%' in the address must not act as SQL wildcards
         from odoo.addons.woow_ai_contact.controllers.main import WoowAiContactController
@@ -207,8 +227,8 @@ class TestAiContactHttp(HttpCase):
 
     def test_backend_messaging_init_onboards(self):
         """/mail/data (read-only route) with init_messaging creates the chat once."""
-        hidden = self.env['woow.ai.contact'].create({'name': 'Hidden', 'endpoint_url': 'https://x.example.com/v1',
-                                                     'allowed_group_ids': [Command.set([])]})
+        hidden = make_contact(self.env, self.contact.connection_id, name='Hidden',
+                              allowed_group_ids=[Command.set([])])
         self.authenticate('aih_internal', 'aih_internal')
         data = self.make_jsonrpc_request('/mail/data', {'init_messaging': {}})
         chat = self.contact._find_chat(self.internal.partner_id)
@@ -231,8 +251,8 @@ class TestAiContactHttp(HttpCase):
         self.assertEqual(len(welcome), 1)
 
     def test_start_a_conversation_search_and_open(self):
-        hidden = self.env['woow.ai.contact'].create({'name': 'HTTP Hidden', 'endpoint_url': 'https://x.example.com/v1',
-                                                     'allowed_group_ids': [Command.set([])]})
+        hidden = make_contact(self.env, self.contact.connection_id, name='HTTP Hidden',
+                              allowed_group_ids=[Command.set([])])
         self.authenticate('aih_internal', 'aih_internal')
         found = self.make_jsonrpc_request('/web/dataset/call_kw/res.partner/im_search', {
             'model': 'res.partner', 'method': 'im_search', 'args': ['HTTP', 10, []], 'kwargs': {}})

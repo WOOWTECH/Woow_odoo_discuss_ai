@@ -17,7 +17,7 @@ from odoo.tests.common import tagged
 from odoo.addons.woow_ai_contact.models import ai_contact_backend
 from odoo.addons.woow_ai_contact.tools import media
 
-from .common import BACKEND_POST, TINY_PNG, AiContactCase, http_response, openai_ok
+from .common import BACKEND_POST, TINY_PNG, AiContactCase, add_legacy_contact_columns, http_response, openai_ok
 
 BACKEND = 'odoo.addons.woow_ai_contact.models.ai_contact_backend'
 XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -152,8 +152,8 @@ class TestDocumentRequests(AiContactCase):
         return [part['file'] for part in content if isinstance(part, dict) and part['type'] == 'file']
 
     def test_default_mode_is_file(self):
-        self.assertEqual(self.contact.document_mode, 'file')
-        selection = self.env['woow.ai.contact']._fields['document_mode'].selection
+        self.assertEqual(self.connection.document_mode, 'file')
+        selection = self.env['woow.ai.connection']._fields['document_mode'].selection
         self.assertEqual([value for value, _label in selection], ['file', 'link'])
 
     def test_file_mode_sends_documents_as_they_are(self):
@@ -176,7 +176,7 @@ class TestDocumentRequests(AiContactCase):
         self.assertNotIn('附件內容', text)
 
     def test_link_mode_only_links(self):
-        self.contact.document_mode = 'link'  # e.g. Hermes: HTTP 400 for file parts
+        self.connection.document_mode = 'link'  # e.g. Hermes: HTTP 400 for file parts
         chat = self.ask(('secret.pdf', self.PDF), ('total.xlsx', make_xlsx()), ('a.png', TINY_PNG))
         content = self.last_user(chat)['content']
         self.assertFalse(self.file_parts(content))
@@ -244,21 +244,27 @@ class TestDocumentRequests(AiContactCase):
         self.assertIn('[附件說明] first.txt：在較早的訊息中', first)
 
     def test_migration_text_mode_becomes_link(self):
-        hermes = self.env['woow.ai.contact'].create({
-            'name': 'Hermes', 'endpoint_url': 'https://hermes.example.com/v1', 'api_key': 'x'})
-        self.env.flush_all()
+        # the 18.0.1.2.0 / 18.0.1.4.0 scripts work on the 18.0.1.x columns of woow_ai_contact (an
+        # upgrade from them runs before 18.0.2.0.0, which then copies the result to the AI connection)
         cr = self.env.cr
-        cr.execute("UPDATE woow_ai_contact SET document_mode = 'text' WHERE id = %s", (hermes.id,))
+        add_legacy_contact_columns(cr)
+        self.env.flush_all()
+        hermes, other = self.contact, self.n8n
+        cr.execute("UPDATE woow_ai_contact SET backend_type = 'openai', model = NULL, document_mode = 'text' "
+                   "WHERE id = %s", (hermes.id,))
+        cr.execute("UPDATE woow_ai_contact SET backend_type = 'openai', model = 'm', document_mode = 'file' "
+                   "WHERE id = %s", (other.id,))
+
+        def mode(contact):
+            cr.execute("SELECT document_mode FROM woow_ai_contact WHERE id = %s", (contact.id,))
+            return cr.fetchone()[0]
+
         load_migration('18.0.1.4.0').migrate(cr, '18.0.1.3.0')
-        hermes.invalidate_recordset()
-        self.assertEqual(hermes.document_mode, 'link')
-        self.assertEqual(self.contact.document_mode, 'file')
+        self.assertEqual((mode(hermes), mode(other)), ('link', 'file'))
         # 18.0.1.2.0: contacts without a model (Hermes) get link, not the removed text mode
         cr.execute("UPDATE woow_ai_contact SET document_mode = 'file' WHERE id = %s", (hermes.id,))
         load_migration('18.0.1.2.0').migrate(cr, '18.0.1.1.0')
-        hermes.invalidate_recordset()
-        self.contact.invalidate_recordset()
-        self.assertEqual((hermes.document_mode, self.contact.document_mode), ('link', 'file'))
+        self.assertEqual((mode(hermes), mode(other)), ('link', 'file'))
 
     def test_bot_attachments_never_read(self):
         chat = self.chat(self.internal)
@@ -273,7 +279,7 @@ class TestDocumentRequests(AiContactCase):
         self.assertIn('[附件] bot.txt', body)
 
     def test_call_log_redacts_file_data(self):
-        self.contact.log_payload = True
+        self.connection.log_payload = True
         chat = self.ask(('secret.pdf', self.PDF))
         self.body(chat)
         log = self.env['woow.ai.call.log'].search([('channel_id', '=', chat.id)], order='id desc', limit=1)

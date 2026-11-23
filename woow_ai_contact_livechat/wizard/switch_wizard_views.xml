@@ -6,8 +6,8 @@
         <field name="arch" type="xml">
             <form string="Switch from im_livechat_ai">
                 <div class="alert alert-warning" role="alert">
-                    im_livechat_ai stops answering this channel and the AI contact takes over (on if im_livechat_ai
-                    was on). Its product tools are gone: prices now come from the AI contact's backend only.
+                    im_livechat_ai stops answering this channel and the AI assistant takes over (on if im_livechat_ai
+                    was on). Its product tools are gone: prices now come from the AI assistant's backend only.
                 </div>
                 <group>
                     <field name="livechat_channel_id"/>

@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 18.0-20250807\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-01 09:15+0000\n"
-"PO-Revision-Date: 2026-11-01 09:15+0000\n"
+"POT-Creation-Date: 2026-11-23 16:31+0000\n"
+"PO-Revision-Date: 2026-11-23 16:31+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -20,8 +20,14 @@ msgstr ""
 #: code:addons/woow_ai_contact_livechat/wizard/switch_wizard.py:0
 msgid ""
 "%(moved)s waiting job(s) moved; %(busy)s conversation(s) were being answered"
-" by im_livechat_ai: the AI contact answers their waiting messages once it is"
-" done."
+" by im_livechat_ai: the AI assistant answers their waiting messages once it "
+"is done."
+msgstr ""
+
+#. module: woow_ai_contact_livechat
+#. odoo-python
+#: code:addons/woow_ai_contact_livechat/models/legacy_migration.py:0
+msgid "%(name)s (AI Connection)"
 msgstr ""
 
 #. module: woow_ai_contact_livechat
@@ -37,27 +43,27 @@ msgstr ""
 #: model:ir.model.fields,field_description:woow_ai_contact_livechat.field_im_livechat_channel__woow_ai_contact_id
 #: model:ir.model.fields,field_description:woow_ai_contact_livechat.field_woow_ai_livechat_switch_wizard__contact_id
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact_livechat.im_livechat_channel_view_form_woow_ai
-msgid "AI Contact"
+msgid "AI Assistant"
 msgstr ""
 
 #. module: woow_ai_contact_livechat
 #: model:ir.model.fields,field_description:woow_ai_contact_livechat.field_discuss_channel__woow_ai_livechat_enabled
-msgid "AI Contact Answers"
+msgid "AI Assistant Answers"
 msgstr ""
 
 #. module: woow_ai_contact_livechat
 #: model:ir.model.fields,field_description:woow_ai_contact_livechat.field_discuss_channel__woow_ai_paused_until
-msgid "AI Contact Paused Until"
+msgid "AI Assistant Paused Until"
 msgstr ""
 
 #. module: woow_ai_contact_livechat
 #: model:ir.model,name:woow_ai_contact_livechat.model_woow_ai_job
-msgid "AI Contact Reply Job"
+msgid "AI Assistant Reply Job"
 msgstr ""
 
 #. module: woow_ai_contact_livechat
 #: model:ir.model,name:woow_ai_contact_livechat.model_woow_ai_livechat_migration
-msgid "AI Contacts: migration from im_livechat_ai"
+msgid "AI Assistants: migration from im_livechat_ai"
 msgstr ""
 
 #. module: woow_ai_contact_livechat
@@ -115,14 +121,14 @@ msgid "AI Was On In im_livechat_ai"
 msgstr ""
 
 #. module: woow_ai_contact_livechat
-#: model:ir.model.fields.selection,name:woow_ai_contact_livechat.selection__woow_ai_livechat_event__source__backend
-msgid "AI backend"
+#. odoo-javascript
+#: code:addons/woow_ai_contact_livechat/static/src/channel_commands.js:0
+msgid "AI assistant: /ai on resumes it now, /ai off pauses it"
 msgstr ""
 
 #. module: woow_ai_contact_livechat
-#. odoo-javascript
-#: code:addons/woow_ai_contact_livechat/static/src/channel_commands.js:0
-msgid "AI contact: /ai on resumes it now, /ai off pauses it"
+#: model:ir.model.fields.selection,name:woow_ai_contact_livechat.selection__woow_ai_livechat_event__source__backend
+msgid "AI backend"
 msgstr ""
 
 #. module: woow_ai_contact_livechat
@@ -144,7 +150,7 @@ msgstr ""
 #. odoo-python
 #: code:addons/woow_ai_contact_livechat/models/im_livechat_channel.py:0
 msgid ""
-"An AI contact answers this channel (AI Contact tab). Turn it off before "
+"An AI assistant answers this channel (AI Assistant tab). Turn it off before "
 "turning on im_livechat_ai."
 msgstr ""
 
@@ -174,7 +180,7 @@ msgstr ""
 #. module: woow_ai_contact_livechat
 #. odoo-python
 #: code:addons/woow_ai_contact_livechat/models/im_livechat_channel.py:0
-msgid "Choose the AI contact that answers this channel."
+msgid "Choose the AI assistant that answers this channel."
 msgstr ""
 
 #. module: woow_ai_contact_livechat
@@ -231,23 +237,23 @@ msgstr ""
 #. module: woow_ai_contact_livechat
 #. odoo-python
 #: code:addons/woow_ai_contact_livechat/models/legacy_migration.py:0
-msgid "Fill in the API key of the AI contact (1.1.0 had none)."
+msgid "Fill in the API key of the AI connection (1.1.0 had none)."
 msgstr ""
 
 #. module: woow_ai_contact_livechat
 #. odoo-python
 #: code:addons/woow_ai_contact_livechat/models/legacy_migration.py:0
 msgid ""
-"Fill in the endpoint URL and the API key of the AI contact \"%(name)s\" "
-"first."
+"Fill in the endpoint URL and the API key of the AI connection of "
+"\"%(name)s\" first."
 msgstr ""
 
 #. module: woow_ai_contact_livechat
 #. odoo-python
 #: code:addons/woow_ai_contact_livechat/models/legacy_migration.py:0
 msgid ""
-"Fill in the endpoint URL of the AI contact (the 1.1.0 URL was empty or not "
-"https)."
+"Fill in the endpoint URL of the AI connection (the 1.1.0 URL was empty or "
+"not https)."
 msgstr ""
 
 #. module: woow_ai_contact_livechat
@@ -264,7 +270,7 @@ msgstr ""
 #. odoo-python
 #: code:addons/woow_ai_contact_livechat/models/legacy_migration.py:0
 msgid ""
-"Found on %(date)s (UTC) with the AI contact \"%(name)s\" already set by "
+"Found on %(date)s (UTC) with the AI assistant \"%(name)s\" already set by "
 "hand: kept. im_livechat_ai answered this channel: %(answer)s."
 msgstr ""
 
@@ -333,14 +339,14 @@ msgstr ""
 #. module: woow_ai_contact_livechat
 #: model:ir.model.fields,help:woow_ai_contact_livechat.field_woow_ai_contact__livechat_channel_ids
 msgid ""
-"Live Chat channels that chose this AI contact. Their visitors (often "
+"Live Chat channels that chose this AI assistant. Their visitors (often "
 "anonymous) reach its backend: give it public data tools only."
 msgstr ""
 
 #. module: woow_ai_contact_livechat
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact_livechat.view_woow_ai_contact_form_livechat
 msgid ""
-"Live Chat visitors are often anonymous: an AI contact used here should only reach public\n"
+"Live Chat visitors are often anonymous: an AI assistant used here should only reach public\n"
 "                        data (products, prices, opening hours). The backend receives channel type \"livechat\" and\n"
 "                        user.is_guest."
 msgstr ""
@@ -369,7 +375,7 @@ msgstr ""
 #. module: woow_ai_contact_livechat
 #. odoo-python
 #: code:addons/woow_ai_contact_livechat/models/discuss_channel.py:0
-msgid "No AI contact answers this conversation."
+msgid "No AI assistant answers this conversation."
 msgstr ""
 
 #. module: woow_ai_contact_livechat
@@ -491,8 +497,8 @@ msgstr ""
 #. odoo-python
 #: code:addons/woow_ai_contact_livechat/models/legacy_migration.py:0
 msgid ""
-"Prepared from im_livechat_ai on %(date)s (UTC): AI contact \"%(name)s\" (id "
-"%(id)s)."
+"Prepared from im_livechat_ai on %(date)s (UTC): AI assistant \"%(name)s\" "
+"(id %(id)s)."
 msgstr ""
 
 #. module: woow_ai_contact_livechat
@@ -553,8 +559,8 @@ msgstr ""
 #: code:addons/woow_ai_contact_livechat/models/legacy_migration.py:0
 msgid ""
 "Switched on %(date)s (UTC) by %(user)s: AI %(state)s, %(moved)s job(s) moved"
-" (%(busy)s conversation(s) answered by the AI contact once im_livechat_ai is"
-" done)."
+" (%(busy)s conversation(s) answered by the AI assistant once im_livechat_ai "
+"is done)."
 msgstr ""
 
 #. module: woow_ai_contact_livechat
@@ -582,7 +588,7 @@ msgstr ""
 #. module: woow_ai_contact_livechat
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact_livechat.im_livechat_channel_view_form_woow_ai
 msgid ""
-"The AI contact answers the visitors of this channel. An operator's message pauses it in\n"
+"The AI assistant answers the visitors of this channel. An operator's message pauses it in\n"
 "                                that conversation; operators type <code>/ai on</code> to resume it at once or\n"
 "                                <code>/ai off</code> to pause it. The backend should only use public data tools here\n"
 "                                (anonymous visitors)."
@@ -591,24 +597,24 @@ msgstr ""
 #. module: woow_ai_contact_livechat
 #: model:ir.model.fields,help:woow_ai_contact_livechat.field_discuss_channel__woow_ai_paused_until
 msgid ""
-"The AI contact does not answer this Live Chat conversation before this time:"
-" an operator wrote, or the visitor asked for a human. \"/ai on\" resumes it "
-"at once."
+"The AI assistant does not answer this Live Chat conversation before this "
+"time: an operator wrote, or the visitor asked for a human. \"/ai on\" "
+"resumes it at once."
 msgstr ""
 
 #. module: woow_ai_contact_livechat
 #. odoo-python
 #: code:addons/woow_ai_contact_livechat/models/im_livechat_channel.py:0
-msgid "The AI contact of this channel is archived."
+msgid "The AI assistant of this channel is archived."
 msgstr ""
 
 #. module: woow_ai_contact_livechat
 #: model:ir.model.fields,help:woow_ai_contact_livechat.field_im_livechat_channel__woow_ai_contact_id
 #: model:ir.model.fields,help:woow_ai_contact_livechat.field_woow_ai_livechat_switch_wizard__contact_id
 msgid ""
-"The AI contact that answers the visitors. Only system administrators see and"
-" change its backend. The backend should only use public data tools for Live "
-"Chat (channel type \"livechat\", guest visitors)."
+"The AI assistant that answers the visitors. Only system administrators see "
+"and change its backend. The backend should only use public data tools for "
+"Live Chat (channel type \"livechat\", guest visitors)."
 msgstr ""
 
 #. module: woow_ai_contact_livechat
@@ -649,16 +655,16 @@ msgstr ""
 #. module: woow_ai_contact_livechat
 #. odoo-python
 #: code:addons/woow_ai_contact_livechat/models/legacy_migration.py:0
-msgid "The channel has no active AI contact."
+msgid "The channel has no active AI assistant."
 msgstr ""
 
 #. module: woow_ai_contact_livechat
 #. odoo-python
 #: code:addons/woow_ai_contact_livechat/models/legacy_migration.py:0
 msgid ""
-"The channel used the 1.1.0 product tools. The new contact has none: its "
-"prompt forbids quoting prices until the backend looks them up (Hermes / n8n "
-"with Odoo MCP); run the price regression before switching."
+"The channel used the 1.1.0 product tools. The new AI assistant has none: its"
+" prompt forbids quoting prices until the backend looks them up (Hermes / n8n"
+" with Odoo MCP); run the price regression before switching."
 msgstr ""
 
 #. module: woow_ai_contact_livechat
@@ -704,7 +710,7 @@ msgstr ""
 
 #. module: woow_ai_contact_livechat
 #: model:ir.model.fields,help:woow_ai_contact_livechat.field_im_livechat_channel__woow_ai_enabled
-msgid "Visitor messages of this channel are answered by the AI contact."
+msgid "Visitor messages of this channel are answered by the AI assistant."
 msgstr ""
 
 #. module: woow_ai_contact_livechat
@@ -753,10 +759,10 @@ msgstr ""
 #. module: woow_ai_contact_livechat
 #: model:ir.model.fields,help:woow_ai_contact_livechat.field_woow_ai_livechat_switch_wizard__price_regression_confirmed
 msgid ""
-"im_livechat_ai looked prices up with its own product tools; the AI contact "
-"relies on its backend (Hermes / n8n with Odoo MCP). Ask the price questions "
-"of docs/LIVECHAT.md as a guest first: every price right, no invented price, "
-"links to the website only."
+"im_livechat_ai looked prices up with its own product tools; the AI assistant"
+" relies on its backend (Hermes / n8n with Odoo MCP). Ask the price questions"
+" of docs/LIVECHAT.md as a guest first: every price right, no invented price,"
+" links to the website only."
 msgstr ""
 
 #. module: woow_ai_contact_livechat
@@ -792,8 +798,8 @@ msgstr ""
 #. module: woow_ai_contact_livechat
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact_livechat.view_woow_ai_livechat_switch_wizard_form
 msgid ""
-"im_livechat_ai stops answering this channel and the AI contact takes over (on if im_livechat_ai\n"
-"                    was on). Its product tools are gone: prices now come from the AI contact's backend only."
+"im_livechat_ai stops answering this channel and the AI assistant takes over (on if im_livechat_ai\n"
+"                    was on). Its product tools are gone: prices now come from the AI assistant's backend only."
 msgstr ""
 
 #. module: woow_ai_contact_livechat

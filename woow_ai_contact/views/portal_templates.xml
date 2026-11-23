@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <template id="portal_my_home_ai_contacts" name="AI Contacts" customize_show="True"
+    <template id="portal_my_home_ai_contacts" name="AI Assistants" customize_show="True"
               inherit_id="portal.portal_my_home" priority="40">
         <div id="portal_common_category" position="inside">
             <t t-call="portal.portal_docs_entry">
                 <t t-set="icon" t-value="'/woow_ai_contact/static/description/icon.svg'"/>
-                <t t-set="title">AI Contacts</t>
+                <t t-set="title">AI Assistants</t>
                 <t t-set="text">Chat with our AI assistants</t>
                 <t t-set="url" t-value="'/my/ai'"/>
                 <t t-set="placeholder_count" t-value="'woow_ai_contact_count'"/>
@@ -13,21 +13,21 @@
         </div>
     </template>
 
-    <template id="portal_breadcrumbs_ai_contacts" name="Portal breadcrumbs: AI contacts"
+    <template id="portal_breadcrumbs_ai_contacts" name="Portal breadcrumbs: AI assistants"
               inherit_id="portal.portal_breadcrumbs" priority="40">
         <xpath expr="//ol[hasclass('o_portal_submenu')]" position="inside">
-            <li t-if="page_name == 'woow_ai_contacts'" class="breadcrumb-item active">AI Contacts</li>
+            <li t-if="page_name == 'woow_ai_contacts'" class="breadcrumb-item active">AI Assistants</li>
         </xpath>
     </template>
 
-    <template id="portal_my_ai_contacts" name="My AI Contacts">
+    <template id="portal_my_ai_contacts" name="My AI Assistants">
         <t t-call="portal.portal_layout">
             <t t-set="breadcrumbs_searchbar" t-value="True"/>
             <t t-call="portal.portal_searchbar">
-                <t t-set="title">AI Contacts</t>
+                <t t-set="title">AI Assistants</t>
             </t>
             <div t-if="not ai_contacts" class="alert alert-info mt-3">
-                No AI contact is available to you yet.
+                No AI assistant is available to you yet.
             </div>
             <div t-else="" class="row g-3 mt-1 o_woow_ai_contacts">
                 <div t-foreach="ai_contacts" t-as="ai_contact" class="col-12 col-md-6 col-lg-4">

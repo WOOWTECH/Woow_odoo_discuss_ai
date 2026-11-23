@@ -5,3 +5,4 @@ from . import test_access
 from . import test_migration
 from . import test_events
 from . import test_backend_handoff
+from . import test_connection_split

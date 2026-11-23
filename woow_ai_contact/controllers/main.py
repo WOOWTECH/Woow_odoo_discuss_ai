@@ -90,6 +90,9 @@ class WoowAiContactController(http.Controller):
         user, error = self._push_recipient(env, to)
         if error:
             return fail(400 if error in ('invalid_recipient', 'ambiguous_recipient') else 404, error)
+        if not contact.discuss_direct_chat:
+            # a push opens a direct chat: not for an assistant without direct chats (e.g. project only)
+            return fail(403, 'direct_chat_disabled')
         if not contact._user_allowed(user):
             return fail(403, 'not_allowed')
         # rendered with the default rules (the chat may not exist yet)

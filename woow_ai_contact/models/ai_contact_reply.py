@@ -48,12 +48,14 @@ class WoowAiContactReply(models.Model):
     _inherit = 'woow.ai.contact'
 
     def _max_download_bytes(self):
+        """Size limit of a file in a reply (the AI connection's *Max File Size*)."""
         self.ensure_one()
-        return max(1, self.sudo().max_download_mb or 20) * 1024 * 1024
+        return max(1, self.sudo().connection_id.max_download_mb or 20) * 1024 * 1024
 
     def _download_domains(self):
+        """Hosts whose files in replies are attached (the AI connection's *Download Domains*)."""
         self.ensure_one()
-        return media.parse_domains(self.sudo().download_domains)
+        return media.parse_domains(self.sudo().connection_id.download_domains)
 
     def _fetch_file(self, url, name=None):
         """Download an allowlisted file -> {'name', 'raw', 'mimetype'}; raises DownloadRefused."""
@@ -62,12 +64,13 @@ class WoowAiContactReply(models.Model):
         filename = media.clean_filename(name) if name else media.filename_from_url(final_url)
         return {'name': filename, 'raw': raw, 'mimetype': media.safe_mimetype(raw)}
 
-    def _reply_note(self, channel, source):
-        """Short note put in the reply text, in the requester's language."""
+    def _reply_note(self, channel, source, message=None):
+        """Short note put in the reply text, in the requester's language
+        (``message``: the message being answered, see _woow_ai_requester)."""
         lang = None
         if channel:
             try:
-                lang = channel._woow_ai_identity(self).get('lang')
+                lang = channel._woow_ai_identity(self, message).get('lang')
             except Exception:  # noqa: BLE001 - a note is cosmetic
                 lang = None
         env = self.with_context(lang=self._installed_lang(lang)).env
@@ -77,13 +80,15 @@ class WoowAiContactReply(models.Model):
         }
         return notes[source]
 
-    def _prepare_reply(self, reply, channel=None):
+    def _prepare_reply(self, reply, channel=None, message=None):
         """{'text', 'attachments'} from a backend -> {'html': Markup, 'files': [...], 'warnings': [...]}
 
         Args:
             reply (dict): text (markdown) and attachments (n8n format)
             channel (discuss.channel): where it will be posted (link hosts and
                 note language); None for the default rules
+            message (mail.message): the message being answered (the language
+                of the notes is its author's)
         """
         self.ensure_one()
         text = strip_think(reply.get('text') or '')
@@ -116,14 +121,14 @@ class WoowAiContactReply(models.Model):
                             return name
                         reason = 'content is %s' % mimetype
             warnings.append('inline %s not attached (%s)' % (declared or 'data', reason))
-            return self._reply_note(channel, 'image')
+            return self._reply_note(channel, 'image', message)
 
         # decision 24: data:image needs no download, so no domain allowlist
         text = _DATA_URI_RE.sub(replace_data_uri, text)
 
         def replace_media(match):
             warnings.append('MEDIA file path in the reply (not delivered)')
-            return self._reply_note(channel, 'media')
+            return self._reply_note(channel, 'media', message)
 
         text = _MEDIA_RE.sub(replace_media, text)
 
@@ -137,7 +142,7 @@ class WoowAiContactReply(models.Model):
             try:
                 file = self._fetch_file(url)
             except media.DownloadRefused as e:
-                _logger.info("AI contact %s: file not attached (%s)", self.id, e)
+                _logger.info("AI assistant %s: file not attached (%s)", self.id, e)
                 return match.group(0)
             files.append(file)
             return file['name']
@@ -153,7 +158,7 @@ class WoowAiContactReply(models.Model):
                 try:
                     raw = media.decode_base64(item['data_base64'], max_bytes)
                 except media.DownloadRefused as e:
-                    _logger.info("AI contact %s: base64 attachment dropped (%s)", self.id, e)
+                    _logger.info("AI assistant %s: base64 attachment dropped (%s)", self.id, e)
                     continue
                 files.append({
                     'name': media.clean_filename(name, default='file'),
@@ -167,7 +172,7 @@ class WoowAiContactReply(models.Model):
                         raise media.DownloadRefused('domain not allowed')
                     files.append(self._fetch_file(url, name=name))
                 except media.DownloadRefused as e:
-                    _logger.info("AI contact %s: attachment kept as a link (%s)", self.id, e)
+                    _logger.info("AI assistant %s: attachment kept as a link (%s)", self.id, e)
                     extra_links.append('[%s](%s)' % ((name or media.filename_from_url(url)).replace(']', ''), url))
         if extra_links:
             text = (text + '\n\n' + '\n'.join('- %s' % link for link in extra_links)).strip()

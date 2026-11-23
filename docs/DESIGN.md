@@ -1,6 +1,8 @@
 # Woow_odoo_discuss_ai 設計
 
-Odoo 18。讓內部用戶與 portal 用戶在 Discuss 裡和「AI 聯絡人」一對一私訊；AI 聯絡人背後接 Hermes、公司 LiteLLM（OpenAI 相容）或 n8n webhook。同一套後端連接之後也接手 Live Chat AI（取代 `im_livechat_ai`）。
+Odoo 18。讓內部用戶與 portal 用戶在 Discuss 裡和「AI 助理」一對一私訊；AI 助理經由「AI 連線」接 Hermes、公司 LiteLLM（OpenAI 相容）或 n8n webhook。同一套後端連接之後也接手 Live Chat AI（取代 `im_livechat_ai`）與專案 AI。
+
+> 18.0.2.0.0（2026-11-23 定案）起，畫面名稱「AI 聯絡人」改為「AI 助理」，後端設定拆到「AI 連線」（見下方「18.0.2.0.0：AI 連線與 AI 助理分層」）。技術名稱（`woow_ai_contact`、`woow.ai.contact`、xmlid、網址）不變。下文較早的段落仍寫「AI 聯絡人」＝現在的 AI 助理；其中的後端欄位現在都在 AI 連線上。
 
 定案來源：`work/woow-ai-contact-20261031/COORD.md`（負責人 2026-10-31，定案 1–28；第二批 21–28 見文末「負責人第二批定案」；2026-11-01 定案 30–37 見「入口」與「18.0.1.3.0」，定案 38（n8n 對齊 im_livechat_ai 18.0.1.2.0）見「n8n」，定案 39（文件原檔直送）見「document_mode」與「文件」，皆 18.0.1.4.0）。線路格式的完整說明在 [PROTOCOL.md](PROTOCOL.md)（英文，給 Hermes／n8n 串接者）。
 
@@ -8,9 +10,9 @@ Odoo 18。讓內部用戶與 portal 用戶在 Discuss 裡和「AI 聯絡人」�
 
 | 模組 | 相依 | 安裝 | 內容 |
 |---|---|---|---|
-| `woow_ai_contact` | `mail`, `portal` | 手動 | AI 聯絡人、後端連接、回覆佇列、多媒體、推送 API、像 OdooBot 的自動私訊與搜尋、portal 入口、呼叫紀錄 |
-| `woow_ai_contact_livechat` | `woow_ai_contact`, `im_livechat` | `auto_install` | Live Chat 頻道選 AI 聯絡人、轉真人／暫停、關鍵字轉真人、從 `im_livechat_ai` 搬移 |
-| `woow_ai_contact_portal_discuss` | `woow_ai_contact`, `woow_odoo_portal_discuss` | `auto_install` | portal 單一入口（定案 44）：AI 聯絡人併入 `/my/discussions` 的「AI 助理」分頁 |
+| `woow_ai_contact` | `mail`, `portal` | 手動 | AI 助理、AI 連線、回覆佇列、多媒體、推送 API、像 OdooBot 的自動私訊與搜尋、portal 入口、呼叫紀錄、每月用量、使用位置掛鉤 |
+| `woow_ai_contact_livechat` | `woow_ai_contact`, `im_livechat` | `auto_install` | Live Chat 頻道選 AI 助理、轉真人／暫停、關鍵字轉真人、從 `im_livechat_ai` 搬移 |
+| `woow_ai_contact_portal_discuss` | `woow_ai_contact`, `woow_odoo_portal_discuss` | `auto_install` | portal 單一入口（定案 44）：AI 助理併入 `/my/discussions` 的「AI 助理」分頁 |
 
 `woow_ai_contact` 不相依 `woow_odoo_portal_discuss`（11-02 定案 46 起取代外購的 `cs_portal_discuss`，兩者不能同時安裝）；兩者的整合全在橋接 `woow_ai_contact_portal_discuss`（相依兩者，所以在組合後的 portal controller 裡排在最前面，覆寫一定生效；核心不再檢查 cs 有沒有裝）。
 
@@ -23,7 +25,53 @@ Odoo 18。讓內部用戶與 portal 用戶在 Discuss 裡和「AI 聯絡人」�
 
 ## 資料模型（woow_ai_contact）
 
-### `woow.ai.contact`（AI 聯絡人）
+### 18.0.2.0.0：AI 連線與 AI 助理分層（2026-11-23 定案）
+
+三種 AI（Discuss 私訊、Live Chat、專案）要用同一種方式設定與運作：
+
+- **AI 連線**（`woow.ai.connection`，新）：大腦在哪裡、怎麼呼叫。只有 `base.group_system` 有 ACL（讀寫建刪都只有系統管理員；其他群組沒有任何 ACL，所以不需要 record rule），執行時一律 sudo 讀。
+- **AI 助理**（`woow.ai.contact`，原 AI 聯絡人）：人格與誰可以用；`connection_id`（必填、`ondelete='restrict'`、`groups='base.group_system'`）指向一條連線，多個助理可共用。
+- **使用位置**（Discuss 私訊、Live Chat 頻道、下一步的專案任務對話）各自選 AI 助理，只保留自己的行為設定。
+
+`woow.ai.connection` 欄位：
+| 欄位 | 說明 |
+|---|---|
+| `name`（必填）、`active`、`description` | |
+| `backend_type`、`endpoint_url`、`api_key`／`api_key_set` | 從聯絡人搬來，規則不變：https（http 只給 localhost、`*.svc.cluster.local`）；金鑰只寫不讀，存在只用 SQL 存取的 `woow_ai_connection.api_key_secret`；換主機／類型（同一次寫入沒給新金鑰）自動清除 |
+| `model`、`timeout_seconds`、`max_retries`、`openai_stream`、`document_mode`、`log_payload` | 從聯絡人搬來，預設與範圍不變 |
+| `download_domains`、`max_download_mb` | **放在連線**：規則是「怎麼呼叫後端、怎麼處理它的回應」屬於連線，「人格與誰能用」屬於助理。回覆裡的檔案來自後端自己的檔案主機（推送 API 的檔案也是），所以白名單跟著連線 |
+| `has_data_tools`、`has_memory` | 管理員宣告的能力，**預設都勾**（沒宣告就當成不安全：fail closed）；升級建立的連線也是預設值，要管理員確認後取消 |
+| `customer_safe` | stored compute ＝ 沒有查資料工具且沒有記憶 |
+| `is_hermes` | stored compute、可手改：OpenAI 相容且主機名稱含「hermes」時自動勾；網址變更**只會自動勾、不會自動取消**（上鎖檢查不能自己消失），管理員可手動取消 |
+| `hermes_locked_confirmed` | 「我已確認這台 Hermes 跑的是上鎖的基準設定」；換主機或後端類型時自動清除（同一次寫入有勾就保留），複製時不帶 |
+| `readiness`、`readiness_reason` | 非 stored compute（有 `_search_readiness` 可下 domain）：`blocked` ＝ 已封存、沒網址、OpenAI 相容沒金鑰、標成 Hermes 卻沒確認；否則 `ok`。第 1 步只顯示與計算，私訊不擋（第 2 步的客戶分頁才要求 `customer_safe` 且 `ok`） |
+
+「測試連線」沿用原邏輯（openai `GET /models`、n8n ping），連線表單與助理表單都有；從助理表單按時 ping 帶 `contact`（與 18.0.1.x 相同）＋ `connection`。
+
+AI 助理新增 `discuss_direct_chat`（「可以在 Discuss 私訊」，預設 True）。關閉時：不自動建私訊（`_contacts_to_onboard` 多一個條件）、「開始對話」搜不到、`channel_get` 拒絕、portal `/my/ai` 不列且 `/my/ai/<id>/open` 404、推送 API 回 403 `direct_chat_disabled`、既有私訊取消置頂、在私訊裡發言只收到一次「這個 AI 助理不提供私訊。」、機器人聯絡人保持封存。`_user_allowed`（誰可以用：群組或分享）不變，私訊另外看 `_direct_chat_allowed`。**封存的機器人聯絡人**（Odoo 18 原始碼查證）：張貼時作者照設（Live Chat 專用助理本來就這樣）；`mail.message._author_to_store` 與 `discuss.channel.member._to_store` 都用 sudo 讀作者與成員，頭像用 `limited_field_access_token`，所以內部與 portal 成員都看得到名字與頭像；`_add_members`／`discuss.channel.member` 不檢查 active，可以當頻道成員（「輸入中」照常）；只有通知對象與 @ 提及建議排除未啟用的 partner——專案對話「每句都回」用不到提及。所以沿用「沒有私訊就封存機器人」的規則，並以測試證明綁到頻道後能發言、被讀到。
+
+呼叫紀錄 `woow.ai.call.log` 新增 `connection_id`、`surface_type`、`scope_model`／`scope_res_id`（使用位置可填，例如專案）；30 天保留不變，`log_payload` 關閉時依連線清除內容。
+
+**每月用量** `woow.ai.usage.month`（新，永久保存、只有系統管理員可讀、沒有人能用 ORM 改）：鍵＝（助理、連線、`scope_model`、`scope_res_id`、`surface_type`、月份＝UTC 當月第一天），值＝`replies_ok`、`replies_failed`、`prompt_tokens`、`completion_tokens`。在張貼回覆的同一交易裡用一句 SQL upsert（`ON CONFLICT` 對 COALESCE 唯一索引），失敗只記 log、不影響回覆。`replies_ok`＝後端的回覆已張貼（含轉真人時後端寫的文字）；`replies_failed`＝使用者收到錯誤訊息（`_give_up`）；skip、被取代、暫停都不算。n8n 不回報 token，記 0。助理與連線 `ondelete='restrict'`（有用量就只能封存）。這是「回覆次數給人工開發票參考」，不是計費上限。
+
+**使用位置掛鉤**（`discuss.channel`，都不帶參數，私訊預設值＝原行為）：
+- `_woow_ai_surface_info()` → `{"type": "discuss"}`；Live Chat 回 `{"type": "livechat", "model": "im_livechat.channel", "res_id": …}`；下一步專案回 `{"type": "project_task", "project_id", "task_id", "tab"}`。n8n 帶頂層 `surface`；openai 放在 `metadata` 的 `surface_<key>`（字串值，排在 `odoo_*` 身分前面，總數 16 個上限）。
+- `_woow_ai_usage_scope()` → `(False, False)`；Live Chat 回 `('im_livechat.channel', id)`。
+- `_woow_ai_history_names()` → False。開啟時，人寫的每一輪前面加 `[<顯示名稱>] `（名字裡的 `[`、`]` 換成 `(`、`)`，空白合併，最多 80 字；沒有作者的 email 訊息只用寄件人的顯示名稱，絕不放信箱（定案 27）；橋接自己的前綴優先，例如 Live Chat 的 `[真人客服 名字] `）。
+- `_woow_ai_supersede_policy()` → `channel`（原行為：頻道最新的工作回答全部、較舊的跳過）或 `author`（只有同一作者較新的工作會取代較舊的；同頻道依時間先後回答，每個工作的上下文到它自己的訊息為止，再加上助理之後已經給別人的回覆（最多占歷史訊息數的一半，問題本身一定在裡面）；`context_message_id` 記成它自己的訊息；`_already_answered` 也只看同一作者；dispatcher 判斷到期時，最新一筆還在防抖或延後、但有別人較舊的問題已到期，就先處理那段對話）。頻道的 advisory lock 不變，同一頻道一次只回一則。
+- `_woow_ai_requester(contact, message=None)`／`_woow_ai_identity(contact, message=None)`：傳入觸發訊息，發問者＝訊息作者（私訊裡就是那位使用者，跟以前一樣）；沒有訊息時退回「第一位不是機器人的成員」。Live Chat 一律是訪客。錯誤訊息與回覆內註記的語言也跟著發問者。
+
+**升級 18.0.1.8.1 → 18.0.2.0.0**（`migrations/18.0.2.0.0/post-migrate.py` → `woow.ai.connection._migrate_legacy_contacts()`）：
+- 每個還沒有連線的聯絡人建一條連線（名稱 `<聯絡人名稱>（AI 連線）`，依管理員語言），欄位照搬（數值夾在合法範圍、`document_mode` 只收 file／link），**網址與金鑰用 SQL 從 `woow_ai_contact` 欄位直接複製到 `woow_ai_connection` 欄位**（不經 ORM、不進 Python 變數、不寫 log），再用 SQL 設 `connection_id`；舊呼叫紀錄補上 `connection_id`；名稱還是舊預設值的 noupdate 紀錄（兩個 cron、機器人標籤）改名。可重跑（只處理 `connection_id IS NULL`）。
+- **舊欄位保留一個版本**：Odoo 18 在 `-u` 結束時（`ir.model.data._process_end`）會刪掉程式裡已移除欄位的 `ir.model.fields`，`ir.model.fields.unlink()` 會執行 `DROP COLUMN`（規格原以為不會；原始碼 `odoo/addons/base/models/ir_model.py` `_drop_column`／`_process_end` 已查證）。所以升級時把這些欄位（及 selection 值）的 reflection xmlid 設成 `noupdate`，`_process_end` 就跳過它們；`_check_removed_columns` 會自動拿掉舊欄位的 NOT NULL。之後的版本把它們改回 `noupdate = False`（或直接刪 `ir.model.fields`）就會正式刪欄位。
+- `connection_id` 的 NOT NULL：`init_models` 時還有空值，套用失敗會排進 `post_constraint`，在 post／end 腳本之後的 `finalize_constraints` 才成功（log 會先出現一次 INFO「unable to set NOT NULL」）。
+- 回滾：換回 18.0.1.8.1 映像再 `-u woow_ai_contact`，舊程式讀保留的舊欄位（沙盒實測：有 `-u` 與只換程式兩種都能回覆）。只換程式不 `-u` 時，新建聯絡人會撞到 `connection_id` NOT NULL，所以回滾請 `-u`。在連線上換掉或移除金鑰、或把助理改到別的連線時，舊欄位裡那份金鑰也一起清掉（舊金鑰不留在資料庫）。版本早於 18.0.1.2.0 的資料庫（沒有 `document_mode` 欄）直接升級時，18.0.1.2.0／18.0.1.4.0 的舊腳本會跳過，由這次的搬移套用同樣規則。
+- 測試複本：`data/neutralize.sql`（Odoo 18 的 neutralize 機制，`odoo-bin neutralize` 會執行）清空所有連線的網址與金鑰、取消 Hermes 確認並封存；有舊欄位時也清掉 `woow_ai_contact.api_key_secret`、`endpoint_url`。封存的連線不呼叫後端（使用者收到錯誤訊息）。
+
+
+### `woow.ai.contact`（AI 助理，原 AI 聯絡人）
+18.0.2.0.0 起，下表的 `backend_type`、`endpoint_url`、`api_key`、`model`、`timeout_seconds`、`openai_stream`、`max_retries`、`document_mode`、`download_domains`、`max_download_mb`、`log_payload` 都在 `woow.ai.connection`（規則不變）；助理新增 `connection_id` 與 `discuss_direct_chat`。
+
 | 欄位 | 說明 | 可見 |
 |---|---|---|
 | `name`、`image_1920`、`description` | 顯示用；`partner_id` 同步名稱與頭像 | 有權使用者 |

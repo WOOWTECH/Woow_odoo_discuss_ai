@@ -7,7 +7,8 @@ from odoo import Command
 from odoo.tests.common import TransactionCase, new_test_user
 
 from odoo.addons.woow_ai_contact_livechat.models.im_livechat_channel import PREVIOUS_DEFAULT_HANDOFF_KEYWORDS
-from odoo.addons.woow_ai_contact.tests.common import BACKEND_POST, TEST_KEY, http_response, openai_ok  # noqa: F401
+from odoo.addons.woow_ai_contact.tests.common import (  # noqa: F401
+    BACKEND_POST, TEST_KEY, http_response, make_contact, openai_ok)
 
 
 class LivechatCase(TransactionCase):
@@ -19,16 +20,18 @@ class LivechatCase(TransactionCase):
         cls.env['ir.config_parameter'].sudo().set_param('web.base.url', 'https://shop.example.com')
         for code in ('zh_TW', 'en_US'):  # whatever the database languages are
             cls.env['res.lang']._activate_lang(code)
-        cls.contact = cls.env['woow.ai.contact'].create({
-            'name': 'AI 客服助理',
-            'backend_type': 'openai',
-            'endpoint_url': 'https://llm.example.com/v1',
-            'api_key': TEST_KEY,
-            'model': 'test-model',
-            'system_prompt': 'You are the shop assistant.',
-            'openai_stream': False,
-            'allowed_group_ids': [Command.clear()],  # Live Chat only
-        })
+        cls.contact = make_contact(
+            cls.env,
+            name='AI 客服助理',
+            backend_type='openai',
+            endpoint_url='https://llm.example.com/v1',
+            api_key=TEST_KEY,
+            model='test-model',
+            system_prompt='You are the shop assistant.',
+            openai_stream=False,
+            allowed_group_ids=[Command.clear()],  # Live Chat only
+        )
+        cls.connection = cls.contact.connection_id
         cls.bot = cls.contact.partner_id
         cls.operator_user = new_test_user(
             cls.env, login='lc_operator', name='王小明', email='op@example.com',

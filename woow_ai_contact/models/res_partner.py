@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Bot partners of AI contacts: "bot" presence and "start a conversation" search."""
+"""Bot partners of AI assistants: "bot" presence and "start a conversation" search."""
 
 from odoo import api, models
 
@@ -15,7 +15,7 @@ class ResPartner(models.Model):
         if not ids:
             return
         # sudo: woow.ai.contact - which partners are AI bots is not sensitive
-        # (archived contacts too: Live Chat-only bots also show as bots)
+        # (archived assistants too: Live Chat-only bots also show as bots)
         self.env['woow.ai.contact'].flush_model(['partner_id'])
         self.env.cr.execute("SELECT partner_id FROM woow_ai_contact WHERE partner_id IN %s", (tuple(ids),))
         bots = {row[0] for row in self.env.cr.fetchall()}
@@ -26,9 +26,10 @@ class ResPartner(models.Model):
     @api.readonly
     @api.model
     def im_search(self, name, limit=20, excluded_ids=None):
-        """Also return the bot partners of the AI contacts the current user may
-        use (allowed groups), so "Start a conversation" finds them; opening one
-        goes through discuss.channel.channel_get (access check, welcome)."""
+        """Also return the bot partners of the AI assistants the current user may
+        chat with directly (direct chats on, allowed groups or shared), so "Start
+        a conversation" finds them; opening one goes through
+        discuss.channel.channel_get (access check, welcome)."""
         result = super().im_search(name, limit=limit, excluded_ids=excluded_ids)
         bots = self._woow_ai_search_bots(name, limit, excluded_ids)
         if not bots:
@@ -40,14 +41,14 @@ class ResPartner(models.Model):
         user = self.env.user
         if not user or user._is_public():
             return self.browse()
-        domain = [('partner_id', '!=', False)]
+        domain = [('partner_id', '!=', False), ('discuss_direct_chat', '=', True)]
         if name:
             domain.append(('name', 'ilike', name))
         if excluded_ids:
             domain.append(('partner_id', 'not in', list(excluded_ids)))
         contacts = self.env['woow.ai.contact'].sudo().search(domain)
-        contacts = contacts.filtered(lambda c: c._user_allowed(user))[:limit or None]
-        # sudo: res.partner - the bot partners of AI contacts the user may use are public to them
+        contacts = contacts.filtered(lambda c: c._direct_chat_allowed(user))[:limit or None]
+        # sudo: res.partner - the bot partners of AI assistants the user may use are public to them
         return contacts.partner_id.sudo()
 
     @staticmethod

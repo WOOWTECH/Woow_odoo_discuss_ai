@@ -1,18 +1,22 @@
 # -*- coding: utf-8 -*-
 """Trigger AI replies from Discuss, and build the conversation history.
 
-Core module: direct chats (``channel_type == 'chat'``) with an AI contact.
-Other channel kinds plug in by overriding the ``_woow_ai_*`` hooks (the Live
-Chat bridge overrides ``_woow_ai_channel_contact``, ``_woow_ai_author_role``,
+Core module: direct chats (``channel_type == 'chat'``) with an AI assistant
+whose direct chats are on. Other surfaces (Live Chat, project chats) plug in
+by overriding the ``_woow_ai_*`` hooks: the Live Chat bridge overrides
+``_woow_ai_channel_contact``, ``_woow_ai_author_role``,
 ``_woow_ai_message_kind``, ``_woow_ai_is_paused``, ``_woow_ai_requester``,
 ``_woow_ai_identity``, ``_woow_ai_system_prompt``, ``_woow_ai_link_hosts``,
 ``_woow_ai_channel_info``, ``_woow_ai_check_author``,
-``_woow_ai_conversation_events`` and ``_woow_ai_review_answer``).
+``_woow_ai_conversation_events``, ``_woow_ai_review_answer``,
+``_woow_ai_surface_info`` and ``_woow_ai_usage_scope``. Channels with several
+people use ``_woow_ai_history_names`` and ``_woow_ai_supersede_policy`` too.
 """
 
 import html as html_lib
 import logging
 import re
+from email.utils import parseaddr
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError
@@ -28,6 +32,11 @@ _TAG_RE = re.compile(r'<[^>]+>')
 
 MAX_MESSAGE_TEXT = 16000  # characters of one history message sent to a backend
 TRUNCATED_MARKER = '\n…[truncated]'
+MAX_AUTHOR_NAME = 80  # characters of an author name in the history (_woow_ai_history_names)
+
+# Supersede policies (_woow_ai_supersede_policy)
+SUPERSEDE_CHANNEL = 'channel'
+SUPERSEDE_AUTHOR = 'author'
 
 # Author checks (_woow_ai_check_author)
 AUTHOR_OK = 'ok'
@@ -48,15 +57,17 @@ class DiscussChannel(models.Model):
     _inherit = 'discuss.channel'
 
     woow_ai_inactive_notice_sent = fields.Boolean(
-        string='AI Contact Archived Note Sent', readonly=True, copy=False,
-        help='The user of this direct chat was told once that its AI contact is archived.')
+        string='AI Assistant Unavailable Note Sent', readonly=True, copy=False,
+        help='The user of this direct chat was told once that its AI assistant is archived or not available '
+             'in direct chats.')
 
     # --- Hooks (override in bridges) ---
 
     def _woow_ai_channel_contact(self):
-        """The AI contact answering in this channel, or an empty recordset.
+        """The AI assistant answering in this channel, or an empty recordset.
 
-        Core: a direct chat whose other member is an AI contact's bot partner.
+        Core: a direct chat whose other member is the bot partner of an active
+        AI assistant with direct chats on.
         """
         self.ensure_one()
         Contact = self.env['woow.ai.contact'].sudo()
@@ -65,7 +76,7 @@ class DiscussChannel(models.Model):
         partners = self.sudo().channel_member_ids.partner_id
         if not partners:
             return Contact
-        return Contact.search([('partner_id', 'in', partners.ids)], limit=1)
+        return Contact.search([('partner_id', 'in', partners.ids), ('discuss_direct_chat', '=', True)], limit=1)
 
     def _woow_ai_check_author(self, contact, message):
         """AUTHOR_OK (answer), AUTHOR_DENIED (refuse, no backend call) or AUTHOR_IGNORE."""
@@ -94,19 +105,30 @@ class DiscussChannel(models.Model):
             return 'assistant', ''
         return 'user', ''
 
-    def _woow_ai_requester(self, contact):
-        """Partner the AI is talking to (identity sent to the backend)."""
+    def _woow_ai_requester(self, contact, message=None):
+        """Partner the AI is talking to (identity sent to the backend).
+
+        ``message`` is the message being answered (the job's trigger): its
+        author when it is a person other than the bot, so in a channel with
+        several people the requester is who asked. Without it (or a message
+        of the bot), the first member who is not the bot: in a direct chat
+        both are the user, as before 18.0.2.0.0."""
         self.ensure_one()
-        members = self.sudo().channel_member_ids.filtered(lambda m: m.partner_id and m.partner_id != contact.partner_id)
+        bot = contact.sudo().partner_id
+        author = message.sudo().author_id if message else self.env['res.partner']
+        if author and author != bot:
+            return author
+        members = self.sudo().channel_member_ids.filtered(lambda m: m.partner_id and m.partner_id != bot)
         return members.sorted('id')[:1].partner_id
 
-    def _woow_ai_identity(self, contact):
+    def _woow_ai_identity(self, contact, message=None):
         """Identity of the person the AI talks to (docs/PROTOCOL.md "identity"):
         the n8n ``user`` object, the openai ``metadata`` and system identity
-        block, and the language of the default messages. Bridges return their
+        block, and the language of the default messages. ``message``: the
+        message being answered (see _woow_ai_requester). Bridges return their
         own (e.g. a Live Chat guest without partner: ``is_guest``, name, lang)."""
         self.ensure_one()
-        return contact._identity(self._woow_ai_requester(contact))
+        return contact._identity(self._woow_ai_requester(contact, message))
 
     def _woow_ai_system_prompt(self, contact, history):
         """System prompt sent to the backend ('' = none: the backend decides)."""
@@ -149,12 +171,45 @@ class DiscussChannel(models.Model):
         self.ensure_one()
         return {'id': self.id, 'type': self.channel_type}
 
+    def _woow_ai_surface_info(self):
+        """Where the AI assistant is used (docs/PROTOCOL.md "Surface"): the n8n
+        ``surface`` object and the openai ``metadata`` keys ``surface_<key>``.
+        A dict with ``type`` and optional scalar keys (``model``, ``res_id``,
+        type-specific ids). Core: a Discuss direct chat ``{"type": "discuss"}``;
+        the Live Chat bridge returns ``{"type": "livechat", ...}``."""
+        return {'type': 'discuss'}
+
+    def _woow_ai_usage_scope(self):
+        """(model name, record id) the replies of this channel are counted for
+        in the monthly usage (``woow.ai.usage.month``), e.g. a project; or
+        (False, False). Core: none."""
+        return (False, False)
+
+    def _woow_ai_history_names(self):
+        """True when the history turns written by people carry their author's
+        name (channels with several people): ``[<name>] <text>``. Core: off
+        (a direct chat has one person)."""
+        return False
+
+    def _woow_ai_supersede_policy(self):
+        """Which waiting jobs a newer message supersedes.
+
+        - ``'channel'`` (core): the newest job of the channel answers with the
+          whole conversation; older waiting jobs are skipped (quick messages
+          get one answer).
+        - ``'author'``: only older waiting jobs of the same author are
+          skipped; jobs are answered oldest first, each with the conversation
+          up to its message, so two people asking at once both get an answer.
+
+        Either way one answer at a time per channel (advisory lock)."""
+        return SUPERSEDE_CHANNEL
+
     # --- Direct chats opened from "Start a conversation" ---
 
     @api.model
     @api.returns('self', lambda channels: Store(channels).get_result())
     def channel_get(self, partners_to, pin=True, force_open=False):
-        """A chat with an AI contact's bot partner ("Start a conversation",
+        """A chat with an AI assistant's bot partner ("Start a conversation",
         avatar card) goes through the same access check and chat creation as
         the other entries (``woow.ai.contact._get_or_create_chat``: welcome
         message, uploads allowed, onboarded)."""
@@ -164,8 +219,8 @@ class DiscussChannel(models.Model):
             contact = self.env['woow.ai.contact']._contact_for_partners(others)
             if contact and len(set(others)) == 1:
                 user = self.env.user
-                if not contact.active or not contact._user_allowed(user):
-                    raise AccessError(self.env._('You do not have permission to use this AI contact.'))
+                if not contact.active or not contact._direct_chat_allowed(user):
+                    raise AccessError(self.env._('You do not have permission to use this AI assistant.'))
                 chat, _created = contact._get_or_create_chat(user)
                 if force_open:
                     member = chat.channel_member_ids.filtered(lambda m: m.partner_id.id == own)
@@ -188,7 +243,7 @@ class DiscussChannel(models.Model):
                 # transaction is aborted, Odoo retries the whole request
                 raise
             except Exception:  # noqa: BLE001
-                _logger.exception("AI contact: could not handle message %s in channel %s", message.id, self.id)
+                _logger.exception("AI assistant: could not handle message %s in channel %s", message.id, self.id)
         return rdata
 
     def _woow_ai_handle_new_message(self, message):
@@ -221,43 +276,82 @@ class DiscussChannel(models.Model):
         return self.env['woow.ai.job']._create_for_message(self, contact, message, kind=kind)
 
     def _woow_ai_inactive_note(self, message):
-        """A person writes in the direct chat of an archived AI contact: one
-        fixed note per conversation instead of silence (QA C), no backend
-        call. Only direct chats (Live Chat answers with its own rules)."""
+        """A person writes in the direct chat of an archived AI assistant, or of
+        one whose direct chats are off: one fixed note per conversation
+        instead of silence (QA C), no backend call. Only direct chats (Live
+        Chat answers with its own rules)."""
         self.ensure_one()
         if self.channel_type != 'chat' or self.woow_ai_inactive_notice_sent:
             return
         partners = self.channel_member_ids.partner_id
         contact = self.env['woow.ai.contact'].sudo()._contact_for_partners(partners.ids)
         author = message.author_id
-        if not contact or contact.active or not author or author == contact.partner_id:
+        if not contact or (contact.active and contact.discuss_direct_chat) or not author \
+                or author == contact.partner_id:
             return
         if not author.sudo().with_context(active_test=False).user_ids:
             return
         self.woow_ai_inactive_notice_sent = True
-        lang = self.env['woow.ai.contact']._installed_lang(author.sudo().lang)
-        contact._post_text(self, self.with_context(lang=lang).env._('This AI contact is no longer available.'))
+        env = self.with_context(lang=self.env['woow.ai.contact']._installed_lang(author.sudo().lang)).env
+        if contact.active:
+            text = env._('This AI assistant is not available in direct chats.')
+        else:
+            text = env._('This AI assistant is no longer available.')
+        contact._post_text(self, text)
 
     def _woow_ai_refusal_text(self, message):
         lang = self.env['woow.ai.contact']._installed_lang(message.author_id.sudo().lang)
-        return self.with_context(lang=lang).env._('You do not have permission to use this AI contact.')
+        return self.with_context(lang=lang).env._('You do not have permission to use this AI assistant.')
 
     # --- History ---
 
-    def _woow_ai_context_messages(self, contact):
-        """The most recent ``max_history`` comment messages, oldest first."""
+    def _woow_ai_context_messages(self, contact, until=None):
+        """The most recent ``max_history`` comment messages, oldest first.
+
+        With ``until`` (a mail.message; supersede policy ``author``: a job
+        answers the conversation up to its own message), only the messages up
+        to it, plus this AI assistant's own later messages (its answers to
+        other people's questions, moved before the last question by
+        normalize_turns), so the model sees what was already answered."""
         self.ensure_one()
         limit = max(1, min(contact.sudo().max_history or 50, 200))
-        messages = self.env['mail.message'].sudo().search([
+        domain = [
             ('model', '=', 'discuss.channel'),
             ('res_id', '=', self.id),
             ('message_type', 'in', ('comment', 'email')),
-        ], order='id desc', limit=limit)
-        return messages.sorted('id')
+        ]
+        Message = self.env['mail.message'].sudo()
+        if not until:
+            return Message.search(domain, order='id desc', limit=limit).sorted('id')
+        bot = contact.sudo().partner_id
+        # the later answers take at most half of the history: the question itself is always in it
+        later = Message.search(domain + [('id', '>', until.id), ('author_id', '=', bot.id)], order='id desc',
+                               limit=limit // 2) if bot and limit >= 2 else Message
+        earlier = Message.search(domain + [('id', '<=', until.id)], order='id desc', limit=limit - len(later))
+        return (earlier | later).sorted('id')
+
+    @staticmethod
+    def _woow_ai_author_name(message):
+        """Name of a message's author for the history (one line, no brackets).
+        Never an email address (owner decision 27): for a message without
+        author, only the display name part of its sender."""
+        message = message.sudo()
+        name = message.author_id.name or message.author_guest_id.name
+        if not name:
+            name = parseaddr(message.email_from or '')[0]
+            if '@' in name:  # a display name that is an address
+                name = ''
+        name = ' '.join(name.replace('[', '(').replace(']', ')').split())
+        return name[:MAX_AUTHOR_NAME]
 
     def _woow_ai_history(self, contact, messages):
-        """Messages -> [{'role', 'text', 'attachments', 'message_id'}] (no empty entries)."""
+        """Messages -> [{'role', 'text', 'attachments', 'message_id'}] (no empty entries).
+
+        When the surface turns author names on (``_woow_ai_history_names``),
+        the text of every turn written by a person (role ``user``) starts
+        with ``[<author name>] `` unless the bridge gave its own prefix."""
         self.ensure_one()
+        names = self._woow_ai_history_names()
         history = []
         # one prefetch set for every attachment of the context: the job commits
         # (and clears the cache) between building the history and the request,
@@ -269,6 +363,9 @@ class DiscussChannel(models.Model):
             if not role:
                 continue
             role, prefix = role
+            if names and role == 'user' and not prefix:
+                name = self._woow_ai_author_name(message)
+                prefix = '[%s] ' % name if name else ''
             text = html_to_text(message.body)
             if len(text) > MAX_MESSAGE_TEXT:
                 text = text[:MAX_MESSAGE_TEXT] + TRUNCATED_MARKER

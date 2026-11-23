@@ -21,6 +21,37 @@ BACKEND_SLEEP = 'odoo.addons.woow_ai_contact.models.ai_contact_backend.time.slee
 
 TEST_KEY = 'test-backend-key'  # placeholder, not a real key
 
+# fields of an AI connection (18.0.2.0.0: they moved off the AI assistant)
+CONNECTION_FIELDS = ('backend_type', 'endpoint_url', 'api_key', 'model', 'timeout_seconds', 'max_retries',
+                     'openai_stream', 'document_mode', 'log_payload', 'download_domains', 'max_download_mb',
+                     'has_data_tools', 'has_memory', 'is_hermes', 'hermes_locked_confirmed')
+
+
+def make_contact(env, connection=None, **vals):
+    """AI assistant for tests. Connection fields among `vals` go to its own new
+    AI connection (or are written on `connection`, shared, when given)."""
+    connection_vals = {key: vals.pop(key) for key in list(vals) if key in CONNECTION_FIELDS}
+    if not connection:
+        connection_vals.setdefault('name', '%s connection' % vals.get('name', 'AI'))
+        connection = env['woow.ai.connection'].create(connection_vals)
+    elif connection_vals:
+        connection.write(connection_vals)
+    return env['woow.ai.contact'].create(dict(vals, connection_id=connection.id))
+
+
+def add_legacy_contact_columns(cr):
+    """The 18.0.1.8.1 backend columns of woow_ai_contact, as an upgraded database keeps them
+    (in the test transaction only)."""
+    cr.execute("""
+        ALTER TABLE woow_ai_contact
+            ADD COLUMN IF NOT EXISTS backend_type VARCHAR, ADD COLUMN IF NOT EXISTS endpoint_url VARCHAR,
+            ADD COLUMN IF NOT EXISTS api_key_secret VARCHAR, ADD COLUMN IF NOT EXISTS model VARCHAR,
+            ADD COLUMN IF NOT EXISTS timeout_seconds INTEGER, ADD COLUMN IF NOT EXISTS max_retries INTEGER,
+            ADD COLUMN IF NOT EXISTS openai_stream BOOLEAN, ADD COLUMN IF NOT EXISTS document_mode VARCHAR,
+            ADD COLUMN IF NOT EXISTS log_payload BOOLEAN, ADD COLUMN IF NOT EXISTS download_domains TEXT,
+            ADD COLUMN IF NOT EXISTS max_download_mb INTEGER
+    """)
+
 # 1x1 transparent PNG
 TINY_PNG = base64.b64decode(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==')
@@ -193,24 +224,28 @@ class AiContactCase(TransactionCase):
         cls.portal = new_test_user(cls.env, 'ai_portal', groups='base.group_portal', name='Portal Pat',
                                    email='pat@example.com')
         cls.group_testers = cls.env['res.groups'].create({'name': 'AI testers'})
-        cls.contact = cls.env['woow.ai.contact'].create({
-            'name': 'Product Advisor',
-            'backend_type': 'openai',
-            'endpoint_url': 'https://llm.example.com/v1',
-            'api_key': TEST_KEY,
-            'model': 'test-model',
-            'system_prompt': 'You are helpful.',
-            'allowed_group_ids': [Command.set([cls.env.ref('base.group_user').id, cls.env.ref('base.group_portal').id])],
-            'download_domains': 'files.example.com\n*.cdn.example.com',
-        })
-        cls.n8n = cls.env['woow.ai.contact'].create({
-            'name': 'Workflow Bot',
-            'backend_type': 'n8n',
-            'allowed_group_ids': [Command.set([cls.env.ref('base.group_user').id, cls.env.ref('base.group_portal').id])],
-            'endpoint_url': 'https://n8n.example.com/webhook/abc',
-            'api_key': TEST_KEY,
-            'download_domains': 'files.example.com',
-        })
+        cls.contact = make_contact(
+            cls.env,
+            name='Product Advisor',
+            backend_type='openai',
+            endpoint_url='https://llm.example.com/v1',
+            api_key=TEST_KEY,
+            model='test-model',
+            system_prompt='You are helpful.',
+            allowed_group_ids=[Command.set([cls.env.ref('base.group_user').id, cls.env.ref('base.group_portal').id])],
+            download_domains='files.example.com\n*.cdn.example.com',
+        )
+        cls.connection = cls.contact.connection_id
+        cls.n8n = make_contact(
+            cls.env,
+            name='Workflow Bot',
+            backend_type='n8n',
+            allowed_group_ids=[Command.set([cls.env.ref('base.group_user').id, cls.env.ref('base.group_portal').id])],
+            endpoint_url='https://n8n.example.com/webhook/abc',
+            api_key=TEST_KEY,
+            download_domains='files.example.com',
+        )
+        cls.n8n_connection = cls.n8n.connection_id
         cls.Job = cls.env['woow.ai.job']
 
     def chat(self, user, contact=None):

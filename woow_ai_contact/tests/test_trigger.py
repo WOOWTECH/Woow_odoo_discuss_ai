@@ -65,7 +65,7 @@ class TestTrigger(AiContactCase):
         self.assertFalse(self.jobs(chat))
         notes = self.bot_messages(chat)[before:]
         self.assertEqual(len(notes), 1)  # once per conversation
-        self.assertIn('這個 AI 聯絡人已停用。', notes.body)
+        self.assertIn('這個 AI 助理已停用。', notes.body)
         self.assertTrue(chat.woow_ai_inactive_notice_sent)
         # reactivated: answers again; archived again later: the note comes back once
         self.contact.active = True
@@ -137,4 +137,4 @@ class TestTrigger(AiContactCase):
         self.contact.allowed_group_ids = self.env.ref('base.group_portal')
         chat = self.chat(self.internal)
         self.post(chat, self.internal, '可以用嗎？')
-        self.assertIn('您沒有使用這個 AI 聯絡人的權限', self.bot_messages(chat).body)
+        self.assertIn('您沒有使用這個 AI 助理的權限', self.bot_messages(chat).body)

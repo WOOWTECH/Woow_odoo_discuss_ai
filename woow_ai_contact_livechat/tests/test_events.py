@@ -77,8 +77,8 @@ class TestConversationEvents(LivechatCase):
         self.assertTrue(system.startswith('You are the shop assistant.'))
 
     def test_n8n_gets_events_and_no_notice_in_history(self):
-        self.contact.write({'backend_type': 'n8n', 'endpoint_url': 'https://n8n.example.com/webhook/lc',
-                            'api_key': TEST_KEY})
+        self.connection.write({'backend_type': 'n8n', 'endpoint_url': 'https://n8n.example.com/webhook/lc',
+                               'api_key': TEST_KEY})
         session = self.new_session(visitor=self.visitor)
         self.post(session, self.visitor, '我想找真人客服')
         with patch.object(type(self.env['res.partner']), '_bus_send'):

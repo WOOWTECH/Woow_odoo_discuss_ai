@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Live Chat conversations answered by an AI contact (core ``_woow_ai_*`` hooks).
+"""Live Chat conversations answered by an AI assistant (core ``_woow_ai_*`` hooks).
 
 Reproduces the human handoff of im_livechat_ai 1.1.0 (package D) and fixes
 what the L1 field test measured:
@@ -112,14 +112,14 @@ class DiscussChannel(models.Model):
     _inherit = 'discuss.channel'
 
     woow_ai_paused_until = fields.Datetime(
-        string='AI Contact Paused Until', readonly=True, copy=False,
-        help='The AI contact does not answer this Live Chat conversation before this time: an operator '
+        string='AI Assistant Paused Until', readonly=True, copy=False,
+        help='The AI assistant does not answer this Live Chat conversation before this time: an operator '
              'wrote, or the visitor asked for a human. "/ai on" resumes it at once.')
     woow_ai_pause_notice_sent = fields.Boolean(
         string='Paused Notice Sent', readonly=True, copy=False,
         help='The visitor already got the paused notice for the current pause.')
     woow_ai_livechat_enabled = fields.Boolean(
-        string='AI Contact Answers', compute='_compute_woow_ai_livechat_enabled')
+        string='AI Assistant Answers', compute='_compute_woow_ai_livechat_enabled')
 
     def _compute_woow_ai_livechat_enabled(self):
         for channel in self:
@@ -326,18 +326,18 @@ class DiscussChannel(models.Model):
             _logger.exception("AI Live Chat %s: could not record the %s event", self.id, kind)
             return self.env['woow.ai.livechat.event']
 
-    def _woow_ai_requester(self, contact):
+    def _woow_ai_requester(self, contact, message=None):
         if not self._woow_ai_is_livechat():
-            return super()._woow_ai_requester(contact)
-        # the core default (first non-bot member) would be the operator here
+            return super()._woow_ai_requester(contact, message)
+        # always the visitor: an operator's message never makes the operator the requester
         return self._woow_ai_visitor_member().partner_id
 
-    def _woow_ai_identity(self, contact):
+    def _woow_ai_identity(self, contact, message=None):
         """Identity of the visitor (docs/PROTOCOL.md "identity", Live Chat
         rows): never the IP address, visited pages, website.visitor tracking,
-        phone or address."""
+        phone or address. Always the visitor, whoever wrote ``message``."""
         if not self._woow_ai_is_livechat():
-            return super()._woow_ai_identity(contact)
+            return super()._woow_ai_identity(contact, message)
         self.ensure_one()
         channel = self.sudo()
         member = channel._woow_ai_visitor_member()
@@ -382,6 +382,18 @@ class DiscussChannel(models.Model):
             return super()._woow_ai_link_hosts(contact)
         return self.env['im_livechat.channel']._woow_ai_site_hosts()
 
+    def _woow_ai_surface_info(self):
+        """Live Chat: ``{"type": "livechat", "model": "im_livechat.channel", "res_id": <id>}``."""
+        if not self._woow_ai_is_livechat():
+            return super()._woow_ai_surface_info()
+        return {'type': 'livechat', 'model': 'im_livechat.channel', 'res_id': self.sudo().livechat_channel_id.id}
+
+    def _woow_ai_usage_scope(self):
+        """Replies are counted per Live Chat channel."""
+        if not self._woow_ai_is_livechat():
+            return super()._woow_ai_usage_scope()
+        return ('im_livechat.channel', self.sudo().livechat_channel_id.id)
+
     def _woow_ai_channel_info(self, contact):
         info = super()._woow_ai_channel_info(contact)
         if not self._woow_ai_is_livechat():
@@ -403,7 +415,7 @@ class DiscussChannel(models.Model):
     # --- Who wrote a message ---
 
     def _woow_ai_bot_partner_ids(self):
-        """Partner ids that are bots: every AI contact, the im_livechat_ai bots
+        """Partner ids that are bots: every AI assistant, the im_livechat_ai bots
         (this channel's previous bot, the shared default bot, partners tagged
         "AI 機器人", still installed channel bots) and OdooBot."""
         cache = self.env.context.get('woow_ai_lc_cache')
@@ -623,7 +635,7 @@ class DiscussChannel(models.Model):
         argument = words[1].lower() if len(words) > 1 else ''
         channel = self.sudo()
         if channel.channel_type != 'livechat' or not channel._woow_ai_channel_contact():
-            msg = self.env._('No AI contact answers this conversation.')
+            msg = self.env._('No AI assistant answers this conversation.')
         elif argument in _RESUME_WORDS:
             channel._woow_ai_resume()
             msg = self.env._('The AI answers this conversation again.')

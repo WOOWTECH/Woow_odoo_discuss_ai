@@ -1,18 +1,19 @@
 # -*- coding: utf-8 -*-
 {
-    'name': 'AI Contacts for Live Chat',
-    'version': '18.0.1.2.0',
+    'name': 'AI Assistants for Live Chat',
+    'version': '18.0.1.3.0',
     'category': 'Website/Live Chat',
-    'summary': 'Let an AI contact answer Live Chat visitors, with human handoff and pause',
+    'summary': 'Let an AI assistant answer Live Chat visitors, with human handoff and pause',
     'description': """
-AI Contacts for Live Chat
-=========================
+AI Assistants for Live Chat
+===========================
 
-Bridge between "AI Contacts for Discuss" (woow_ai_contact) and Live Chat.
+Bridge between "AI Assistants for Discuss" (woow_ai_contact) and Live Chat.
 Installed automatically when both are installed.
 
-* A Live Chat channel picks one AI contact that answers its visitors
-  (guests, portal customers, employees chatting on the website)
+* A Live Chat channel picks one AI assistant that answers its visitors
+  (guests, portal customers, employees chatting on the website); its AI
+  connection says which backend answers
 * Human handoff decided by the backend: the reply ends with "[[handoff]]"
   (openai backends, n8n "output") or n8n answers "handoff": true; the AI
   pauses and the operators are alerted (OdooBot message and sticky

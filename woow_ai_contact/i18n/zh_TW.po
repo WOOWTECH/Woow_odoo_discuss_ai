@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 18.0-20250807\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-31 08:13+0000\n"
-"PO-Revision-Date: 2026-10-31 08:13+0000\n"
+"POT-Creation-Date: 2026-11-23 16:31+0000\n"
+"PO-Revision-Date: 2026-11-23 16:31+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -17,6 +17,13 @@ msgstr ""
 
 #. module: woow_ai_contact
 #. odoo-python
+#: code:addons/woow_ai_contact/models/ai_connection_migration.py:0
+msgid "%(name)s (AI Connection)"
+msgstr "%(name)s（AI 連線）"
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
 #: code:addons/woow_ai_contact/models/ai_contact.py:0
 msgid "%s (copy)"
 msgstr "%s（副本）"
@@ -39,6 +46,11 @@ msgid "<span class=\"btn btn-sm btn-primary\">Start chatting</span>"
 msgstr "<span class=\"btn btn-sm btn-primary\">開始對話</span>"
 
 #. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+msgid "<strong>Not ready:</strong>"
+msgstr "<strong>尚未就緒：</strong>"
+
+#. module: woow_ai_contact
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_contact.py:0
 msgid "A cron runner is available (%(where)s)."
@@ -53,52 +65,76 @@ msgstr "新的推送金鑰會取代目前的金鑰，確定要繼續嗎？"
 #: model:ir.model,name:woow_ai_contact.model_woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__contact_id
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_job__contact_id
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_push_key_wizard__contact_id
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__contact_id
 #: model:res.partner.category,name:woow_ai_contact.partner_category_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_call_log_search
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_job_search
-msgid "AI Contact"
-msgstr "AI 聯絡人"
-
-#. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_discuss_channel__woow_ai_inactive_notice_sent
-msgid "AI Contact Archived Note Sent"
-msgstr "已告知 AI 聯絡人停用"
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_usage_month_search
+msgid "AI Assistant"
+msgstr "AI 助理"
 
 #. module: woow_ai_contact
 #: model:ir.model,name:woow_ai_contact.model_woow_ai_call_log
-msgid "AI Contact Call Log"
-msgstr "AI 聯絡人呼叫紀錄"
+msgid "AI Assistant Call Log"
+msgstr "AI 助理呼叫紀錄"
 
 #. module: woow_ai_contact
 #: model:ir.model,name:woow_ai_contact.model_woow_ai_push_key_wizard
-msgid "AI Contact Push Key"
-msgstr "AI 聯絡人推送金鑰"
+msgid "AI Assistant Push Key"
+msgstr "AI 助理推送金鑰"
 
 #. module: woow_ai_contact
 #: model:ir.model,name:woow_ai_contact.model_woow_ai_job
-msgid "AI Contact Reply Job"
-msgstr "AI 聯絡人回覆工作"
+msgid "AI Assistant Reply Job"
+msgstr "AI 助理回覆工作"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_discuss_channel__woow_ai_inactive_notice_sent
+msgid "AI Assistant Unavailable Note Sent"
+msgstr "已通知 AI 助理無法使用"
 
 #. module: woow_ai_contact
 #: model:ir.actions.act_window,name:woow_ai_contact.action_woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__contact_ids
 #: model:ir.ui.menu,name:woow_ai_contact.menu_woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.portal_breadcrumbs_ai_contacts
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.portal_my_ai_contacts
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.portal_my_home_ai_contacts
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_list
-msgid "AI Contacts"
-msgstr "AI 聯絡人"
+msgid "AI Assistants"
+msgstr "AI 助理"
 
 #. module: woow_ai_contact
 #: model:ir.actions.server,name:woow_ai_contact.ir_cron_cleanup_ai_logs_ir_actions_server
-msgid "AI Contacts: Delete Old Call Logs and Jobs"
-msgstr "AI 聯絡人：清除舊的呼叫紀錄與工作"
+msgid "AI Assistants: Delete Old Call Logs and Jobs"
+msgstr "AI 助理：清除舊的呼叫紀錄與工作"
 
 #. module: woow_ai_contact
 #: model:ir.actions.server,name:woow_ai_contact.ir_cron_run_ai_jobs_ir_actions_server
-msgid "AI Contacts: Run AI Replies"
-msgstr "AI 聯絡人：執行 AI 回覆"
+msgid "AI Assistants: Run AI Replies"
+msgstr "AI 助理：執行 AI 回覆"
+
+#. module: woow_ai_contact
+#: model:ir.model,name:woow_ai_contact.model_woow_ai_connection
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__connection_id
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__connection_id
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__connection_id
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_call_log_search
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_search
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_usage_month_search
+msgid "AI Connection"
+msgstr "AI 連線"
+
+#. module: woow_ai_contact
+#: model:ir.actions.act_window,name:woow_ai_contact.action_woow_ai_connection
+#: model:ir.ui.menu,name:woow_ai_contact.menu_woow_ai_connection
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_list
+msgid "AI Connections"
+msgstr "AI 連線"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_job__kind__reply
@@ -106,12 +142,24 @@ msgid "AI Reply"
 msgstr "AI 回覆"
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__api_key
+#: model:ir.actions.act_window,name:woow_ai_contact.action_woow_ai_usage_month
+#: model:ir.ui.menu,name:woow_ai_contact.menu_woow_ai_usage_month
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_usage_month_list
+msgid "AI Usage"
+msgstr "AI 用量"
+
+#. module: woow_ai_contact
+#: model:ir.model,name:woow_ai_contact.model_woow_ai_usage_month
+msgid "AI Usage per Month"
+msgstr "每月 AI 用量"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__api_key
 msgid "API Key"
 msgstr "API 金鑰"
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__api_key_set
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__api_key_set
 msgid "API Key Configured"
 msgstr "已設定 API 金鑰"
 
@@ -121,6 +169,7 @@ msgid "Access"
 msgstr "權限"
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__active
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__active
 msgid "Active"
 msgstr "啟用"
@@ -132,17 +181,61 @@ msgstr "可使用的群組"
 
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+msgid ""
+"Allowed Groups open the AI assistant to every user of the groups (by default"
+" internal users only). Shared With adds single users, e.g. portal customers:"
+" the chat appears in their Discuss or portal discussions at once. Removing "
+"someone (with no allowed group) hides the chat from them and the AI no "
+"longer answers them."
+msgstr ""
+"「允許的群組」開放給群組裡的所有使用者（預設只有內部用戶）。「分享給」逐一加入使用者，例如 portal 客戶：對方的討論或 portal "
+"討論區會立即出現這個對話。移除某人（且沒有允許的群組）後，對方看不到這個對話，AI 也不再回覆。"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__discuss_direct_chat
+msgid ""
+"Allowed users chat with this AI assistant in Discuss direct messages and on "
+"the portal. Off: no direct chat is created, it is not offered in \"Start a "
+"conversation\" nor on the portal, and it only answers where a bridge uses it"
+" (for example project chats or Live Chat)."
+msgstr ""
+"允許的使用者可以在 Discuss 私訊和 portal 和這個 AI 助理對話。關閉：不建立任何私訊、「開始對話」和 portal "
+"都不提供，只在橋接模組使用它的地方回覆（例如專案對話或 Live Chat）。"
+
+#. module: woow_ai_contact
+#: model_terms:ir.actions.act_window,help:woow_ai_contact.action_woow_ai_connection
+msgid ""
+"An AI connection says where the brain of AI assistants is: an OpenAI compatible backend\n"
+"                (LiteLLM, Hermes) or an n8n webhook, with its key and call settings."
+msgstr ""
+"AI 連線說明 AI 助理的大腦在哪裡：OpenAI 相容後端（LiteLLM、Hermes）或 n8n webhook，以及它的金鑰與呼叫設定。"
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_search
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_search
 msgid "Archived"
 msgstr "已封存"
 
 #. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_list
+msgid "Assistants"
+msgstr "助理"
+
+#. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__backend_type
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__backend_type
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_search
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__backend_type
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_search
 msgid "Backend"
 msgstr "後端"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_connection__readiness__blocked
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_search
+msgid "Blocked"
+msgstr "未就緒"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__partner_id
@@ -156,6 +249,7 @@ msgid "Call Log"
 msgstr "呼叫紀錄"
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__call_log_count
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__call_log_count
 msgid "Call Log Count"
 msgstr "呼叫紀錄數"
@@ -164,17 +258,23 @@ msgstr "呼叫紀錄數"
 #: model:ir.actions.act_window,name:woow_ai_contact.action_woow_ai_call_log
 #: model:ir.ui.menu,name:woow_ai_contact.menu_woow_ai_call_log
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_call_log_list
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
 msgid "Call Logs"
 msgstr "呼叫紀錄"
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid ""
 "Call logs now store the conversation content sent to and received from the backend.\n"
 "                                Private conversations become readable by administrators. Turn it off after debugging:\n"
 "                                stored content is then erased."
 msgstr "呼叫紀錄現在會儲存送往後端與後端回傳的對話內容，管理員因此看得到私人對話。除錯完請關閉：關閉後已儲存的內容會一併清除。"
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+msgid "Capabilities"
+msgstr "能力"
 
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.portal_my_home_ai_contacts
@@ -183,24 +283,36 @@ msgstr "與我們的 AI 助理對話"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__completion_tokens
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__completion_tokens
 msgid "Completion Tokens"
 msgstr "回覆 Token 數"
 
 #. module: woow_ai_contact
 #. odoo-python
-#: code:addons/woow_ai_contact/models/ai_contact_backend.py:0
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
+msgid "Confirm that this Hermes runs the locked baseline."
+msgstr "請確認這台 Hermes 跑的是上鎖的基準設定。"
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "Connection OK (HTTP %s)."
 msgstr "連線正常（HTTP %s）。"
 
 #. module: woow_ai_contact
 #: model:ir.model,name:woow_ai_contact.model_res_partner
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_push_key_wizard__contact_id
 msgid "Contact"
 msgstr "聯絡人"
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__contact_count
+msgid "Contact Count"
+msgstr "助理數"
+
+#. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__channel_id
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_job__channel_id
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
 msgid "Conversation"
 msgstr "對話"
 
@@ -211,15 +323,20 @@ msgstr "請立即複製這把金鑰。系統不會儲存，之後也不會再顯
 
 #. module: woow_ai_contact
 #. odoo-python
-#: code:addons/woow_ai_contact/models/ai_contact_backend.py:0
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid ""
 "Could not connect to the backend. Check the URL and the network policy."
 msgstr "無法連線到後端，請檢查網址與網路政策（NetworkPolicy）。"
 
 #. module: woow_ai_contact
 #: model_terms:ir.actions.act_window,help:woow_ai_contact.action_woow_ai_contact
-msgid "Create an AI contact"
-msgstr "建立 AI 聯絡人"
+msgid "Create an AI assistant"
+msgstr "建立 AI 助理"
+
+#. module: woow_ai_contact
+#: model_terms:ir.actions.act_window,help:woow_ai_contact.action_woow_ai_connection
+msgid "Create an AI connection"
+msgstr "建立 AI 連線"
 
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_job_form
@@ -229,17 +346,29 @@ msgstr "建立時間"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__create_uid
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__create_uid
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__create_uid
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_job__create_uid
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_push_key_wizard__create_uid
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__create_uid
 msgid "Created by"
 msgstr "建立者"
 
 #. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_connection_migration.py:0
+msgid ""
+"Created by the 18.0.2.0.0 upgrade from the settings of the AI assistant "
+"\"%(name)s\"."
+msgstr "18.0.2.0.0 升級時由 AI 助理「%(name)s」的設定建立。"
+
+#. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__create_date
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__create_date
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__create_date
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_job__create_date
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_push_key_wizard__create_date
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__create_date
 msgid "Created on"
 msgstr "建立於"
 
@@ -257,21 +386,39 @@ msgid "Current Push Key"
 msgstr "目前的推送金鑰"
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid "Debug"
 msgstr "除錯"
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__log_payload
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__log_payload
 msgid ""
 "Debugging only: store the request and response content in the call logs. "
 "They contain private conversations. Turning it off erases stored content."
 msgstr "僅供除錯：在呼叫紀錄中儲存請求與回應內容。內容包含私人對話；關閉後會清除已儲存的內容。"
 
 #. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+msgid ""
+"Declare what the backend can do. A connection is safe for customers only without data\n"
+"                                tools and without memory; chats with customers (portal, Live Chat) are meant to use\n"
+"                                such connections only. A Hermes connection is ready only once you confirmed that it\n"
+"                                runs the locked baseline; the confirmation is cleared when the endpoint host or the\n"
+"                                backend type changes."
+msgstr ""
+"請標明後端做得到哪些事。沒有查資料工具、也沒有記憶的連線才可給客戶使用；與客戶的對話（portal、Live Chat）只應使用這種連線。Hermes "
+"連線要確認它跑的是上鎖的基準設定後才算就緒；端點主機或後端類型變更時，確認會自動取消。"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__description
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__description
 msgid "Description"
 msgstr "說明"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__discuss_direct_chat
+msgid "Direct Chats in Discuss"
+msgstr "可以在 Discuss 私訊"
 
 #. module: woow_ai_contact
 #: model:ir.model,name:woow_ai_contact.model_discuss_channel
@@ -280,14 +427,16 @@ msgstr "討論頻道"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__display_name
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__display_name
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__display_name
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_job__display_name
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_push_key_wizard__display_name
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__display_name
 msgid "Display Name"
 msgstr "顯示名稱"
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__document_mode
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__document_mode
 msgid "Documents Users Send"
 msgstr "使用者傳送的文件"
 
@@ -298,12 +447,12 @@ msgid "Done"
 msgstr "完成"
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__download_domains
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__download_domains
 msgid "Download Domains"
 msgstr "下載網域白名單"
 
 #. module: woow_ai_contact
-#: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_contact__document_mode__link
+#: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_connection__document_mode__link
 msgid "Download links only"
 msgstr "只給下載連結"
 
@@ -314,8 +463,8 @@ msgstr "耗時（毫秒）"
 
 #. module: woow_ai_contact
 #: model:ir.model.constraint,message:woow_ai_contact.constraint_woow_ai_contact_partner_uniq
-msgid "Each bot partner can belong to one AI contact only."
-msgstr "每個機器人聯絡人只能屬於一個 AI 聯絡人。"
+msgid "Each bot partner can belong to one AI assistant only."
+msgstr "每個機器人聯絡人只能屬於一個 AI 助理。"
 
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
@@ -323,18 +472,18 @@ msgid "Empty: Sorry, I cannot answer right now. Please try again later."
 msgstr "留空：抱歉，我現在無法回覆，請稍後再試。"
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid "Empty: backend default"
 msgstr "留空：使用後端預設"
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__endpoint_url
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__endpoint_url
 msgid "Endpoint URL"
 msgstr "後端網址"
 
 #. module: woow_ai_contact
 #. odoo-python
-#: code:addons/woow_ai_contact/models/ai_contact_backend.py:0
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "Endpoint not found (HTTP %s). Check the URL."
 msgstr "找不到端點（HTTP %s），請檢查網址。"
 
@@ -356,28 +505,42 @@ msgid "Errors"
 msgstr "錯誤"
 
 #. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+msgid ""
+"Every portal user can chat with this AI assistant (the Portal group is "
+"allowed). To share it with some customers only, remove the Portal group and "
+"add them under Shared With."
+msgstr ""
+"所有 portal 用戶都能和這個 AI 助理對話（允許了「網站入口」群組）。若只要分享給部分客戶，請移除「網站入口」群組，並把他們加到「分享給」。"
+
+#. module: woow_ai_contact
 #: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_job__state__failed
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_job_search
 msgid "Failed"
 msgstr "失敗"
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__replies_failed
+msgid "Failed Replies"
+msgstr "失敗的回覆"
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid "Files"
 msgstr "檔案"
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid "Files Users Send"
 msgstr "使用者傳送的檔案"
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid "Files in AI Replies"
 msgstr "AI 回覆中的檔案"
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__download_domains
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__download_domains
 msgid ""
 "Files linked in AI replies are downloaded and attached only from these "
 "hosts. One per line: an exact host name or *.example.com."
@@ -387,6 +550,16 @@ msgstr "AI 回覆中連結的檔案只有來自這些主機才會下載並附加
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_job__finished_at
 msgid "Finished"
 msgstr "完成時間"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_usage_month__month
+msgid "First day of the month (UTC)."
+msgstr "當月第一天（UTC）。"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__description
+msgid "For administrators: what this backend is and who runs it."
+msgstr "給管理員看：這個後端是什麼、由誰維運。"
 
 #. module: woow_ai_contact
 #. odoo-python
@@ -424,8 +597,10 @@ msgstr "產生推送金鑰"
 
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_call_log_search
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_search
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_search
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_job_search
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_usage_month_search
 msgid "Group By"
 msgstr "分組依據"
 
@@ -438,6 +613,11 @@ msgstr "HTTP 錯誤"
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__http_status
 msgid "HTTP Status"
 msgstr "HTTP 狀態碼"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__is_hermes
+msgid "Hermes Agent"
+msgstr "Hermes agent"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_job__context_message_id
@@ -466,10 +646,19 @@ msgid "Human Handoff"
 msgstr "轉真人"
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__hermes_locked_confirmed
+msgid ""
+"I checked that this Hermes runs the locked baseline. Cleared when the "
+"endpoint host or the backend type changes."
+msgstr "我已確認這台 Hermes 跑的是上鎖的基準設定。端點主機或後端類型變更時自動取消。"
+
+#. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__id
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__id
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__id
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_job__id
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_push_key_wizard__id
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__id
 msgid "ID"
 msgstr "ID"
 
@@ -499,14 +688,14 @@ msgid "Image 512"
 msgstr "圖片 512"
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid ""
 "Images and file links in AI replies are downloaded and attached to the message only\n"
 "                                from these hosts; other links stay links."
 msgstr "AI 回覆中的圖片與檔案連結，只有來自這些主機才會下載並附加到訊息；其他連結維持連結。"
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid ""
 "Images are always sent inline. Documents are sent as they are (Odoo converts\n"
 "                                nothing) or as links; use \"Download links only\" for Hermes. n8n backends get every\n"
@@ -531,7 +720,12 @@ msgid "Job Runner Warning"
 msgstr "回覆處理警告"
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_list
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__has_memory
+msgid "Keeps Memory or Transcripts"
+msgstr "會記憶或保存對話紀錄"
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_list
 msgid "Key Set"
 msgstr "已設定金鑰"
 
@@ -542,32 +736,46 @@ msgstr "上下文最後一則訊息"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__write_uid
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__write_uid
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__write_uid
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_job__write_uid
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_push_key_wizard__write_uid
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__write_uid
 msgid "Last Updated by"
 msgstr "最後更新者"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__write_date
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__write_date
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__write_date
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_job__write_date
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_push_key_wizard__write_date
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__write_date
 msgid "Last Updated on"
 msgstr "最後更新於"
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid "Leave empty to keep the current key"
 msgstr "留空則保留目前的金鑰"
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__log_payload
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__hermes_locked_confirmed
+msgid "Locked Baseline Confirmed"
+msgstr "已確認上鎖設定"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__log_payload
 msgid "Log Request Content"
 msgstr "記錄請求內容"
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__max_download_mb
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__has_data_tools
+msgid "Looks Up Data or Calls Tools"
+msgstr "會查資料或呼叫工具"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__max_download_mb
 msgid "Max File Size (MB)"
 msgstr "檔案大小上限（MB）"
 
@@ -577,9 +785,15 @@ msgid "Messages"
 msgstr "訊息"
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__model
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__model
 msgid "Model"
 msgstr "模型"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__month
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_usage_month_search
+msgid "Month"
+msgstr "月份"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__max_history
@@ -587,21 +801,32 @@ msgid "Most recent messages sent as context (1-200)."
 msgstr "作為上下文送出的最近訊息數（1–200）。"
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__name
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__name
 msgid "Name"
 msgstr "名稱"
 
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.portal_my_ai_contacts
-msgid "No AI contact is available to you yet."
-msgstr "目前還沒有可以使用的 AI 聯絡人。"
+msgid "No AI assistant is available to you yet."
+msgstr "目前還沒有可以使用的 AI 助理。"
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.actions.act_window,help:woow_ai_contact.action_woow_ai_usage_month
+msgid "No AI reply yet"
+msgstr "還沒有 AI 回覆"
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid ""
 "No API key is saved. Changing the endpoint host or the backend type removes "
 "the saved key, so it is never sent to another server: enter the key again."
 msgstr "尚未儲存 API 金鑰。變更端點主機或後端類型會移除已儲存的金鑰，避免送到另一台伺服器：請重新輸入金鑰。"
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_search
+msgid "No Direct Chats"
+msgstr "不提供私訊"
 
 #. module: woow_ai_contact
 #. odoo-python
@@ -615,7 +840,24 @@ msgstr ""
 "執行，而且最近沒有其他程序執行過這個排程動作。"
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__customer_safe
+msgid ""
+"No data tools and no memory. Only such connections are meant for chats with "
+"customers."
+msgstr "沒有查資料工具、也沒有記憶。與客戶的對話只應使用這種連線。"
+
+#. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+msgid ""
+"No direct chats: this AI assistant is not offered in Discuss nor on the "
+"portal, and nobody gets a chat with it. It only answers where a bridge uses "
+"it (for example project chats or Live Chat)."
+msgstr ""
+"不提供私訊：Discuss 和 portal 都不會提供這個 AI 助理，也不會有人和它建立私訊。它只在橋接模組使用它的地方回覆（例如專案對話或 "
+"Live Chat）。"
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid ""
 "No signing secret: requests to n8n are not signed (fine for a public n8n "
 "Chat Trigger, which checks no signature). Set one when the workflow verifies"
@@ -637,14 +879,20 @@ msgstr "已建立私訊的使用者"
 #. module: woow_ai_contact
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_contact.py:0
-msgid "Only system administrators can change AI contact connections."
-msgstr "只有系統管理員可以變更 AI 聯絡人的連線設定。"
+msgid "Only system administrators can change AI assistants."
+msgstr "只有系統管理員可以變更 AI 助理。"
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
+msgid "Only system administrators can change AI connections."
+msgstr "只有系統管理員可以變更 AI 連線。"
 
 #. module: woow_ai_contact
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_contact.py:0
-msgid "Only system administrators can open the AI contacts."
-msgstr "只有系統管理員可以開啟 AI 聯絡人。"
+msgid "Only system administrators can open the AI assistants."
+msgstr "只有系統管理員可以開啟 AI 助理。"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_call_log__backend_type__openai
@@ -652,12 +900,12 @@ msgid "OpenAI compatible"
 msgstr "OpenAI 相容"
 
 #. module: woow_ai_contact
-#: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_contact__backend_type__openai
+#: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_connection__backend_type__openai
 msgid "OpenAI compatible (Hermes, LiteLLM)"
 msgstr "OpenAI 相容（Hermes、LiteLLM）"
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__api_key
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__api_key
 msgid ""
 "OpenAI compatible (required): sent as \"Authorization: Bearer\". n8n "
 "(optional): the signing secret of the X-Woow-Signature HMAC (never sent); "
@@ -671,13 +919,13 @@ msgstr ""
 "Trigger。留空則保留目前的金鑰；儲存後不會再顯示。變更後端主機或後端類型會移除已存的金鑰，避免送到別的伺服器：請重新輸入。"
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__model
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__model
 msgid ""
 "OpenAI compatible backends only. Leave empty to use the backend default."
 msgstr "僅限 OpenAI 相容後端。留空則使用後端預設模型。"
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__openai_stream
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__openai_stream
 msgid ""
 "OpenAI compatible backends only: ask for a streamed (SSE) answer. Bytes keep"
 " flowing while the backend works, so proxies such as Cloudflare (about 100 "
@@ -688,7 +936,7 @@ msgstr ""
 "秒沒有資料就中斷）不會切斷較長的回覆。連續 30 秒沒有收到任何資料時視為失敗。"
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__document_mode
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__document_mode
 msgid ""
 "OpenAI compatible backends only: how the documents users send (PDF, docx, "
 "xlsx, xls, csv, txt, md, json) reach the model. \"Send the files\": each "
@@ -704,7 +952,7 @@ msgstr ""
 "請選這個（它對檔案內容回 HTTP 400，它的 agent 可以自己抓連結）。圖片一律內嵌送出。大小上限見 docs/PROTOCOL.md。"
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__endpoint_url
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__endpoint_url
 msgid ""
 "OpenAI compatible: the base URL ending in /v1 (…/chat/completions is added)."
 " n8n: the full production webhook URL (a Chat Trigger: …/webhook/<id>/chat)."
@@ -715,7 +963,7 @@ msgstr ""
 "除外。"
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid "Optional. Leave empty to keep the current secret"
 msgstr "選填。留空則保留目前的金鑰"
 
@@ -726,7 +974,7 @@ msgid "Optional. Leave empty to let the backend decide the role."
 msgstr "選填。留空則完全由後端決定角色。"
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid ""
 "Optional. Secret of the X-Woow-Signature HMAC (timestamp window 300 "
 "seconds). It is never sent to n8n: verify the signature in the workflow. "
@@ -742,23 +990,33 @@ msgstr ""
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
 msgid ""
 "POST /woow_ai/v1/push with \"Authorization: Bearer &lt;push key&gt;\" lets a backend send\n"
-"                                a message to a user as this AI contact. The key is shown once when generated; only its\n"
-"                                hash is stored. See docs/PROTOCOL.md."
+"                                a message to a user as this AI assistant (in their direct chat). The key is shown once\n"
+"                                when generated; only its hash is stored. See docs/PROTOCOL.md."
 msgstr ""
-"後端以 \"Authorization: Bearer &lt;推送金鑰&gt;\" 呼叫 POST /woow_ai/v1/push，即可用這個 AI"
-" 聯絡人的身分傳訊息給使用者。金鑰只在產生時顯示一次，系統只儲存雜湊值。詳見 docs/PROTOCOL.md。"
+"後端可以用「Authorization: Bearer &lt;推送金鑰&gt;」呼叫 POST /woow_ai/v1/push，以這個 AI "
+"助理的身分傳訊息給使用者（在對方的私訊裡）。金鑰只在產生時顯示一次，只儲存雜湊值。詳見 docs/PROTOCOL.md。"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__partner_id
 msgid ""
 "Partner the AI posts as. Created automatically; name and avatar follow the "
-"AI contact."
-msgstr "AI 發訊時使用的聯絡人。自動建立，名稱與頭像跟隨 AI 聯絡人。"
+"AI assistant."
+msgstr "AI 發訊時使用的聯絡人。自動建立，名稱與頭像跟隨 AI 助理。"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_job__state__pending
 msgid "Pending"
 msgstr "等待中"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__portal_open_to_all
+msgid "Portal Open To All"
+msgstr "開放給所有 portal 用戶"
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+msgid "Portal customers or other users"
+msgstr "portal 客戶或其他使用者"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__welcome_message
@@ -778,6 +1036,7 @@ msgstr "後端失敗時送出。留空則使用預設訊息。"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__prompt_tokens
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__prompt_tokens
 msgid "Prompt Tokens"
 msgstr "提示 Token 數"
 
@@ -803,14 +1062,53 @@ msgid "Push Key Hash"
 msgstr "推送金鑰雜湊"
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__readiness
+msgid "Readiness"
+msgstr "上線檢查"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__readiness_reason
+msgid "Readiness Details"
+msgstr "檢查結果"
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
+msgid "Readiness can only be searched as equal to \"ok\" or \"blocked\"."
+msgstr "上線檢查只能以等於「ok」或「blocked」搜尋。"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_connection__readiness__ok
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_search
+msgid "Ready"
+msgstr "可以使用"
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+msgid "Ready to use."
+msgstr "可以使用。"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__readiness
+msgid "Ready: the connection can be used. Blocked: see the details."
+msgstr "可以使用：這條連線可以用。未就緒：請看檢查結果。"
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid "Remove API Key"
 msgstr "移除 API 金鑰"
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid "Remove the saved backend API key?"
 msgstr "要移除已儲存的後端 API 金鑰嗎？"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__replies_ok
+msgid "Replies"
+msgstr "回覆數"
 
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
@@ -832,9 +1130,26 @@ msgstr "回覆在收到訊息的網頁程序背景執行緒處理（備援模式
 #: code:addons/woow_ai_contact/models/ai_contact.py:0
 msgid ""
 "Replies are processed in the background by the scheduled action \"AI "
-"Contacts: Run AI Replies\", outside the web workers (at most %(n)s "
+"Assistants: Run AI Replies\", outside the web workers (at most %(n)s "
 "conversations at a time)."
-msgstr "回覆由排程動作「AI 聯絡人：執行 AI 回覆」在背景處理，不佔用網頁程序（同時最多 %(n)s 段對話）。"
+msgstr "回覆由排程動作「AI 助理：執行 AI 回覆」在背景處理，不佔用網頁程序（同時最多 %(n)s 段對話）。"
+
+#. module: woow_ai_contact
+#: model_terms:ir.actions.act_window,help:woow_ai_contact.action_woow_ai_usage_month
+msgid ""
+"Replies of the AI assistants per month (UTC), connection, place of use and scope: a reference\n"
+"                for invoicing by hand. Kept permanently; the call logs are kept 30 days."
+msgstr "AI 助理每月（UTC）依連線、使用位置與範圍統計的回覆次數：給人工開發票參考。永久保存；呼叫紀錄只保留 30 天。"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_usage_month__replies_ok
+msgid "Replies of the backend posted in the conversation."
+msgstr "後端的回覆已張貼到對話中的次數。"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_usage_month__replies_failed
+msgid "Replies that failed: the user got the error message."
+msgstr "失敗的回覆：使用者收到錯誤訊息。"
 
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_job_form
@@ -872,12 +1187,12 @@ msgid "Response Content"
 msgstr "回應內容"
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__max_retries
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__max_retries
 msgid "Retries"
 msgstr "重試次數"
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__max_retries
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__max_retries
 msgid ""
 "Retries (0-2) when the connection fails or the backend answers HTTP 429 or "
 "503, after 3 and 10 seconds. Read timeouts and other HTTP errors are never "
@@ -888,7 +1203,7 @@ msgstr ""
 
 #. module: woow_ai_contact
 #. odoo-python
-#: code:addons/woow_ai_contact/models/ai_contact.py:0
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "Retries must be between 0 and 2."
 msgstr "重試次數必須介於 0 到 2。"
 
@@ -918,7 +1233,30 @@ msgid "Runs"
 msgstr "執行次數"
 
 #. module: woow_ai_contact
-#: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_contact__document_mode__file
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__customer_safe
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_search
+msgid "Safe for Customers"
+msgstr "可給客戶使用"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__scope_name
+msgid "Scope"
+msgstr "範圍"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__scope_model
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__scope_model
+msgid "Scope Model"
+msgstr "範圍模型"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__scope_res_id
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__scope_res_id
+msgid "Scope Record"
+msgstr "範圍紀錄"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_connection__document_mode__file
 msgid "Send the files to the model"
 msgstr "把檔案送給模型"
 
@@ -929,30 +1267,58 @@ msgstr "排序"
 
 #. module: woow_ai_contact
 #. odoo-python
-#: code:addons/woow_ai_contact/models/ai_contact_backend.py:0
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
+msgid "Set the API key: OpenAI compatible connections need one."
+msgstr "請設定 API 金鑰：OpenAI 相容的連線需要金鑰。"
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "Set the endpoint URL and the API key first."
 msgstr "請先設定端點網址與 API 金鑰。"
 
 #. module: woow_ai_contact
 #. odoo-python
-#: code:addons/woow_ai_contact/models/ai_contact_backend.py:0
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "Set the endpoint URL first."
 msgstr "請先設定後端網址。"
 
 #. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
+msgid "Set the endpoint URL."
+msgstr "請設定端點網址。"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__shared_user_ids
+msgid "Shared With"
+msgstr "分享給"
+
+#. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
-msgid "Shown to users in the AI contact lists"
-msgstr "顯示在使用者的 AI 聯絡人清單中"
+msgid "Shown to users in the AI assistant lists"
+msgstr "顯示在使用者的 AI 助理清單中"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__description
-msgid "Shown to users in the AI contact lists."
-msgstr "顯示在使用者的 AI 聯絡人清單中。"
+msgid "Shown to users in the AI assistant lists."
+msgstr "顯示在使用者的 AI 助理清單中。"
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid "Signing Secret"
 msgstr "簽章金鑰"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__shared_user_ids
+msgid ""
+"Single users (typically portal customers) who may chat with this AI "
+"assistant, in addition to the Allowed Groups. A user added here gets the "
+"chat at once (with the welcome message); a user removed (with no allowed "
+"group) no longer sees the chat and gets no AI answer."
+msgstr ""
+"除了允許的群組以外，可以和這個 AI 助理對話的個別使用者（通常是 portal "
+"客戶）。加入後對方立即有這個對話（附招呼語）；移除後（且沒有允許的群組）對方看不到對話，AI 也不再回覆。"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_job__state__skipped
@@ -979,7 +1345,7 @@ msgid "Status"
 msgstr "狀態"
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__openai_stream
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__openai_stream
 msgid "Stream Replies"
 msgstr "串流回覆"
 
@@ -991,49 +1357,96 @@ msgstr "系統提示詞"
 
 #. module: woow_ai_contact
 #. odoo-python
-#: code:addons/woow_ai_contact/models/ai_contact_backend.py:0
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
 msgid "Test Connection"
 msgstr "測試連線"
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__portal_open_to_all
+msgid ""
+"The Portal group is allowed: every portal user can chat with this AI "
+"assistant."
+msgstr "允許了「網站入口」群組：所有 portal 用戶都能和這個 AI 助理對話。"
+
+#. module: woow_ai_contact
 #. odoo-python
-#: code:addons/woow_ai_contact/models/ai_contact_backend.py:0
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "The backend answered HTTP %s."
 msgstr "後端回應 HTTP %s。"
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__has_data_tools
+msgid ""
+"The backend can look up company data or call tools (for example Hermes with "
+"an Odoo MCP server, or an n8n workflow with database or HTTP nodes). Leave "
+"it ticked unless you checked that it has none."
+msgstr ""
+"後端能查公司資料或呼叫工具（例如接了 Odoo MCP 的 Hermes，或有資料庫／HTTP 節點的 n8n 流程）。除非確認過沒有，否則請保持勾選。"
+
+#. module: woow_ai_contact
 #. odoo-python
-#: code:addons/woow_ai_contact/models/ai_contact_backend.py:0
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "The backend did not answer within %s seconds."
 msgstr "後端在 %s 秒內沒有回應。"
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__is_hermes
+msgid ""
+"The backend is a Hermes agent. Ticked automatically when the host name of an"
+" OpenAI compatible endpoint contains \"hermes\". A Hermes connection is "
+"ready only once its locked baseline is confirmed."
+msgstr ""
+"後端是 Hermes agent。OpenAI 相容端點的主機名稱含「hermes」時自動勾選。Hermes 連線要確認上鎖設定後才算就緒。"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__has_memory
+msgid ""
+"The backend keeps memory across conversations or stores the transcripts (for"
+" example Hermes sessions, n8n executions). Leave it ticked unless you "
+"checked that it does neither."
+msgstr "後端會跨對話記憶，或保存對話紀錄（例如 Hermes 的 session、n8n 的執行紀錄）。除非確認過兩者都沒有，否則請保持勾選。"
+
+#. module: woow_ai_contact
 #. odoo-python
-#: code:addons/woow_ai_contact/models/ai_contact_backend.py:0
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "The backend refused the key or the signature (HTTP %s)."
 msgstr "後端拒絕了金鑰或簽章（HTTP %s）。"
 
 #. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+msgid ""
+"The backend type, URL, key, model, timeouts, documents and files of replies\n"
+"                                        are settings of the AI connection."
+msgstr "後端類型、網址、金鑰、模型、逾時、文件與回覆中的檔案，都是 AI 連線的設定。"
+
+#. module: woow_ai_contact
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_contact.py:0
-msgid "The bot partner of an AI contact cannot be a user."
-msgstr "AI 聯絡人的機器人聯絡人不能是系統使用者。"
+msgid "The bot partner of an AI assistant cannot be a user."
+msgstr "AI 助理的機器人聯絡人不能是系統使用者。"
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
+msgid "The connection is archived."
+msgstr "這條連線已封存。"
 
 #. module: woow_ai_contact
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_contact.py:0
 msgid ""
-"The cron time limit (%(limit)s s) is shorter than the longest AI contact "
+"The cron time limit (%(limit)s s) is shorter than the longest AI connection "
 "timeout plus margins (%(required)s s). Set limit_time_real_cron to at least "
 "%(required)s to process replies in the cron runner."
 msgstr ""
-"cron 時限（%(limit)s 秒）短於最長的 AI 聯絡人逾時加上餘裕（%(required)s 秒）。把 "
-"limit_time_real_cron 設為至少 %(required)s，回覆才會改由排程工作處理。"
+"cron 時限（%(limit)s 秒）短於最長的 AI 連線逾時加上餘裕（%(required)s 秒）。把 limit_time_real_cron"
+" 設為至少 %(required)s，回覆才能在 cron 執行者處理。"
 
 #. module: woow_ai_contact
 #. odoo-python
-#: code:addons/woow_ai_contact/models/ai_contact.py:0
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid ""
 "The endpoint URL must use https (plain http is only allowed for localhost "
 "and *.svc.cluster.local)."
@@ -1041,27 +1454,34 @@ msgstr "後端網址必須使用 https（只有 localhost 與 *.svc.cluster.loca
 
 #. module: woow_ai_contact
 #. odoo-python
-#: code:addons/woow_ai_contact/models/ai_contact.py:0
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "The maximum file size must be between 1 and 100 MB."
 msgstr "檔案大小上限必須介於 1 到 100 MB 之間。"
 
 #. module: woow_ai_contact
 #. odoo-python
-#: code:addons/woow_ai_contact/models/ai_contact.py:0
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "The timeout must be between 5 and 3600 seconds."
 msgstr "逾時秒數必須介於 5 到 3600 秒之間。"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_discuss_channel__woow_ai_inactive_notice_sent
 msgid ""
-"The user of this direct chat was told once that its AI contact is archived."
-msgstr "已告知這個私訊的使用者：AI 聯絡人已停用（每段對話一次）。"
+"The user of this direct chat was told once that its AI assistant is archived"
+" or not available in direct chats."
+msgstr "已告知這個私訊的使用者一次：它的 AI 助理已封存或不提供私訊。"
 
 #. module: woow_ai_contact
 #. odoo-python
 #: code:addons/woow_ai_contact/models/discuss_channel.py:0
-msgid "This AI contact is no longer available."
-msgstr "這個 AI 聯絡人已停用。"
+msgid "This AI assistant is no longer available."
+msgstr "這個 AI 助理已停用。"
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/discuss_channel.py:0
+msgid "This AI assistant is not available in direct chats."
+msgstr "這個 AI 助理不提供私訊。"
 
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_call_log_form
@@ -1075,17 +1495,23 @@ msgid "Timeout"
 msgstr "逾時"
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__timeout_seconds
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__timeout_seconds
 msgid "Timeout (seconds)"
 msgstr "逾時（秒）"
 
 #. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_usage_month_list
+msgid "Total"
+msgstr "合計"
+
+#. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__total_tokens
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__total_tokens
 msgid "Total Tokens"
 msgstr "總 Token 數"
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__timeout_seconds
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__timeout_seconds
 msgid ""
 "Total time allowed for one answer (5-3600 seconds). n8n: at most 90 seconds "
 "per call (Cloudflare cuts at about 100 seconds; long workflows answer "
@@ -1110,6 +1536,13 @@ msgid "Unfinished"
 msgstr "未完成"
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__surface_type
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__surface_type
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_usage_month_search
+msgid "Used In"
+msgstr "使用位置"
+
+#. module: woow_ai_contact
 #: model:ir.model,name:woow_ai_contact.model_res_users
 msgid "User"
 msgstr "使用者"
@@ -1117,30 +1550,28 @@ msgstr "使用者"
 #. module: woow_ai_contact
 #: model_terms:ir.actions.act_window,help:woow_ai_contact.action_woow_ai_contact
 msgid ""
-"Users chat with AI contacts in Discuss; each one is connected to an OpenAI compatible backend\n"
-"                (Hermes, LiteLLM) or an n8n webhook."
+"Users chat with AI assistants in Discuss; each one uses an AI connection: an OpenAI compatible\n"
+"                backend (Hermes, LiteLLM) or an n8n webhook."
 msgstr ""
-"使用者在 Discuss 與 AI 聯絡人一對一對話；每個 AI 聯絡人連接一個 OpenAI 相容後端（Hermes、LiteLLM）或 n8n "
-"webhook。"
+"使用者在討論中和 AI 助理對話；每個助理使用一條 AI 連線：OpenAI 相容後端（Hermes、LiteLLM）或 n8n webhook。"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__allowed_group_ids
 msgid ""
-"Users in one of these groups can chat with this AI contact. Empty: nobody "
-"can open a direct chat (the AI contact is then only used by bridges such as "
-"Live Chat) and its bot partner stays archived."
-msgstr ""
-"屬於這些群組的使用者可以和這個 AI 聯絡人對話。留空：沒有人能開私訊（只給 Live Chat 等橋接模組使用），機器人聯絡人會保持封存。"
+"Users in one of these groups can chat with this AI assistant. Empty: nobody "
+"can open a direct chat (the AI assistant is then only used by bridges such "
+"as Live Chat) and its bot partner stays archived."
+msgstr "屬於這些群組的使用者可以和這個 AI 助理對話。留空：沒有人能開私訊（只給 Live Chat 等橋接模組使用），機器人聯絡人會保持封存。"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__onboarded_user_ids
 msgid ""
-"Users whose direct chat with this AI contact was already created (or found) "
-"once. The chat is created automatically only for allowed users not in this "
-"list, the first time they open Discuss or the portal home: a chat they "
-"unpinned never comes back by itself."
+"Users whose direct chat with this AI assistant was already created (or "
+"found) once. The chat is created automatically only for allowed users not in"
+" this list, the first time they open Discuss or the portal home: a chat they"
+" unpinned never comes back by itself."
 msgstr ""
-"這些使用者與此 AI 聯絡人的私訊已經自動建立（或找到）過一次。只有不在這份清單、且可以使用的使用者，第一次打開討論或 portal "
+"這些使用者與此 AI 助理的私訊已經自動建立（或找到）過一次。只有不在這份清單、且可以使用的使用者，第一次打開討論或 portal "
 "首頁時才會自動建立私訊：使用者取消置頂的私訊不會自己回來。"
 
 #. module: woow_ai_contact
@@ -1151,11 +1582,11 @@ msgid ""
 "database(s), so other scheduled actions (and databases) wait while replies "
 "run; each pass therefore starts new replies for at most 60 seconds. "
 "max_cron_threads = 2 or more, and one cron process per database with AI "
-"contacts, is recommended."
+"assistants, is recommended."
 msgstr ""
 "警告：cron 執行者只有 %(threads)s 個 cron thread、服務 %(dbs)s "
 "個資料庫，回覆處理期間其他排程（和其他資料庫）要等，所以每一趟最多只花 60 秒接新的回覆。建議 max_cron_threads 設 2 "
-"以上，並且每個有 AI 聯絡人的資料庫各有自己的 cron 程序。"
+"以上，並且每個有 AI 助理的資料庫各有自己的 cron 程序。"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__welcome_message
@@ -1163,15 +1594,42 @@ msgid "Welcome Message"
 msgstr "招呼語"
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_call_log__scope_res_id
+msgid "What the call is counted for (e.g. a project), when the surface tells."
+msgstr "這次呼叫計入的對象（例如專案），由使用位置提供。"
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+msgid "What this backend is and who runs it"
+msgstr "這個後端是什麼、由誰維運"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_call_log__surface_type
+msgid "Where the AI assistant was used: discuss (direct chat), livechat, ..."
+msgstr "AI 助理的使用位置：discuss（私訊）、livechat…"
+
+#. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__job_runner_info
 msgid "Where the AI replies are processed (docs/DESIGN.md, job queue)."
 msgstr "AI 回覆在哪裡處理（見 docs/DESIGN.md 的回覆佇列）。"
 
 #. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+msgid "Where the brain is: pick or create an AI connection"
+msgstr "大腦在哪裡：選擇或建立一條 AI 連線"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__connection_id
+msgid ""
+"Where the brain of this assistant is and how it is called: backend type, "
+"URL, key, model, timeouts. Several assistants may share one connection."
+msgstr "這個助理的大腦在哪裡、怎麼呼叫：後端類型、網址、金鑰、模型、逾時。多個助理可以共用一條連線。"
+
+#. module: woow_ai_contact
 #. odoo-python
 #: code:addons/woow_ai_contact/models/discuss_channel.py:0
-msgid "You do not have permission to use this AI contact."
-msgstr "您沒有使用這個 AI 聯絡人的權限。"
+msgid "You do not have permission to use this AI assistant."
+msgstr "您沒有使用這個 AI 助理的權限。"
 
 #. module: woow_ai_contact
 #. odoo-python
@@ -1180,12 +1638,22 @@ msgid "another process"
 msgstr "其他程序"
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_usage_month__surface_type
+msgid "discuss (direct chats), livechat, or what the surface reports."
+msgstr "discuss（私訊）、livechat，或使用位置回報的類型。"
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+msgid "e.g. Company LiteLLM"
+msgstr "例如：公司 LiteLLM"
+
+#. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
 msgid "e.g. Product Advisor"
 msgstr "例如：產品顧問"
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid ""
 "files.example.com\n"
 "*.cdn.example.com"
@@ -1194,13 +1662,13 @@ msgstr ""
 "*.cdn.example.com"
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid "https://litellm.example.com/v1 or https://n8n.example.com/webhook/…"
 msgstr "https://litellm.example.com/v1 或 https://n8n.example.com/webhook/…"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_call_log__backend_type__n8n
-#: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_contact__backend_type__n8n
+#: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_connection__backend_type__n8n
 msgid "n8n webhook"
 msgstr "n8n webhook"
 
@@ -1209,58 +1677,3 @@ msgstr "n8n webhook"
 #: code:addons/woow_ai_contact/models/ai_contact.py:0
 msgid "this server"
 msgstr "本伺服器"
-
-#. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
-msgid ""
-"Allowed Groups open the AI contact to every user of the groups (by default "
-"internal users only). Shared With adds single users, e.g. portal customers: "
-"the chat appears in their Discuss or portal discussions at once. Removing "
-"someone (with no allowed group) hides the chat from them and the AI no "
-"longer answers them."
-msgstr ""
-"「允許的群組」開放給群組裡的所有使用者（預設只有內部用戶）。「分享給」逐一加入使用者，例如 portal 客戶：對方的討論或 portal "
-"討論區會立即出現這個對話。移除某人（且沒有允許的群組）後，對方看不到這個對話，AI 也不再回覆。"
-
-#. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
-msgid ""
-"Every portal user can chat with this AI contact (the Portal group is "
-"allowed). To share it with some customers only, remove the Portal group and "
-"add them under Shared With."
-msgstr ""
-"所有 portal 用戶都能和這個 AI 聯絡人對話（允許了「網站入口」群組）。若只要分享給部分客戶，請移除「網站入口」"
-"群組，並把他們加到「分享給」。"
-
-#. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__portal_open_to_all
-msgid "Portal Open To All"
-msgstr "開放給所有 portal 用戶"
-
-#. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
-msgid "Portal customers or other users"
-msgstr "portal 客戶或其他使用者"
-
-#. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__shared_user_ids
-msgid "Shared With"
-msgstr "分享給"
-
-#. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__shared_user_ids
-msgid ""
-"Single users (typically portal customers) who may chat with this AI contact,"
-" in addition to the Allowed Groups. A user added here gets the chat at once "
-"(with the welcome message); a user removed (with no allowed group) no longer"
-" sees the chat and gets no AI answer."
-msgstr ""
-"除了允許的群組以外，可以和這個 AI 聯絡人對話的個別使用者（通常是 portal "
-"客戶）。加入後對方立即有這個對話（附招呼語）；移除後（且沒有允許的群組）對方看不到對話，AI 也不再回覆。"
-
-#. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__portal_open_to_all
-msgid ""
-"The Portal group is allowed: every portal user can chat with this AI "
-"contact."
-msgstr "允許了「網站入口」群組：所有 portal 用戶都能和這個 AI 聯絡人對話。"

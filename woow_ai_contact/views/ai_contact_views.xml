@@ -4,12 +4,11 @@
         <field name="name">woow.ai.contact.list</field>
         <field name="model">woow.ai.contact</field>
         <field name="arch" type="xml">
-            <list string="AI Contacts">
+            <list string="AI Assistants">
                 <field name="sequence" widget="handle"/>
                 <field name="name"/>
-                <field name="backend_type"/>
-                <field name="endpoint_url"/>
-                <field name="api_key_set" string="Key Set"/>
+                <field name="connection_id"/>
+                <field name="discuss_direct_chat" optional="show"/>
                 <field name="push_key_hint" string="Push Key" optional="show"/>
                 <field name="allowed_group_ids" widget="many2many_tags" optional="show"/>
                 <field name="shared_user_ids" widget="many2many_tags" optional="show"/>
@@ -22,7 +21,7 @@
         <field name="name">woow.ai.contact.form</field>
         <field name="model">woow.ai.contact</field>
         <field name="arch" type="xml">
-            <form string="AI Contact">
+            <form string="AI Assistant">
                 <header groups="base.group_system">
                     <button name="action_generate_push_key" type="object" string="Generate Push Key"
                             invisible="not id" class="btn-secondary"
@@ -30,12 +29,8 @@
                     <button name="action_revoke_push_key" type="object" string="Revoke Push Key"
                             invisible="not push_key_hint" class="btn-secondary"
                             confirm="Revoke the push key? Pushes with it will be refused."/>
-                    <button name="action_clear_api_key" type="object" string="Remove API Key"
-                            invisible="not api_key_set" class="btn-secondary"
-                            confirm="Remove the saved backend API key?"/>
                     <button name="action_test_connection" type="object" string="Test Connection"
-                            invisible="not id or not endpoint_url or (backend_type == 'openai' and not api_key_set)"
-                            class="btn-secondary"/>
+                            invisible="not id or not connection_id" class="btn-secondary"/>
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box" groups="base.group_system">
@@ -53,38 +48,23 @@
                         <h1><field name="name" placeholder="e.g. Product Advisor"/></h1>
                     </div>
                     <group>
-                        <field name="description" placeholder="Shown to users in the AI contact lists"/>
+                        <field name="description" placeholder="Shown to users in the AI assistant lists"/>
+                        <field name="connection_id" groups="base.group_system"
+                               placeholder="Where the brain is: pick or create an AI connection"/>
                         <field name="partner_id" readonly="1" invisible="not partner_id"/>
                         <field name="active" invisible="1"/>
                     </group>
                     <notebook groups="base.group_system">
-                        <page string="Backend" name="backend">
-                            <div class="alert alert-warning" role="alert" invisible="api_key_set or not id or backend_type == 'n8n'">
-                                No API key is saved. Changing the endpoint host or the backend type removes the saved key, so it is never sent to another server: enter the key again.
-                            </div>
-                            <div class="alert alert-info" role="status" invisible="api_key_set or backend_type != 'n8n'">
-                                No signing secret: requests to n8n are not signed (fine for a public n8n Chat Trigger, which checks no signature). Set one when the workflow verifies X-Woow-Signature.
-                            </div>
+                        <page string="Conversation" name="backend">
                             <group>
                                 <group>
-                                    <field name="backend_type" widget="radio"/>
-                                    <field name="endpoint_url"
-                                           placeholder="https://litellm.example.com/v1 or https://n8n.example.com/webhook/…"/>
-                                    <field name="api_key" password="True" invisible="backend_type == 'n8n'"
-                                           placeholder="Leave empty to keep the current key"/>
-                                    <field name="api_key" string="Signing Secret" password="True"
-                                           invisible="backend_type != 'n8n'"
-                                           help="Optional. Secret of the X-Woow-Signature HMAC (timestamp window 300 seconds). It is never sent to n8n: verify the signature in the workflow. Without a secret requests are not signed (e.g. a public n8n Chat Trigger). Leave empty to keep the current secret; use Remove API Key to stop signing. Changing the endpoint host or the backend type removes it."
-                                           placeholder="Optional. Leave empty to keep the current secret"/>
-                                    <field name="api_key_set"/>
-                                    <field name="model" invisible="backend_type != 'openai'"
-                                           placeholder="Empty: backend default"/>
+                                    <field name="max_history"/>
                                 </group>
                                 <group>
-                                    <field name="max_history"/>
-                                    <field name="timeout_seconds"/>
-                                    <field name="openai_stream" invisible="backend_type != 'openai'"/>
-                                    <field name="max_retries"/>
+                                    <div class="text-muted" colspan="2">
+                                        The backend type, URL, key, model, timeouts, documents and files of replies
+                                        are settings of the AI connection.
+                                    </div>
                                 </group>
                             </group>
                             <group string="System Prompt">
@@ -106,36 +86,22 @@
                                 <field name="error_message" placeholder="Empty: Sorry, I cannot answer right now. Please try again later."/>
                             </group>
                         </page>
-                        <page string="Files" name="files">
-                            <group string="Files Users Send" name="user_files" invisible="backend_type != 'openai'">
-                                <field name="document_mode" widget="radio"/>
-                            </group>
-                            <div class="text-muted mb-3" invisible="backend_type != 'openai'">
-                                Images are always sent inline. Documents are sent as they are (Odoo converts
-                                nothing) or as links; use "Download links only" for Hermes. n8n backends get every
-                                attachment as a signed download link (the workflow downloads it).
-                            </div>
-                            <group string="Files in AI Replies" name="reply_files">
-                                <field name="download_domains" placeholder="files.example.com&#10;*.cdn.example.com"/>
-                                <field name="max_download_mb"/>
-                            </group>
-                            <div class="text-muted">
-                                Images and file links in AI replies are downloaded and attached to the message only
-                                from these hosts; other links stay links.
-                            </div>
-                        </page>
                         <page string="Access" name="access">
-                            <div class="alert alert-warning" role="alert" invisible="not portal_open_to_all">
-                                Every portal user can chat with this AI contact (the Portal group is allowed). To share it with some customers only, remove the Portal group and add them under Shared With.
+                            <div class="alert alert-warning" role="alert" invisible="not portal_open_to_all or not discuss_direct_chat">
+                                Every portal user can chat with this AI assistant (the Portal group is allowed). To share it with some customers only, remove the Portal group and add them under Shared With.
+                            </div>
+                            <div class="alert alert-info" role="status" invisible="discuss_direct_chat">
+                                No direct chats: this AI assistant is not offered in Discuss nor on the portal, and nobody gets a chat with it. It only answers where a bridge uses it (for example project chats or Live Chat).
                             </div>
                             <group>
+                                <field name="discuss_direct_chat"/>
                                 <field name="allowed_group_ids" widget="many2many_tags"/>
                                 <field name="shared_user_ids" widget="many2many_tags" options="{'no_create': True}"
                                        placeholder="Portal customers or other users"/>
                                 <field name="portal_open_to_all" invisible="1"/>
                             </group>
                             <div class="text-muted">
-                                Allowed Groups open the AI contact to every user of the groups (by default internal users only). Shared With adds single users, e.g. portal customers: the chat appears in their Discuss or portal discussions at once. Removing someone (with no allowed group) hides the chat from them and the AI no longer answers them.
+                                Allowed Groups open the AI assistant to every user of the groups (by default internal users only). Shared With adds single users, e.g. portal customers: the chat appears in their Discuss or portal discussions at once. Removing someone (with no allowed group) hides the chat from them and the AI no longer answers them.
                             </div>
                         </page>
                         <page string="Push API" name="push">
@@ -144,18 +110,8 @@
                             </group>
                             <div class="text-muted">
                                 POST /woow_ai/v1/push with "Authorization: Bearer &lt;push key&gt;" lets a backend send
-                                a message to a user as this AI contact. The key is shown once when generated; only its
-                                hash is stored. See docs/PROTOCOL.md.
-                            </div>
-                        </page>
-                        <page string="Debug" name="debug">
-                            <group>
-                                <field name="log_payload"/>
-                            </group>
-                            <div class="alert alert-warning" role="alert" invisible="not log_payload">
-                                Call logs now store the conversation content sent to and received from the backend.
-                                Private conversations become readable by administrators. Turn it off after debugging:
-                                stored content is then erased.
+                                a message to a user as this AI assistant (in their direct chat). The key is shown once
+                                when generated; only its hash is stored. See docs/PROTOCOL.md.
                             </div>
                         </page>
                     </notebook>
@@ -170,23 +126,27 @@
         <field name="arch" type="xml">
             <search>
                 <field name="name"/>
+                <field name="connection_id" groups="base.group_system"/>
+                <filter name="no_direct_chat" string="No Direct Chats" domain="[('discuss_direct_chat', '=', False)]"
+                        groups="base.group_system"/>
                 <filter name="archived" string="Archived" domain="[('active', '=', False)]"/>
                 <group expand="0" string="Group By">
-                    <filter name="group_backend" string="Backend" context="{'group_by': 'backend_type'}"/>
+                    <filter name="group_connection" string="AI Connection" context="{'group_by': 'connection_id'}"
+                            groups="base.group_system"/>
                 </group>
             </search>
         </field>
     </record>
 
     <record id="action_woow_ai_contact" model="ir.actions.act_window">
-        <field name="name">AI Contacts</field>
+        <field name="name">AI Assistants</field>
         <field name="res_model">woow.ai.contact</field>
         <field name="view_mode">list,form</field>
         <field name="groups_id" eval="[Command.set([ref('base.group_system')])]"/>
         <field name="help" type="html">
-            <p class="o_view_nocontent_smiling_face">Create an AI contact</p>
-            <p>Users chat with AI contacts in Discuss; each one is connected to an OpenAI compatible backend
-                (Hermes, LiteLLM) or an n8n webhook.</p>
+            <p class="o_view_nocontent_smiling_face">Create an AI assistant</p>
+            <p>Users chat with AI assistants in Discuss; each one uses an AI connection: an OpenAI compatible
+                backend (Hermes, LiteLLM) or an n8n webhook.</p>
         </field>
     </record>
 

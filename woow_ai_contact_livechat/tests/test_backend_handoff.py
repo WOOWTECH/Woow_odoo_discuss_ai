@@ -12,7 +12,7 @@ from odoo.tests.common import tagged
 from odoo.addons.woow_ai_contact_livechat.models.discuss_channel import HANDOFF_SYSTEM_LINE, strip_handoff_marker
 from odoo.addons.woow_ai_contact_livechat.models.im_livechat_channel import DEFAULT_HANDOFF_MESSAGE
 
-from .common import BACKEND_POST, TEST_KEY, LivechatCase, http_response, openai_ok
+from .common import BACKEND_POST, TEST_KEY, LivechatCase, http_response, make_contact, openai_ok
 
 
 @tagged('woow_ai_contact_livechat', 'post_install', '-at_install')
@@ -23,7 +23,7 @@ class TestBackendHandoff(LivechatCase):
         super().setUpClass()
         # decision 40 default: no keyword pre-filter, the backend decides
         cls.livechat.woow_ai_handoff_keywords = False
-        cls.n8n = cls.env['woow.ai.contact'].create({
+        cls.n8n = make_contact(cls.env, **{
             'name': 'n8n 客服', 'backend_type': 'n8n', 'endpoint_url': 'https://n8n.example.com/webhook/lc',
             'api_key': TEST_KEY, 'allowed_group_ids': [Command.clear()],
         })
