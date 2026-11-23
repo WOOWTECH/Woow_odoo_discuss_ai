@@ -30,6 +30,7 @@
     </data>
     <!-- 18.0.1.0.0 had a separate recovery cron: merged into the dispatcher -->
     <!-- Include archived crons: deleting only their server actions violates the FK. -->
-    <delete model="ir.cron" search="[('active', 'in', [True, False]), ('code', '=', 'model._cron_recover_jobs()')]"/>
-    <delete model="ir.actions.server" search="[('usage', '=', 'ir_cron'), ('code', '=', 'model._cron_recover_jobs()')]"/>
+    <!-- Only those of woow.ai.job: im_livechat_ai has its own recovery cron with the same code. -->
+    <delete model="ir.cron" search="[('active', 'in', [True, False]), ('model_id.model', '=', 'woow.ai.job'), ('code', '=', 'model._cron_recover_jobs()')]"/>
+    <delete model="ir.actions.server" search="[('usage', '=', 'ir_cron'), ('model_id.model', '=', 'woow.ai.job'), ('code', '=', 'model._cron_recover_jobs()')]"/>
 </odoo>
