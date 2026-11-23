@@ -5,9 +5,14 @@ How `woow_ai_contact` talks to an AI backend, and how a backend talks back
 `llm.example.com`, `n8n.example.com`, `sk-REPLACE-ME`, `whsec-REPLACE-ME`,
 `wpk_REPLACE-ME`.
 
-Each AI contact has one backend:
+Each **AI assistant** (the persona users chat with; technical model
+`woow.ai.contact`, called "AI contact" before 18.0.2.0.0) uses one **AI
+connection** (`woow.ai.connection`, Discuss > Configuration > AI Connections,
+system administrators only). The connection says where the brain is and how
+it is called; several assistants may share one. Each connection has one
+backend:
 
-| `backend_type` | Endpoint URL (AI contact form) | Typical backends |
+| `backend_type` | Endpoint URL (AI connection form) | Typical backends |
 |---|---|---|
 | `openai` | base URL ending in `/v1`; `/chat/completions` is appended | Hermes, LiteLLM, any OpenAI-compatible server |
 | `n8n` | full production webhook URL (a Chat Trigger: `<n8n>/webhook/<webhookId>/chat`) | n8n "Webhook" node, or an existing n8n "Chat Trigger" workflow |
@@ -28,9 +33,9 @@ ending in `.svc.cluster.local` (for example
 
 | Secret | Direction | Where it is set | How it is used |
 |---|---|---|---|
-| API key (`openai`) | Odoo → backend | AI contact, *API Key* | `Authorization: Bearer <key>` on every call |
-| Signing secret (`n8n`, optional) | Odoo → n8n | AI contact, *Signing Secret* (same field, labelled for n8n) | HMAC key of `X-Woow-Signature`; **never sent**. Empty: requests are not signed (for example a public Chat Trigger) |
-| Push key | backend → Odoo | AI contact, *Generate Push Key* (shown once) | `Authorization: Bearer wpk_…` on `POST /woow_ai/v1/push` |
+| API key (`openai`) | Odoo → backend | AI connection, *API Key* | `Authorization: Bearer <key>` on every call |
+| Signing secret (`n8n`, optional) | Odoo → n8n | AI connection, *Signing Secret* (same field, labelled for n8n) | HMAC key of `X-Woow-Signature`; **never sent**. Empty: requests are not signed (for example a public Chat Trigger) |
+| Push key | backend → Odoo | AI assistant, *Generate Push Key* (shown once) | `Authorization: Bearer wpk_…` on `POST /woow_ai/v1/push` |
 
 Use a different random value for the n8n signing secret and the push key.
 
@@ -39,17 +44,22 @@ Use a different random value for the n8n signing secret and the push key.
 Every call carries:
 
 - **history**: the most recent `max_history` messages of the chat (default 50),
-  oldest first. Messages of the AI contact are `assistant`, everything else is
+  oldest first. Messages of the AI assistant are `assistant`, everything else is
   `user` (Live Chat: operators are `user` turns starting with
   `[真人客服 <name>] `). Messages without text and without attachments are left out. The text
-  of one message is cut at 16,000 characters (`…[truncated]` is appended).
-- **system prompt**: the AI contact's prompt, or nothing when it is empty
+  of one message is cut at 16,000 characters (`…[truncated]` is appended). In
+  channels with several people a surface may add the author's name to every
+  turn written by a person (see *Channels with several people*).
+- **system prompt**: the AI assistant's prompt, or nothing when it is empty
   (then the backend decides the persona). Bridge modules may supply their own
   (`discuss.channel._woow_ai_system_prompt`).
 - **session id**: `woow-ai-<first 8 hex of the database uuid>-<discuss.channel id>`,
   for example `woow-ai-0edfec80-42` (no colon). It is stable for one
   user/contact chat, so a backend can keep its own memory under it.
-- **identity** of the person the AI talks to (no login is delegated):
+- **surface**: where the assistant is used (see *Surface* below): n8n gets a
+  `surface` object, `openai` backends `surface_*` keys in `metadata`.
+- **identity** of the person the AI talks to (no login is delegated): the
+  author of the message being answered (in a direct chat, the user):
 
 ```json
 {"user_id": 7, "partner_id": 15, "name": "王小明", "email": "user@example.com",
@@ -91,12 +101,65 @@ Every call carries:
  "expires_at": "2026-10-31T09:00:00Z"}
 ```
 
+### Surface
+
+Since 18.0.2.0.0 every call says where the AI assistant is used, so one
+backend (one n8n workflow, one Hermes) can serve several places and route on
+it. The object comes from `discuss.channel._woow_ai_surface_info()`: a `type`
+plus optional scalar keys. Additive: existing workflows can ignore it.
+
+| Where | `surface` |
+|---|---|
+| Discuss direct chat (core) | `{"type": "discuss"}` |
+| Live Chat (bridge `woow_ai_contact_livechat`) | `{"type": "livechat", "model": "im_livechat.channel", "res_id": 3}` |
+| Project task chats (planned, next module) | `{"type": "project_task", "project_id": 7, "task_id": 42, "tab": "internal" \| "customer"}` |
+
+- `n8n`: the top-level `surface` object, as it is.
+- `openai`: flat string keys in `metadata`, before the identity keys:
+  `"surface_type": "livechat", "surface_model": "im_livechat.channel", "surface_res_id": "3"`
+  (booleans become `"true"` / `"false"`; empty values, lists and objects are
+  left out; at most 16 metadata keys in all, 512 characters each). LiteLLM
+  and Hermes do not pass `metadata` to the model.
+
+### Channels with several people
+
+Direct chats have one person, so nothing below changes them. A surface whose
+channels have several people (for example project task chats) uses three
+hooks of `discuss.channel`:
+
+- **Requester = author.** The identity (n8n `user`, openai `metadata` and
+  system identity block, the language of the default messages) is the author
+  of the message being answered, not the first member of the channel.
+- **Author names** (`_woow_ai_history_names()`, default off). When on, every
+  turn written by a person starts with the author's display name in square
+  brackets and one space, `[<name>] <text>`, for example
+  `[王小明] 這張單什麼時候出貨？`, in the openai messages and in the n8n
+  `history`, `message.text` and `chatInput`. The AI assistant's own turns
+  carry no prefix. In the name, `[` and `]` become `(` and `)`, white space
+  is collapsed and at most 80 characters are kept; a message without author
+  (an email) uses the sender's display name only, never an address (no
+  prefix when there is none). A bridge's own label (Live Chat operators:
+  `[真人客服 <name>] `) is used instead.
+- **Which waiting questions a new one supersedes**
+  (`_woow_ai_supersede_policy()`):
+  - `channel` (default, as before): the newest message of the channel is
+    answered with the whole conversation; older questions still waiting are
+    skipped (quick messages get one answer).
+  - `author`: only the older waiting questions of the same author are
+    skipped, so two people asking at once both get an answer (a due question
+    never waits for another person's newer one). Questions are
+    answered oldest first, each with the conversation up to its own message
+    plus the assistant's later answers to the others (at most half of the
+    history messages; moved before the question, like pushes). n8n `message`
+    is that question.
+  - Either way the answers in one channel are produced one at a time.
+
 ### Timeouts and retries
 
 - Connect timeout: 10 s.
 - `openai` with *Stream Replies* on (the default): the call fails when **no
   byte** arrives for 30 s (SSE comments such as `: keepalive` count), and when
-  the whole answer takes longer than the AI contact's *Timeout* (default 300 s).
+  the whole answer takes longer than the AI connection's *Timeout* (default 300 s).
 - `openai` without streaming: the answer must arrive within *Timeout*.
 - `n8n`: the answer must arrive within *Timeout*, **at most 90 s** (as
   `im_livechat_ai` 18.0.1.2.0: a public n8n is behind Cloudflare, which cuts
@@ -112,19 +175,19 @@ Every call carries:
   call log, the error message in the chat). Point the endpoint at the final URL.
 - The total *Timeout* is enforced even when a proxy sends a non-chunked stream
   with tiny keepalives (the connection is cut at the deadline).
-- Any failure posts the AI contact's error message in the chat and is kept in
+- Any failure posts the AI assistant's error message in the chat and is kept in
   the call log (status, HTTP code, duration; never the upstream body).
 
 While the backend works the bot shows "typing…".
 
 Where Odoo waits: the call is made from the cron process (scheduled action
-*AI Contacts: Run AI Replies*), never from the web worker that received the
+*AI Assistants: Run AI Replies*), never from the web worker that received the
 user's message, so a web worker restart does not cut a long answer and the
 backend is called once per reply. Odoo must give that cron enough time:
 `limit_time_real_cron` (or `limit_time_real` when it is `-1`) at least the
 longest *Timeout* + 60 s, plus 70 s with prefork `workers`. When it does not
 (or no cron runs), Odoo falls back to a thread in the web worker and says so on
-the AI contact form; a reply cut by a worker restart is then sent again (a
+the AI assistant form; a reply cut by a worker restart is then sent again (a
 backend that runs tools may see the same request twice). Each conversation is
 processed by one caller at a time, up to `woow_ai_contact.max_concurrency`
 (default 4) conversations in parallel.
@@ -132,7 +195,7 @@ processed by one caller at a time, up to `woow_ai_contact.max_concurrency`
 ### Cloudflare and other proxies (about 100 s)
 
 Backends reached through Cloudflare (public hostnames) get HTTP 524 when no
-byte is sent for about 100 s, whatever the AI contact's timeout says. Hermes
+byte is sent for about 100 s, whatever the AI connection's timeout says. Hermes
 tool chains can take minutes. Therefore:
 
 - `openai` backends: keep *Stream Replies* on. Hermes sends a keepalive comment
@@ -156,11 +219,13 @@ tool chains can take minutes. Therefore:
 - Every request carries Hermes' own system prompt and tool list (about 7,000
   prompt tokens).
 - **Tools.** API conversations get the tools loaded in that Hermes (MCP servers
-  included, with their write operations). Anyone who can chat with the AI
-  contact can ask for them. Point AI contacts, above all those open to portal
-  users or Live Chat visitors, at a Hermes (or profile) that loads only the
-  read-only tools it needs, never at a staff Hermes with write access to
-  company systems.
+  included, with their write operations). Anyone who can chat with an AI
+  assistant using it can ask for them. Point AI connections, above all those of
+  assistants open to portal users or Live Chat visitors, at a Hermes (or
+  profile) that loads only the read-only tools it needs, never at a staff
+  Hermes with write access to company systems. Declare it on the connection
+  (*Capabilities*: data tools, memory; Hermes: confirm the locked baseline,
+  otherwise the connection is *Blocked*).
 
 ## `openai` backend
 
@@ -193,7 +258,7 @@ Accept: text/event-stream
     ]}
   ],
   "user": "woow-ai-0edfec80-42",
-  "metadata": {"session_id": "woow-ai-0edfec80-42", "odoo_user_id": "7", "odoo_partner_id": "15",
+  "metadata": {"session_id": "woow-ai-0edfec80-42", "surface_type": "discuss", "odoo_user_id": "7", "odoo_partner_id": "15",
                "odoo_name": "王小明", "odoo_email": "user@example.com", "odoo_lang": "zh_TW",
                "odoo_tz": "Asia/Taipei", "odoo_is_portal": "true", "odoo_company_id": "1"},
   "stream": true,
@@ -201,7 +266,7 @@ Accept: text/event-stream
 }
 ```
 
-- `model` is sent only when the AI contact has one. Hermes ignores it and uses
+- `model` is sent only when the AI connection has one. Hermes ignores it and uses
   its own configured model.
 - The `system` message is always there: the prompt (when not empty), the
   identity block, then the conversation events block (only when there are
@@ -217,11 +282,13 @@ Accept: text/event-stream
   **3 most recent user messages**, newest first, at most **4 images and about
   7 MB of data URIs per request** (Hermes refuses requests over 10 MB).
   Documents (PDF, xlsx, xls, docx, csv, txt, md, json) follow the AI
-  contact's *Documents Users Send* setting (see "Documents" below). Every
+  connection's *Documents Users Send* setting (see "Documents" below). Every
   other file, and every image over these limits, becomes a text line
   `[附件] <name>（<mimetype>，<size>）：<signed url>`.
 - `metadata` holds strings only (at most 16 keys, 512 characters each), as the
-  OpenAI API requires; it is informational.
+  OpenAI API requires; it is informational. The surface keys come first
+  (`surface_type`, ...), then the identity (`odoo_*`); keys over 16 are left
+  out.
 - `stream` and `stream_options: {"include_usage": true}` are sent only while
   *Stream Replies* is on. The option asks LiteLLM / OpenAI for the token usage
   of the streamed answer (without it the call log shows 0 tokens); servers that
@@ -232,7 +299,7 @@ Accept: text/event-stream
 
 Models do not open download links (the acceptance run: a PDF and an xlsx sent
 as links were "unreadable"), so for `openai` backends the documents users send
-are put into the request **as they are**, depending on the AI contact's
+are put into the request **as they are**, depending on the AI connection's
 **Documents Users Send** (`document_mode`, *Files* tab). Odoo reads, extracts
 or converts nothing (decision 39, 18.0.1.4.0: the Odoo-side text extraction of
 18.0.1.2.0 and the `text` mode are removed; the model reads the file).
@@ -378,6 +445,7 @@ readable by everyone who can open the workflow's executions.)
   "user": {"user_id": 7, "partner_id": 15, "name": "王小明", "email": "user@example.com",
            "lang": "zh_TW", "tz": "Asia/Taipei", "is_portal": true, "company_id": 1},
   "channel": {"id": 42, "type": "chat"},
+  "surface": {"type": "discuss"},
   "system_prompt": "",
   "message": {"id": 991, "text": "幫我看這份報價單",
               "attachments": [{"id": 12, "name": "報價.xlsx", "mimetype": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -399,8 +467,10 @@ reads (always `"sendMessage"`, the same value as `session_id`, and
 `message.text`); a Webhook-node workflow can ignore them. (In the JSON the
 keys follow `session_id`; their order carries no meaning.)
 
-`message` is the newest user message (the one being answered); `history` holds
-the earlier context, unchanged (the welcome message and pushes included).
+`contact` is the AI assistant (its id and name; the name "contact" is kept for
+existing workflows). `message` is the newest user message (the one being
+answered); `history` holds the earlier context, unchanged (the welcome message
+and pushes included).
 Several quick messages in a row get **one** call, with all of them in the
 context. Live Chat channels (bridge module) send `"type": "livechat"` and a
 `livechat` object in `channel` (fields and the visitor identity rows: see
@@ -410,20 +480,22 @@ operators to hand the visitor to (see *Live Chat handoff* below). Live Chat visi
 data tools only.
 
 The *Test Connection* button sends
-`{"event": "ping", "contact": {…}, "action": "loadPreviousSession", "sessionId": "woow-ai-ping-<AI contact id>"}`
-(signed when a secret is set); answer any HTTP 200 (for example
+`{"event": "ping", "contact": {…}, "connection": {"id": …, "name": "…"}, "action": "loadPreviousSession", "sessionId": "woow-ai-ping-<AI assistant id>"}`
+from an AI assistant's form, or the same without `contact` and with
+`"sessionId": "woow-ai-ping-connection-<connection id>"` from the AI
+connection's form (signed when a secret is set); answer any HTTP 200 (for example
 `{"skip": true}`) to non-`message` events. A Chat Trigger answers
 `loadPreviousSession` itself, without running the agent.
 
 ### Verifying the call (recommended; required when a secret is set)
 
-`X-Woow-Signature` is `sha256=` + hex HMAC-SHA256 keyed with the AI contact's
+`X-Woow-Signature` is `sha256=` + hex HMAC-SHA256 keyed with the AI connection's
 signing secret, over the bytes `"<X-Woow-Timestamp>.<raw request body>"`. The
 body Odoo sends is exactly the body it signed: verify the **raw bytes**
 (enable *Raw Body* on the n8n Webhook node), never a re-serialised JSON.
 Reject a timestamp more than **300 s** away from your clock (replay window) and
 compare in constant time. When the check fails answer a non-200 status (401):
-Odoo records `http_error` and posts the AI contact's error message.
+Odoo records `http_error` and posts the AI assistant's error message.
 
 n8n Code node (needs `NODE_FUNCTION_ALLOW_BUILTIN=crypto`; keep the secret in
 an environment variable, never in the workflow):
@@ -496,7 +568,7 @@ HTTP 200 with JSON, synchronously (the call waits up to *Timeout*, at most
 {{ JSON.stringify({ reply: { text: $json.output } }) }}
 ```
 
-Put the production webhook URL into the AI contact's *Endpoint URL* and the
+Put the production webhook URL into the AI connection's *Endpoint URL* and the
 signing secret into *Signing Secret*. n8n stores executions with their webhook
 body (the conversation): set an execution retention period, or turn off saving
 successful executions.
@@ -575,7 +647,7 @@ external library; everything is escaped first, then sanitized):
 Files in replies:
 
 - `![alt](url)` images and links to files (`png jpg jpeg gif webp mp4 webm mov
-  pdf xlsx xls csv docx pptx zip`) whose host is in the AI contact's
+  pdf xlsx xls csv docx pptx zip`) whose host is in the AI connection's
   *Download Domains* are downloaded (`https` only; plain `http` only for
   allowlisted `localhost` / `*.svc.cluster.local` hosts; no redirect outside
   the allowlist; size limit *Max File Size*, default 20 MB) and attached to
@@ -616,8 +688,11 @@ Content-Type: application/json
 `to` is exactly one of `{"user_id": 7}` (recommended: take it from the webhook
 payload's `user.user_id`), `{"partner_id": 15}` (the user's partner) or
 `{"email": "user@example.com"}` (exact, case-insensitive; must match exactly one user). The push key is
-per AI contact: *Generate Push Key* on the AI contact form shows it once; only
-its SHA-256 is stored. The text follows the reply rendering rules above.
+per AI assistant: *Generate Push Key* on the AI assistant form shows it once; only
+its SHA-256 is stored. The text follows the reply rendering rules above (files
+in it: the assistant's AI connection's *Download Domains*). A push goes to the
+user's direct chat with the assistant: an assistant whose direct chats are off
+refuses pushes.
 
 | Status | Body | Meaning |
 |---|---|---|
@@ -628,8 +703,9 @@ its SHA-256 is stored. The text follows the reply rendering rules above.
 | 400 | `{"ok": false, "error": "empty_message"}` | no text and no usable attachment |
 | 400 | `{"ok": false, "error": "invalid_recipient"}` | `to` is not exactly one valid key |
 | 400 | `{"ok": false, "error": "ambiguous_recipient"}` | the email matches several users |
-| 401 | `{"ok": false, "error": "invalid_key"}` | missing / wrong key, or the AI contact is archived |
-| 403 | `{"ok": false, "error": "not_allowed"}` | the user is not in the AI contact's allowed groups |
+| 401 | `{"ok": false, "error": "invalid_key"}` | missing / wrong key, or the AI assistant is archived |
+| 403 | `{"ok": false, "error": "direct_chat_disabled"}` | the AI assistant has no direct chats in Discuss (e.g. used by project chats only) |
+| 403 | `{"ok": false, "error": "not_allowed"}` | the user is not in the AI assistant's allowed groups nor shared with |
 | 404 | `{"ok": false, "error": "user_not_found"}` | no active user matches `to` (a partner without user included) |
 
 The route uses `auth='none'`: the database must be resolvable from the host
@@ -644,13 +720,14 @@ curl -sS https://odoo.example.com/woow_ai/v1/push \
 
 ## Test Connection (administrators)
 
-The AI contact form has a *Test Connection* button (system administrators
-only). It never runs the AI:
+The AI connection form and the AI assistant form have a *Test Connection*
+button (system administrators only). It never runs the AI:
 
 - `openai`: `GET {endpoint_url}/models` with the API key (a chat completion
   would start a Hermes agent and its tools).
-- `n8n`: the ping `{"event": "ping", "contact": {…}, "action": "loadPreviousSession", "sessionId": "woow-ai-ping-<id>"}`
-  POST (signed only when a secret is set); any HTTP 200 is a success.
+- `n8n`: the ping `{"event": "ping", "contact": {…}, "connection": {…}, "action": "loadPreviousSession", "sessionId": "woow-ai-ping-<id>"}`
+  POST (`contact` only from an assistant's form; signed only when a secret is
+  set); any HTTP 200 is a success.
 
 Only the HTTP status and one sentence are shown, never the upstream answer.
 
