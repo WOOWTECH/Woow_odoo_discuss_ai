@@ -1,16 +1,27 @@
 # Woow Odoo Discuss AI
 
-Odoo 18 模組：讓內部用戶與 portal 用戶在 Discuss 裡和「AI 助理」一對一私訊（18.0.2.0.0 以前叫「AI 聯絡人」；技術名稱 `woow_ai_contact`／`woow.ai.contact` 與網址都沒變）。分兩層：
+Odoo 18 的 **discuss AI** 模組：讓內部用戶與 portal 用戶在 Discuss 裡和「AI 助理」一對一私訊（18.0.2.0.0 以前叫「AI 聯絡人」；技術名稱 `woow_ai_contact`／`woow.ai.contact` 與網址都沒變）。分兩層：
 
-- **AI 連線**：大腦在哪裡。OpenAI 相容後端（LiteLLM、Hermes、任何 `/v1/chat/completions`）或 n8n webhook，加上金鑰與呼叫設定。只有系統管理員看得到、改得了。
+- **AI 連線**：大腦在哪裡。**LiteLLM**（以 OpenAI chat completions API 呼叫）或 **n8n** webhook，加上金鑰與呼叫設定。只有系統管理員看得到、改得了。
 - **AI 助理**：使用者對話的對象。名字、頭像、機器人聯絡人、系統提示詞、招呼語與錯誤訊息、誰可以用；選一條 AI 連線（多個助理可以共用一條）。
 
 [English](README.md)
 
+## 三個獨立的 AI 產品
+
+2026-11-24 起，discuss AI、專案 AI、Live Chat AI 是三個獨立產品：各有自己的執行核心，各自下載、各自部署，不共用程式也不共用資料。
+
+| 產品 | 模組 | repo |
+|---|---|---|
+| Discuss AI（本 repo） | `woow_ai_contact`、`woow_ai_contact_portal_discuss` | Gitea `woow-paas/Woow_odoo_discuss_ai`（GitHub 鏡像 `WOOWTECH/Woow_odoo_discuss_ai`） |
+| 專案 AI | `woow_ai_task` | Gitea `woow-paas/Woow_odoo_project_ai` |
+| Live Chat AI | `im_livechat_ai` | GitHub `WOOWTECH/Woow_odoo_ai_livechat` |
+
+把 Live Chat 接到本核心的橋接模組 `woow_ai_contact_livechat` 已在 18.0.2.1.0 移除；沒有任何站台安裝過。
+
 | 模組 | 狀態 | 內容 |
 |---|---|---|
-| `woow_ai_contact` | 可用 | AI 助理與 AI 連線、回覆佇列、雙向檔案、推送 API、像 OdooBot 一樣自動出現在聊天清單、portal `/my/ai`、每月用量、給其他使用位置的掛鉤 |
-| `woow_ai_contact_livechat` | 可用（有 Live Chat 時自動安裝） | Live Chat 頻道交給 AI 助理回答：轉真人、暫停、`/ai on` 立即恢復、從 `im_livechat_ai` 分段搬移（見 [docs/LIVECHAT.md](docs/LIVECHAT.md)） |
+| `woow_ai_contact` | 可用 | AI 助理與 AI 連線（n8n、LiteLLM）、回覆佇列、雙向檔案、推送 API、像 OdooBot 一樣自動出現在聊天清單、portal `/my/ai`、每月用量 |
 | `woow_ai_contact_portal_discuss` | 可用（有 [woow_odoo_portal_discuss](https://github.com/WOOWTECH/woow_odoo_portal_discuss) 時自動安裝） | portal 單一入口：AI 助理變成 `/my/discussions` 的「AI 助理」分頁，`/my/ai` 轉到那裡 |
 
 ## 安裝
@@ -24,17 +35,17 @@ Odoo 18 模組：讓內部用戶與 portal 用戶在 Discuss 裡和「AI 助理�
 
 ### AI 連線（大腦在哪裡）
 
-- **後端**：OpenAI 相容或 n8n webhook。
-- **後端網址**：OpenAI 相容填以 `/v1` 結尾的基本網址；n8n 填完整的正式 webhook 網址（Chat Trigger 是 `…/webhook/<id>/chat`）。必須是 https（`localhost`、`*.svc.cluster.local` 可用 http）。
-- **API 金鑰／簽章金鑰**：只寫不讀，存檔後不再顯示。OpenAI 相容（必填）：Bearer 金鑰；n8n（選填）：HMAC 簽章金鑰（不會送出），留空＝請求不簽章，例如公開的 n8n Chat Trigger。換主機或換後端類型時自動清除。
-- **模型**（選填）、**逾時**（整個回覆，預設 300 秒；n8n 每次最多 90 秒）。
-- **串流回覆**（OpenAI 相容，預設開）：SSE 串流，連續 30 秒沒有資料才算失敗，避免 Cloudflare 約 100 秒的中斷。
+- **後端**：「LiteLLM（OpenAI 相容）」或「n8n webhook」（資料庫裡存成 `openai`／`n8n`）。
+- **後端網址**：LiteLLM 填以 `/v1` 結尾的基本網址；n8n 填完整的正式 webhook 網址（Chat Trigger 是 `…/webhook/<id>/chat`）。必須是 https（`localhost`、`*.svc.cluster.local` 可用 http）。
+- **API 金鑰／簽章金鑰**：只寫不讀，存檔後不再顯示。LiteLLM（必填）：virtual key，以 Bearer 送出；n8n（選填）：HMAC 簽章金鑰（不會送出），留空＝請求不簽章，例如公開的 n8n Chat Trigger。換主機或換後端類型時自動清除。
+- **模型**（LiteLLM，選填，有填才送出）、**逾時**（整個回覆，預設 300 秒；n8n 每次最多 90 秒）。
+- **串流回覆**（LiteLLM，預設開）：SSE 串流，連續 30 秒沒有資料才算失敗，避免 Cloudflare 約 100 秒的中斷。
 - **重試次數**（0–2，預設 1）：只對連線失敗、HTTP 429、503；讀取逾時與 502／504／524 不重送（後端可能已在執行工具）。
-- **使用者傳送的文件**（OpenAI 相容，「檔案」分頁）：`把檔案送給模型`（預設，LiteLLM／OpenAI：PDF、Word、Excel、csv 等原檔以 file 送出，Odoo 不轉換）｜`只給下載連結`（Hermes 用：它對 file 一律回 HTTP 400，agent 可以自己抓連結）。圖片兩種都內嵌。上限見 [docs/PROTOCOL.md](docs/PROTOCOL.md#documents)。
+- **使用者傳送的文件**（LiteLLM，「檔案」分頁）：`把檔案送給模型`（預設：PDF、Word、Excel、csv 等原檔以 file 送出，Odoo 不轉換）｜`只給下載連結`（給不收檔案內容、回 HTTP 400 的模型；模型打不開連結，只看得到檔名）。圖片兩種都內嵌。上限見 [docs/PROTOCOL.md](docs/PROTOCOL.md#documents)。
 - **下載網域白名單**（每行一個，可用 `*.example.com`）與**檔案大小上限**（預設 20 MB）：AI 回覆裡的檔案只從這些主機下載成附件。
-- **能力**：「會查資料或呼叫工具」「會記憶或保存對話紀錄」預設都勾著，確認過沒有才取消；兩個都沒有＝「可給客戶使用」。「Hermes agent」（OpenAI 相容主機名稱含 hermes 時自動勾）與「已確認上鎖設定」。
-- **上線檢查**：「可以使用」或「未就緒」，並列出原因：已封存、沒有網址、沒有金鑰（OpenAI 相容）、Hermes 還沒確認上鎖設定。之後跟客戶對話的地方只會接受「可以使用」且「可給客戶使用」的連線。
-- **測試連線**按鈕（連線與助理表單都有）：OpenAI 相容送 `GET /models`；n8n 送 `{"event": "ping", ..., "action": "loadPreviousSession", "sessionId": "woow-ai-ping-<id>"}`（有密鑰才簽章），Chat Trigger 不會因此執行 agent。只顯示 HTTP 狀態，不會真的跑 AI。
+- **能力**：「會查資料或呼叫工具」「會記憶或保存對話紀錄」預設都勾著，確認過沒有才取消；兩個都沒有＝「可給客戶使用」。
+- **上線檢查**：「可以使用」或「未就緒」，並列出原因：已封存、沒有網址、沒有金鑰（LiteLLM）。表單上顯示、可以搜尋；私訊不看這個檢查。
+- **測試連線**按鈕（連線與助理表單都有）：LiteLLM 送 `GET /models`；n8n 送 `{"event": "ping", ..., "action": "loadPreviousSession", "sessionId": "woow-ai-ping-<id>"}`（有密鑰才簽章），Chat Trigger 不會因此執行 agent。只顯示 HTTP 狀態，不會真的跑 AI。
 - **除錯**：「記錄請求內容」平常請關閉。
 
 ### AI 助理（對話的對象）
@@ -43,16 +54,40 @@ Odoo 18 模組：讓內部用戶與 portal 用戶在 Discuss 裡和「AI 助理�
 - **AI 連線**：必填；多個助理可以共用一條。
 - **系統提示詞**（選填，留空交給後端）、**歷史訊息數**（預設 50）。
 - **招呼語**／**錯誤訊息**。
-- **可以在 Discuss 私訊**（預設開）：關閉時不建立任何私訊、「開始對話」與 portal 都不提供、不接受推送；只在橋接模組使用它的地方回覆（專案對話、Live Chat）。機器人聯絡人保持封存（在那些地方照樣發言、看得到）。
-- **可使用的群組**：預設只有內部用戶；留空（且沒有分享給任何人）＝不能私訊（只給 Live Chat 用），機器人聯絡人保持封存，不會自動建私訊、也搜尋不到。加入 Portal 群組＝所有 portal 用戶都能用，表單會顯示警告。
+- **可以在 Discuss 私訊**（預設開）：關閉時不建立任何私訊、「開始對話」與 portal 都不提供、不接受推送；只在其他模組使用它的地方回覆。機器人聯絡人保持封存（在那些地方照樣發言、看得到）。
+- **可使用的群組**：預設只有內部用戶；留空（且沒有分享給任何人）＝不能私訊，機器人聯絡人保持封存，不會自動建私訊、也搜尋不到。加入 Portal 群組＝所有 portal 用戶都能用，表單會顯示警告。
 - **分享給**（存取分頁）：逐一挑選可以使用的使用者，通常是 portal 客戶。加入後對方立刻有這個私訊（附招呼語、算未讀），在後台討論或 portal 討論區直接看得到；移除後（且不在允許的群組裡）私訊從對方清單移除（保留紀錄），對方再傳訊息 AI 只回「您沒有使用這個 AI 助理的權限」、不呼叫後端，portal 也不再列出。封存 AI 助理不算取消分享（對話保留、回封存通知）。
 - **推送 API**：按「產生推送金鑰」，金鑰只顯示一次（只存雜湊）。
+
+### 升級到 18.0.2.1.0（只接 n8n 與 LiteLLM）
+
+步驟（沒有任何 SQL 步驟）：
+
+1. 先做資料庫與 filestore 的快照：出問題時還原它就能回去。
+2. 如果裝了 `woow_ai_contact_livechat`（沒有站台裝過；它已不在本 repo），先用目前的映像把它解除安裝。
+3. 停掉服務這個資料庫的所有 Odoo 程序，網頁和 cron 都要停（PaaS：兩者都縮到 0）。舊程式不能跑在升級後的資料表上：18.0.2.0.0 的程式會讀這次升級刪掉的 Hermes 欄位。
+4. 用新映像（本 repo 的兩個模組要同一個 commit）跑一次 `odoo -d <db> -u woow_ai_contact --stop-after-init`。`woow_ai_contact_portal_discuss` 會跟著升級。再跑一次不會有任何變化。
+5. 用新映像啟動網頁和 cron。
+6. 原本是 18.0.2.0.0 的資料庫，升級 log 會有一行 INFO `Hermes is not supported any more`，列出原本標成 Hermes agent 的連線編號：請改接 LiteLLM 或 n8n，或封存。
+
+會變的地方：
+
+- 從 18.0.1.x（正式站是 18.0.1.8.1）：先跑下面 18.0.2.0.0 那一步，再跑這一步。指向 Hermes 伺服器的聯絡人會變成一般的 LiteLLM 連線，照樣回覆。
+- 從 18.0.2.0.0：「Hermes agent」與「已確認上鎖設定」連同欄位一起拿掉。原本有勾的連線原樣保留（有效、網址、金鑰、其他設定都不變），之後就是一般的 LiteLLM 連線：上線檢查不再等確認（私訊本來就不看這個確認）。
+- 資料庫裡的後端值仍是 `openai`，只有畫面名稱改成 LiteLLM。
+
+回滾（同樣沒有 SQL 步驟）：停掉網頁和 cron，換回前一版映像（整個 repo 都用那一版），用它跑 `odoo -d <db> -u woow_ai_contact --stop-after-init`，再啟動網頁和 cron。這個 `-u` 失敗時，還原第 1 步的快照。
+
+- 回到 18.0.2.0.0：主機名稱含「hermes」的連線會再被標成 Hermes agent、尚未確認，所以顯示「未就緒」直到再確認（只是顯示，私訊照樣回覆）。手動勾的標記不會回來。
+- 回到 18.0.1.8.1：那一版讀的是升級前留在 AI 助理上的後端設定（見下方）。升級後才新增的助理，或升級後換過、移除過連線金鑰的助理，在那裡沒有網址或金鑰：在助理上重新填好之前只會回錯誤訊息，或者先封存它。
+
+18.0.2.1.0 的 `odoo-bin neutralize` 在還停在 18.0.1.x 的資料庫（還沒有 AI 連線，例如還沒 `-u` 就先中性化的正式站副本）也能跑；18.0.2.0.0 的版本會在那裡停住，錯誤是 `relation "woow_ai_connection" does not exist`。
 
 ### 從 18.0.1.x 升級（18.0.2.0.0）
 
 - 每個 AI 聯絡人變成 AI 助理，並各自得到一條新的 AI 連線（名稱 `<助理名稱>（AI 連線）`），設定照搬，金鑰由 SQL 欄位直接複製到 SQL 欄位。回覆不需要任何手動設定就能繼續。
-- 升級後請在每條連線標明能力（一開始都是「不可給客戶使用」），Hermes 要確認上鎖設定。
-- 舊的後端欄位在 `woow_ai_contact` 保留一個版本，所以 18.0.1.8.1 的程式還能在這個資料庫上跑（回滾：換回前一版映像，再 `-u woow_ai_contact`；不跑 `-u` 時舊程式照樣回覆，但因為 `connection_id` 是必填，不能新建 AI 聯絡人）。在連線上換掉或移除金鑰、或把助理改到別的連線時，舊欄位裡的那份金鑰也一起清掉。之後的版本才刪這些欄位。
+- 升級後請在每條連線標明能力（一開始都是「不可給客戶使用」）。
+- 舊的後端欄位保留在 `woow_ai_contact`（18.0.2.1.0 也還保留），所以 18.0.1.8.1 的程式還能在這個資料庫上跑（回滾：換回前一版映像，再 `-u woow_ai_contact`；不跑 `-u` 時舊程式照樣回覆，但因為 `connection_id` 是必填，不能新建 AI 聯絡人）。在連線上換掉或移除金鑰、或把助理改到別的連線時，舊欄位裡的那份金鑰也一起清掉。之後的版本才刪這些欄位。
 
 ### 伺服器需求（回覆在哪裡處理）
 網頁請求只存訊息並喚醒排程工作；排程動作「AI 助理：執行 AI 回覆」在 **cron 程序**裡等後端回覆、張貼後才結束，網頁程序回收不會再切斷長回覆。AI 助理表單（對話分頁「回覆處理方式」）會顯示目前的模式。
@@ -62,16 +97,13 @@ Odoo 18 模組：讓內部用戶與 portal 用戶在 Discuss 裡和「AI 助理�
 - **備援（執行緒）模式**：沒有 cron，或 cron 時限不夠時，回覆在收到訊息的網頁程序背景執行緒處理（18.0.1.0.0 的做法）：長回覆途中該網頁程序重啟，回覆會被切斷並重跑。會記一次警告並顯示在表單上。
 - 系統參數：`woow_ai_contact.job_runner` = `auto`（預設）｜`cron`｜`thread`；`woow_ai_contact.max_concurrency`（預設 4，最多 16；另受 cron 程序可用的資料庫連線數限制）。
 
-### Hermes
-AI 連線：後端網址 `https://<Hermes 主機>/v1`（或叢集內完整的 `http://<service>.<namespace>.svc.cluster.local:<port>/v1`，短服務名不接受），API 金鑰填 Hermes API server 金鑰，模型留空（Hermes 會忽略，用自己的設定），文件選「只給下載連結」，串流保持開啟。工具與記憶由 Hermes 自己處理（兩個能力都保持勾選），確認它跑的是上鎖設定後才勾「已確認上鎖設定」。Hermes 不讀 `user`／`metadata`，使用者身分（姓名、語言、時區、內部或 portal，不含 email）放在 system 訊息裡讓模型看得到。
-
 ### LiteLLM
-AI 連線：後端網址 `https://<LiteLLM 主機>/v1`，API 金鑰填 LiteLLM virtual key（建議限制可用模型；ChatGPT 訂閱池在 LiteLLM 記成 $0，預算擋不住，要用 rpm／tpm 上限），模型填 LiteLLM 模型名稱。單純的 LiteLLM 模型沒有工具也沒有記憶：兩個能力都取消勾選，就是「可給客戶使用」。
+AI 連線：後端選「LiteLLM（OpenAI 相容）」，後端網址 `https://<LiteLLM 主機>/v1`（或叢集內完整的 `http://<service>.<namespace>.svc.cluster.local:<port>/v1`，短服務名不接受），API 金鑰填 LiteLLM virtual key（建議限制可用模型；ChatGPT 訂閱池在 LiteLLM 記成 $0，預算擋不住，要用 rpm／tpm 上限），模型填 LiteLLM 模型名稱，串流保持開啟。文件預設「把檔案送給模型」（LiteLLM 會把 PDF、Word、Excel 交給讀得懂的模型），模型不收檔案時選「只給下載連結」。`user`／`metadata` 不會進到模型的提示詞，使用者身分（姓名、語言、時區、內部或 portal，不含 email）放在 system 訊息裡讓模型看得到。單純的 LiteLLM 模型沒有工具也沒有記憶：兩個能力都取消勾選，就是「可給客戶使用」。
 
 ### n8n
-n8n 的請求與回覆格式和 `im_livechat_ai` 18.0.1.2.0 相同，同一個工作流程兩個模組都能用。
+n8n 的請求與回覆格式和 `im_livechat_ai` 18.0.1.2.0（Live Chat AI）相同，同一個工作流程兩個產品都能用。
 
-**既有的 Chat Trigger（託管聊天）工作流程**（公開聊天，例如智居顧問）：AI 連線的後端網址填 `https://<n8n>/webhook/<webhookId>/chat`、簽章金鑰留空，按「測試連線」（HTTP 200）即可。Odoo 會帶 Chat Trigger 讀的 `action`、`sessionId`、`chatInput`，agent 回的 `{"output": "..."}` 發成一則訊息（markdown 連結與粗體會顯示）。限制：這種流程用 `sessionId` 自己記憶、不看 Odoo 送的歷史、提示詞與事件（轉真人期間客服說的話它看不到），也無法驗證請求來自 Odoo。使用者的圖片／檔案在 `message.attachments`（1 小時簽名網址），流程要用的話自己加 HTTP Request 節點下載。細節見 [docs/PROTOCOL.md](docs/PROTOCOL.md#n8n-chat-trigger-hosted-chat-workflows)。
+**既有的 Chat Trigger（託管聊天）工作流程**（公開聊天，例如智居顧問）：AI 連線的後端網址填 `https://<n8n>/webhook/<webhookId>/chat`、簽章金鑰留空，按「測試連線」（HTTP 200）即可。Odoo 會帶 Chat Trigger 讀的 `action`、`sessionId`、`chatInput`，agent 回的 `{"output": "..."}` 發成一則訊息（markdown 連結與粗體會顯示）。限制：這種流程用 `sessionId` 自己記憶、不看 Odoo 送的歷史、提示詞與事件，也無法驗證請求來自 Odoo。使用者的圖片／檔案在 `message.attachments`（1 小時簽名網址），流程要用的話自己加 HTTP Request 節點下載。細節見 [docs/PROTOCOL.md](docs/PROTOCOL.md#n8n-chat-trigger-hosted-chat-workflows)。
 
 **新建工作流程**：建立「Webhook（開 Raw Body）→ Code（驗簽）→ AI Agent → Respond to Webhook」流程（見 [docs/PROTOCOL.md](docs/PROTOCOL.md#minimal-n8n-workflow)），把正式 webhook 網址填進 AI 連線的後端網址、隨機產生的密鑰填進「簽章金鑰」。請求的 `surface` 說明助理用在哪裡（一個流程服務多個地方時可以據此分流）。Odoo 不送 `Authorization`；有密鑰時只送 `X-Woow-Timestamp`＋`X-Woow-Signature`（對實際送出的 body 位元組算 HMAC-SHA256，時間窗 300 秒）；驗簽失敗請回非 200。經 Cloudflare 對外網址超過約 100 秒會 524：長流程請先回 `{"skip": true}`，再用推送 API 回覆。n8n 的 Executions 會存 webhook 內容（含對話），請設保留期限。
 
@@ -84,13 +116,13 @@ n8n 的請求與回覆格式和 `im_livechat_ai` 18.0.1.2.0 相同，同一個�
 - portal：第一次進任何 portal 頁面（`/my`、`/my/ai`，或 woow_odoo_portal_discuss 這類 portal 討論模組的對話清單）就自動建好私訊（同樣只建一次）；`/my` 首頁「AI 助理」卡片 → `/my/ai` → 開始對話。有裝 woow_odoo_portal_discuss 時，自動安裝的 `woow_ai_contact_portal_discuss` 把兩者合成單一入口：首頁只留「討論區」卡片，`/my/discussions` 上方分頁「全部｜AI 助理｜私訊｜群組｜頻道」（`?filterby=ai|chat|group|channel`，沒內容的分頁不顯示）。AI 助理分頁列出與 AI 的私訊（私訊分頁不再列 AI），並列出還沒開對話的 AI 助理（「其他 AI 助理」）；`/my/ai` 轉到 AI 助理分頁，聊天頁的返回列回到進來時的分頁。
 - AI 私訊不顯示「開始通話」「開始視訊通話」（AI 不會接），跟 OdooBot 一樣；人跟人的通話不受影響。
 - **AI 用量**（永久保存、不會自動刪除）：每月（UTC）依助理、連線、使用位置、範圍統計回覆次數與失敗次數，以及後端回報的 token（n8n 不回報，記 0）。給人工開發票參考，不是計費上限；呼叫紀錄只保留 30 天。有用量紀錄的助理或連線不能刪除，只能封存。
-- 其他使用位置（Live Chat，之後的專案任務對話）透過 `discuss.channel` 的掛鉤接上：發問者以訊息作者為準、歷史帶發言者名字、新問題取代哪些還在等的問題、送給後端的使用位置、用量範圍。見 [docs/PROTOCOL.md](docs/PROTOCOL.md#surface)。
+- 其他模組可以透過 `discuss.channel` 的掛鉤讓 AI 助理回答別的頻道：發問者以訊息作者為準、歷史帶發言者名字、新問題取代哪些還在等的問題、送給後端的使用位置、用量範圍。見 [docs/PROTOCOL.md](docs/PROTOCOL.md#surface)。本 repo 沒有模組這樣用；專案 AI、Live Chat AI 有自己的核心。
 - 測試複本（`odoo-bin neutralize`）不會呼叫真的後端：AI 連線的網址與金鑰清空並封存。
-- 可傳圖片與檔案（OpenAI 相容後端每次最多內嵌 4 張、約 7 MB；PDF、xlsx、xls、docx、csv、txt、md、json 等文件依「使用者傳送的文件」設定：預設原檔直接送給模型（Odoo 不轉換），Hermes 請選「只給下載連結」；其餘給 1 小時簽名網址，`web.base.url` 必須是 Odoo 的對外網址）；AI 回覆支援表格、清單、程式碼，白名單網域的圖片／檔案、n8n base64 檔案、回覆中的 `data:image` 內嵌圖都會存成附件。
+- 可傳圖片與檔案（LiteLLM 每次最多內嵌 4 張、約 7 MB；PDF、xlsx、xls、docx、csv、txt、md、json 等文件依「使用者傳送的文件」設定：預設原檔直接送給模型（Odoo 不轉換），模型不收檔案時選「只給下載連結」；其餘給 1 小時簽名網址，`web.base.url` 必須是 Odoo 的對外網址）；AI 回覆支援表格、清單、程式碼，白名單網域的圖片／檔案、n8n base64 檔案、回覆中的 `data:image` 內嵌圖都會存成附件。
 
 ## 協定
 
-兩種後端的請求／回應格式、回覆呈現規則、推送 API、簽名下載網址：[docs/PROTOCOL.md](docs/PROTOCOL.md)。設計說明：[docs/DESIGN.md](docs/DESIGN.md)。
+兩種後端（LiteLLM、n8n）的請求／回應格式、回覆呈現規則、推送 API、簽名下載網址：[docs/PROTOCOL.md](docs/PROTOCOL.md)。設計說明：[docs/DESIGN.md](docs/DESIGN.md)。
 
 ## 授權
 
