@@ -80,7 +80,7 @@
                                            placeholder="Optional. Leave empty to keep the current secret"/>
                                     <field name="api_key_set"/>
                                     <field name="model" invisible="backend_type != 'openai'"
-                                           placeholder="Empty: backend default"/>
+                                           placeholder="LiteLLM model name"/>
                                 </group>
                                 <group>
                                     <field name="timeout_seconds"/>

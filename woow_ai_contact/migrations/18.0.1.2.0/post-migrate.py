@@ -2,8 +2,8 @@
 """18.0.1.2.0: document_mode for existing AI contacts.
 
 The new column is filled with the default ``file`` (documents as OpenAI file
-parts). Contacts without a model are Hermes ones (README: Hermes ignores the
-model, leave it empty), and Hermes refuses file parts (HTTP 400): they get
+parts). Contacts without a model are Hermes ones (README of 18.0.1.2.0: Hermes
+ignores the model, leave it empty), and Hermes refuses file parts (HTTP 400): they get
 ``link``. (Until 18.0.1.4.0 they got ``text``, Odoo-side text extraction,
 removed by decision 39; the 18.0.1.4.0 migration turns ``text`` into
 ``link``.) Administrators can change it on the form.

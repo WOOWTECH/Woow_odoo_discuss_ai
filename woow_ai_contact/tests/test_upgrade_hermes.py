@@ -12,7 +12,10 @@ import logging
 import os
 from unittest.mock import patch
 
+import polib
+
 from odoo.tests.common import tagged
+from odoo.tools.misc import file_path
 
 from .common import BACKEND_POST, TEST_KEY, AiContactCase, openai_ok
 
@@ -52,10 +55,12 @@ class TestUpgradeHermes(AiContactCase):
         with self.assertLogs('odoo.addons.woow_ai_contact', logging.INFO) as logs:
             script.migrate(self.env.cr, '18.0.2.0.0')
         self.assertEqual((self.state(marked), self.state(self.n8n_connection)), before, 'nothing is changed')
+        # (scoped to this test's records: an upgraded database may hold other connections of Hermes hosts)
         hermes_lines = [line for line in logs.output if 'Hermes' in line]
         self.assertEqual(len(hermes_lines), 1)
-        self.assertIn('Hermes is not supported any more. 1 AI connection(s)', hermes_lines[0])
-        self.assertIn("(id, backend): [(%s, 'openai')]" % marked.id, hermes_lines[0])
+        self.assertIn('Hermes is not supported any more.', hermes_lines[0])
+        self.assertIn("(%s, 'openai')" % marked.id, hermes_lines[0])
+        self.assertNotIn("(%s, 'n8n')" % self.n8n_connection.id, hermes_lines[0])
         self.assertTrue(hermes_lines[0].startswith('INFO:'))
         # it is an ordinary LiteLLM connection: ready, and its assistant answers as on 18.0.2.0.0
         self.env.invalidate_all()
@@ -70,39 +75,91 @@ class TestUpgradeHermes(AiContactCase):
 
     def test_nothing_to_report(self):
         script = load_post_migrate()
-        # 18.0.1.x and 18.0.2.1.0 databases have no such column; a new install runs nothing
+        # 18.0.1.x and 18.0.2.1.0 databases have no such column; a new install runs nothing. Only connections
+        # of a Hermes host are reported then (none among this test's records; an upgraded database may have some)
         def hermes_calls(info):
             return [call for call in info.call_args_list if 'Hermes' in call.args[0]]
 
+        def check(info, expected):
+            if expected:
+                self.assertEqual([call.args[2] for call in hermes_calls(info)], [expected])
+            else:
+                self.assertFalse(hermes_calls(info))
+
+        expected = script.hermes_host_connections(self.env.cr)
+        self.assertNotIn(self.connection.id, [connection_id for connection_id, _backend in expected])
         with patch.object(script._logger, 'info') as info:
             self.assertEqual(script.hermes_connections(self.env.cr), [])
             script.migrate(self.env.cr, '18.0.1.8.1')
-        self.assertFalse(hermes_calls(info))
+        check(info, expected)
         with patch.object(script._logger, 'info') as info, \
                 patch.object(script, 'reload_translations') as reload_translations:
             self.assertIsNone(script.migrate(self.env.cr, None))
         info.assert_not_called()
         reload_translations.assert_not_called()
-        # 18.0.2.0.0 without any marked connection: no Hermes line either
+        # 18.0.2.0.0 without any marked connection: no more than the Hermes hosts either
         self.env.flush_all()
         self.env.cr.execute("ALTER TABLE woow_ai_connection ADD COLUMN IF NOT EXISTS is_hermes BOOLEAN")
         with patch.object(script._logger, 'info') as info:
             script.migrate(self.env.cr, '18.0.2.0.0')
-        self.assertFalse(hermes_calls(info))
+        check(info, expected)
+
+    def test_hermes_host_reported_from_18_0_1(self):
+        # 18.0.1.x knew no flag: a connection whose host name contains "hermes" is reported too (its MEDIA:
+        # lines are no longer filtered); "hermes" elsewhere in the URL does not count
+        self.connection.write({'endpoint_url': 'http://hermes.ai.svc.cluster.local:8642/v1', 'api_key': TEST_KEY})
+        self.n8n_connection.endpoint_url = 'https://n8n.example.com/webhook/hermes-like'
+        script = load_post_migrate()
+        found = script.hermes_host_connections(self.env.cr)
+        self.assertIn((self.connection.id, 'openai'), found)
+        self.assertNotIn((self.n8n_connection.id, 'n8n'), found)
+        with self.assertLogs('odoo.addons.woow_ai_contact', logging.INFO) as logs:
+            script.migrate(self.env.cr, '18.0.1.8.1')
+        hermes_lines = [line for line in logs.output if 'Hermes' in line]
+        self.assertEqual(len(hermes_lines), 1)
+        self.assertIn("(%s, 'openai')" % self.connection.id, hermes_lines[0])
 
     def test_translations_reloaded(self):
-        # Odoo 18 keeps the old translation of a label or help whose English changed and loads the .po without
-        # overwriting it: the script loads this module's shipped translations over the old ones
+        # Odoo 18 (18.0-20250807) keeps the old translation of a label, help or view text whose English changed
+        # and loads the .po without overwriting it: the script loads this module's shipped translations over them
         self.env['res.lang']._activate_lang('zh_TW')
         selection = self.env.ref('woow_ai_contact.selection__woow_ai_connection__backend_type__openai')
         field = self.env['ir.model.fields']._get('woow.ai.connection', 'has_data_tools')
         selection.update_field_translations('name', {'zh_TW': 'OpenAI 相容（Hermes、LiteLLM）'})
         field.update_field_translations('help', {'zh_TW': '例如接了 Odoo MCP 的 Hermes'})
-        load_post_migrate().migrate(self.env.cr, '18.0.2.0.0')
+        view = self.env.ref('woow_ai_contact.view_woow_ai_connection_form')
+        source = next(t['source'] for t in view.get_field_translations('arch_db')[0]
+                      if t['source'].startswith('Images always go inline.'))
+        view.update_field_translations('arch_db', {'zh_TW': {source: 'Hermes 請選「只給下載連結」'}})
+        self.assertIn('Hermes', view.with_context(lang='zh_TW').arch_db)
+        with self.assertLogs('odoo.addons.woow_ai_contact', logging.INFO) as logs:
+            load_post_migrate().migrate(self.env.cr, '18.0.2.0.0')
+        self.assertTrue(any('reloaded over the old ones (zh_TW)' in line for line in logs.output), logs.output)
         self.env.invalidate_all()
         self.assertEqual(selection.with_context(lang='zh_TW').name, 'LiteLLM（OpenAI 相容）')
         self.assertNotIn('Hermes', field.with_context(lang='zh_TW').help)
         self.assertIn('n8n', field.with_context(lang='zh_TW').help)
+        arch_zh = view.with_context(lang='zh_TW').arch_db
+        self.assertNotIn('Hermes', arch_zh)
+        self.assertIn('模型不收檔案時只給簽名連結', arch_zh)
+
+    def test_shared_core_model_names_match_odoo(self):
+        # the reload overwrites the zh_TW name of the core models this module extends (their ir.model records
+        # carry an xmlid of this module too): it must be Odoo's own term, so nothing is renamed
+        ours = polib.pofile(file_path('woow_ai_contact/i18n/zh_TW.po'))
+        for model, core_po in (('res.partner', 'base/i18n/zh_TW.po'), ('res.users', 'base/i18n/zh_TW.po'),
+                               ('discuss.channel', 'mail/i18n/zh_TW.po')):
+            xml_name = 'model_' + model.replace('.', '_')
+
+            def term(pofile, module):
+                ref = 'model:ir.model,name:%s.%s' % (module, xml_name)  # polib keeps such a reference whole
+                return next((entry.msgstr for entry in pofile
+                             if any(occurrence[0] == ref for occurrence in entry.occurrences)), None)
+
+            with self.subTest(model=model):
+                core = term(polib.pofile(file_path(core_po)), core_po.split('/')[0])
+                self.assertTrue(core)
+                self.assertEqual(term(ours, 'woow_ai_contact'), core)
 
     def test_hermes_columns_and_fields_gone(self):
         # after an install or the end of an upgrade (Odoo's _process_end drops the removed fields' columns)

@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 18.0-20250807\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-24 05:52+0000\n"
-"PO-Revision-Date: 2026-11-24 05:52+0000\n"
+"POT-Creation-Date: 2026-11-24 07:07+0000\n"
+"PO-Revision-Date: 2026-11-24 07:07+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -406,7 +406,7 @@ msgstr "可以在 Discuss 私訊"
 #. module: woow_ai_contact
 #: model:ir.model,name:woow_ai_contact.model_discuss_channel
 msgid "Discussion Channel"
-msgstr "討論頻道"
+msgstr "討論群組"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__display_name
@@ -453,11 +453,6 @@ msgstr "每個機器人聯絡人只能屬於一個 AI 助理。"
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
 msgid "Empty: Sorry, I cannot answer right now. Please try again later."
 msgstr "留空：抱歉，我現在無法回覆，請稍後再試。"
-
-#. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
-msgid "Empty: backend default"
-msgstr "留空：使用後端預設"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__endpoint_url
@@ -747,6 +742,11 @@ msgstr ""
 "LiteLLM（必填）：virtual key，以「Authorization: Bearer」送出。n8n（選填）：X-Woow-Signature "
 "HMAC 的簽章金鑰（不會送出）；沒有金鑰時請求不簽章，例如公開的 n8n Chat "
 "Trigger。留空則保留目前的金鑰；儲存後不會再顯示。變更後端主機或後端類型會移除已存的金鑰，避免送到別的伺服器：請重新輸入。"
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+msgid "LiteLLM model name"
+msgstr "LiteLLM 模型名稱"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__openai_stream

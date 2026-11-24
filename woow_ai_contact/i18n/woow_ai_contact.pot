@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 18.0-20250807\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-24 05:52+0000\n"
-"PO-Revision-Date: 2026-11-24 05:52+0000\n"
+"POT-Creation-Date: 2026-11-24 07:07+0000\n"
+"PO-Revision-Date: 2026-11-24 07:07+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -451,11 +451,6 @@ msgid "Empty: Sorry, I cannot answer right now. Please try again later."
 msgstr ""
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
-msgid "Empty: backend default"
-msgstr ""
-
-#. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__endpoint_url
 msgid "Endpoint URL"
 msgstr ""
@@ -736,6 +731,11 @@ msgid ""
 "Leave empty to keep the current key; the saved key is never shown again. "
 "Changing the endpoint host or the backend type removes the saved key, so it "
 "is never sent to another server: enter it again."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+msgid "LiteLLM model name"
 msgstr ""
 
 #. module: woow_ai_contact

@@ -172,10 +172,13 @@ Order (there is no SQL step):
    `woow_ai_contact_portal_discuss` is upgraded with it. A second run changes
    nothing.
 5. Start web and cron with the new image.
-6. On a database that was on 18.0.2.0.0, the upgrade log has an INFO line
-   `Hermes is not supported any more` with the id and backend of each
-   connection that was marked as a Hermes agent: point them at LiteLLM or
-   n8n, or archive them. When a former Hermes connection moves to LiteLLM,
+6. When a connection was marked as a Hermes agent (18.0.2.0.0) or its
+   endpoint host name contains "hermes" (any version, 18.0.1.x included),
+   the upgrade log has an INFO line `Hermes is not supported any more` with
+   the id and backend of each: point them at LiteLLM or n8n, or archive
+   them. With a log level above INFO the line is not written: check the
+   Endpoint URL column of *AI Connections* instead. When a former Hermes
+   connection moves to LiteLLM,
    set *Documents Users Send* back to `file`, fill in the model, and enter
    the LiteLLM key in the same save (a new host removes the saved key).
 
@@ -195,12 +198,16 @@ What changes:
   with a note. Move such connections to LiteLLM or n8n soon.
 - The stored backend value stays `openai`; only its label reads LiteLLM.
 - The upgrade loads this module's translations over the existing ones.
-  Odoo keeps the old translation of a label or help whose English changed,
-  so a zh_TW database would otherwise still show texts naming Hermes or
-  Live Chat, or 「AI 聯絡人」. A translation an administrator changed for one
-  of this module's labels, helps or views is replaced by the shipped one;
-  records kept as administrators left them (the scheduled actions, the bot
-  tag) keep their names.
+  Odoo 18 builds such as the PaaS image's 18.0-20250807 keep the old
+  translation of a label or help whose English changed, so a zh_TW database
+  would otherwise still show texts naming Hermes or Live Chat, or
+  「AI 聯絡人」. A translation an administrator changed for one of this
+  module's labels, helps or views is replaced by the shipped one; records
+  kept as administrators left them (the scheduled actions, the bot tag) keep
+  their names. The names this module gives the core models it extends
+  (Contact, User, Discussion Channel) are Odoo's own, so no core model is
+  renamed. The 18.0.1.8.1 field records kept for a rollback (shown only
+  under Technical > Fields) keep their old texts.
 
 Rollback (no SQL step either): stop web and cron, switch to the previous
 image (the whole repository at that version), run
@@ -210,7 +217,8 @@ and cron. If that `-u` fails, restore the snapshot of step 1.
 - Back on 18.0.2.0.0: a connection whose host name contains "hermes" is
   marked as a Hermes agent again, unconfirmed, so it shows *Blocked* until
   it is confirmed (display only: direct chats keep answering). A flag
-  ticked by hand does not come back.
+  ticked by hand does not come back. Translations keep the 18.0.2.1.0
+  wording unless that `-u` also gets `--i18n-overwrite`.
 - Back on 18.0.1.8.1: that version reads the backend settings kept on each
   assistant from before the upgrade (see below); nothing done on the
   connections afterwards is there. An assistant created after the upgrade
