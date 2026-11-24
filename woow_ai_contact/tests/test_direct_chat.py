@@ -98,7 +98,7 @@ class TestNoDirectChats(AiContactCase):
         self.assertEqual(job.state, 'skipped')
 
     def test_bot_partner_still_a_bot(self):
-        # archived like a Live Chat-only assistant: still shown as a bot
+        # archived like an assistant used by bridges only: still shown as a bot
         partner = self.project_ai.partner_id.with_context(active_test=False)
         self.assertEqual(partner.im_status, 'bot')
         data = Store(partner).get_result()

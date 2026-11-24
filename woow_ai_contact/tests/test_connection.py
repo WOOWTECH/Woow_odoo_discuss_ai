@@ -87,7 +87,7 @@ class TestAiConnection(AiContactCase):
     def test_endpoint_and_limits(self):
         with self.assertRaises(ValidationError):
             self.connection.endpoint_url = 'http://llm.example.com/v1'
-        self.connection.endpoint_url = 'http://hermes.ai.svc.cluster.local:8642/v1'
+        self.connection.endpoint_url = 'http://litellm.ai.svc.cluster.local:4000/v1'
         for field, value in (('timeout_seconds', 4), ('timeout_seconds', 3601), ('max_retries', 3),
                              ('max_retries', -1), ('max_download_mb', 0), ('max_download_mb', 101)):
             with self.subTest(field=field, value=value), self.assertRaises(ValidationError):
@@ -137,53 +137,32 @@ class TestAiConnection(AiContactCase):
         mine = [('id', 'in', (connection | self.connection).ids)]
         self.assertEqual(self.env['woow.ai.connection'].search(mine + [('customer_safe', '=', True)]), connection)
 
-    def test_hermes_detection(self):
+    def test_two_backends_no_hermes(self):
+        # 18.0.2.1.0: n8n and LiteLLM only; the stored key of LiteLLM stays 'openai'
         Connection = self.env['woow.ai.connection']
-        hermes = Connection.create({'name': 'Hermes', 'endpoint_url': 'http://hermes.ai.svc.cluster.local:8642/v1'})
-        self.assertTrue(hermes.is_hermes)
-        self.assertFalse(self.connection.is_hermes)
-        self.assertFalse(self.n8n_connection.is_hermes)
-        n8n = Connection.create({'name': 'n8n', 'backend_type': 'n8n',
-                                 'endpoint_url': 'https://hermes-n8n.example.com/webhook/x'})
-        self.assertFalse(n8n.is_hermes, 'only OpenAI compatible endpoints are guessed')
-        # an administrator may tick it for any connection, or untick a wrong guess
-        n8n.is_hermes = True
-        self.assertTrue(n8n.is_hermes)
-        hermes.is_hermes = False
-        self.assertFalse(hermes.is_hermes)
-        # a URL change only ever turns it on
-        self.connection.endpoint_url = 'https://hermes.example.com/v1'
-        self.assertTrue(self.connection.is_hermes)
-        self.connection.write({'endpoint_url': 'https://llm.example.com/v1', 'api_key': TEST_KEY})
-        self.assertTrue(self.connection.is_hermes, 'the lock check never disappears by itself')
-
-    def test_hermes_confirmation_cleared_when_the_server_changes(self):
-        hermes = self.env['woow.ai.connection'].create({
-            'name': 'Hermes', 'endpoint_url': 'https://hermes.example.com/v1', 'api_key': TEST_KEY,
-            'hermes_locked_confirmed': True})
-        self.assertEqual(hermes.readiness, 'ok')
-        hermes.write({'endpoint_url': 'https://hermes.example.com/v2', 'model': 'x'})  # same server
-        self.assertTrue(hermes.hermes_locked_confirmed)
-        hermes.write({'endpoint_url': 'https://hermes2.example.com/v1', 'api_key': TEST_KEY})
-        self.assertFalse(hermes.hermes_locked_confirmed)
-        self.assertEqual(hermes.readiness, 'blocked')
-        # confirmed again in the same save as the new URL: kept
-        hermes.write({'endpoint_url': 'https://hermes3.example.com/v1', 'api_key': TEST_KEY,
-                      'hermes_locked_confirmed': True})
-        self.assertTrue(hermes.hermes_locked_confirmed)
-        hermes.backend_type = 'n8n'
-        self.assertFalse(hermes.hermes_locked_confirmed)
+        self.assertEqual(Connection._fields['backend_type'].selection,
+                         [('openai', 'LiteLLM (OpenAI compatible)'), ('n8n', 'n8n webhook')])
+        for name in ('is_hermes', 'hermes_locked_confirmed'):
+            self.assertNotIn(name, Connection._fields)
+        # (their columns and field records: TestUpgradeHermes, after the end of -u)
+        # a host named like Hermes is an ordinary connection: ready with its URL, key and model, nothing to confirm
+        named = Connection.create({'name': 'Named', 'endpoint_url': 'https://hermes.example.com/v1',
+                                   'api_key': TEST_KEY, 'model': 'test-model'})
+        self.assertEqual(named.readiness, 'ok')
+        self.assertEqual(Connection.search([('id', '=', named.id), ('readiness', '=', 'ok')]), named)
+        view = self.env.ref('woow_ai_contact.view_woow_ai_connection_form')
+        self.assertNotIn('hermes', view.arch_db.lower())
 
     def test_readiness(self):
         Connection = self.env['woow.ai.connection']
         self.assertEqual(self.connection.readiness, 'ok')
         self.assertEqual(self.n8n_connection.readiness, 'ok')
         cases = {
-            'no URL': (Connection.create({'name': 'a', 'api_key': TEST_KEY}), 'Set the endpoint URL.'),
-            'no key': (Connection.create({'name': 'b', 'endpoint_url': 'https://llm.example.com/v1'}),
+            'no URL': (Connection.create({'name': 'a', 'api_key': TEST_KEY, 'model': 'm'}), 'Set the endpoint URL.'),
+            'no key': (Connection.create({'name': 'b', 'endpoint_url': 'https://llm.example.com/v1', 'model': 'm'}),
                        'Set the API key'),
-            'hermes': (Connection.create({'name': 'c', 'endpoint_url': 'https://hermes.example.com/v1',
-                                          'api_key': TEST_KEY}), 'locked baseline'),
+            'no model': (Connection.create({'name': 'c', 'endpoint_url': 'https://llm.example.com/v1',
+                                            'api_key': TEST_KEY}), 'Set the model'),
         }
         for label, (connection, reason) in cases.items():
             with self.subTest(label):
@@ -197,8 +176,9 @@ class TestAiConnection(AiContactCase):
         self.assertEqual(cases['no key'][0].readiness, 'ok')
         cases['no key'][0].action_clear_api_key()
         self.assertEqual(cases['no key'][0].readiness, 'blocked')
-        cases['hermes'][0].hermes_locked_confirmed = True
-        self.assertEqual(cases['hermes'][0].readiness, 'ok')
+        # LiteLLM picks the deployment by the model name: a blank one blocks too
+        cases['no model'][0].model = ' '
+        self.assertEqual(cases['no model'][0].readiness, 'blocked')
         self.connection.active = False
         self.assertEqual(self.connection.readiness, 'blocked')
         self.assertIn('archived', self.connection.readiness_reason)
@@ -207,19 +187,44 @@ class TestAiConnection(AiContactCase):
         mine = [('id', 'in', (self.connection | self.n8n_connection | n8n).ids
                  + [connection.id for connection, _reason in cases.values()])]
         ready = Connection.search(mine + [('readiness', '=', 'ok')])
-        self.assertEqual(ready, self.connection | self.n8n_connection | n8n | cases['hermes'][0])
+        self.assertEqual(ready, self.connection | self.n8n_connection | n8n)
         blocked = Connection.search(mine + [('readiness', '!=', 'ok')])
-        self.assertEqual(blocked, cases['no URL'][0] | cases['no key'][0])
+        self.assertEqual(blocked, cases['no URL'][0] | cases['no key'][0] | cases['no model'][0])
         self.assertEqual(Connection.search(mine + [('readiness', '=', 'blocked')]), blocked)
         with self.assertRaises(UserError):
             Connection.search([('readiness', 'in', ['ok'])])
-        # the form shows it while editing, typed key included
+        # the form shows it while editing, typed key and model included
         with Form(Connection) as form:
             form.name = 'typed'
             form.endpoint_url = 'https://llm.example.com/v1'
             self.assertEqual(form.readiness, 'blocked')
             form.api_key = 'typed-placeholder'
+            self.assertEqual(form.readiness, 'blocked')
+            form.model = 'typed-model'
             self.assertEqual(form.readiness, 'ok')
+
+    def test_litellm_without_model(self):
+        # not ready, and Test Connection does not pass: LiteLLM picks the deployment by the model name
+        connection = self.connection
+        connection.model = False
+        self.assertEqual(connection.readiness, 'blocked')
+        self.assertIn('Set the model', connection.readiness_reason)
+        self.assertNotIn(connection, self.env['woow.ai.connection'].search([('readiness', '=', 'ok')]))
+        with patch(BACKEND_GET, return_value=http_response(200, {'data': []})) as get:
+            params = connection.action_test_connection()['params']
+            assistant_params = self.contact.action_test_connection()['params']
+        get.assert_not_called()
+        self.assertEqual((params['type'], assistant_params['type']), ('danger', 'danger'))
+        self.assertIn('model', params['message'])
+        connection.model = 'test-model'
+        self.assertEqual(connection.readiness, 'ok')
+        with patch(BACKEND_GET, return_value=http_response(200, {'data': []})) as get:
+            params = connection.action_test_connection()['params']
+        get.assert_called_once()
+        self.assertEqual(params['type'], 'success')
+        # n8n has no model
+        self.assertFalse(self.n8n_connection.model)
+        self.assertEqual(self.n8n_connection.readiness, 'ok')
 
     # --- access ---
 
@@ -322,7 +327,6 @@ class TestAiConnection(AiContactCase):
         add_legacy_contact_columns(self.env.cr)
         self.env.cr.execute("UPDATE woow_ai_contact SET api_key_secret = 'old-placeholder', "
                             "endpoint_url = 'https://old.example.com/v1'")
-        self.connection.write({'is_hermes': True, 'hermes_locked_confirmed': True})
         self.env.flush_all()
         queries = list(neutralize.get_neutralization_queries(['woow_ai_contact']))
         self.assertEqual(len(queries), 1)
@@ -334,7 +338,6 @@ class TestAiConnection(AiContactCase):
             self.assertFalse(connection.active)
             self.assertFalse(connection.endpoint_url)
             self.assertFalse(connection.api_key_set)
-            self.assertFalse(connection.hermes_locked_confirmed)
             self.assertEqual(connection.readiness, 'blocked')
         self.env.cr.execute("SELECT count(*) FROM woow_ai_contact WHERE api_key_secret IS NOT NULL "
                             "OR endpoint_url IS NOT NULL")
@@ -347,6 +350,24 @@ class TestAiConnection(AiContactCase):
         post.assert_not_called()
         get.assert_not_called()
         self.assertEqual(self.jobs(chat).state, 'failed')
+
+    def test_neutralize_before_the_connections_exist(self):
+        # odoo neutralize runs every installed module's file in one cursor and stops at the first error:
+        # a database still on 18.0.1.x (no woow_ai_connection table yet, e.g. a production copy
+        # neutralized with a newer image before -u) must pass
+        self.env.flush_all()
+        queries = list(neutralize.get_neutralization_queries(['woow_ai_contact']))
+        self.env.cr.execute('SAVEPOINT woow_ai_neutralize_18_0_1')
+        try:
+            self.env.cr.execute('ALTER TABLE woow_ai_connection RENAME TO woow_ai_connection_hidden')
+            self.env.cr.execute("SELECT to_regclass('woow_ai_connection')")
+            self.assertIsNone(self.env.cr.fetchone()[0])
+            for query in queries:
+                self.env.cr.execute(query)  # no "relation does not exist"
+        finally:
+            self.env.cr.execute('ROLLBACK TO SAVEPOINT woow_ai_neutralize_18_0_1')
+            self.env.invalidate_all()
+        self.assertTrue(self.connection.exists())
 
     def test_neutralize_without_legacy_columns(self):
         # a database installed on 18.0.2.0.0 has no 18.0.1.8.1 columns: the queries still run

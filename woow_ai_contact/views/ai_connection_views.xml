@@ -28,7 +28,7 @@
                             invisible="not api_key_set" class="btn-secondary"
                             confirm="Remove the saved backend API key?"/>
                     <button name="action_test_connection" type="object" string="Test Connection"
-                            invisible="not id or not endpoint_url or (backend_type == 'openai' and not api_key_set)"
+                            invisible="not id or not endpoint_url or (backend_type == 'openai' and (not api_key_set or not model))"
                             class="btn-secondary"/>
                 </header>
                 <sheet>
@@ -80,7 +80,7 @@
                                            placeholder="Optional. Leave empty to keep the current secret"/>
                                     <field name="api_key_set"/>
                                     <field name="model" invisible="backend_type != 'openai'"
-                                           placeholder="Empty: backend default"/>
+                                           placeholder="LiteLLM model name"/>
                                 </group>
                                 <group>
                                     <field name="timeout_seconds"/>
@@ -96,17 +96,11 @@
                                     <field name="has_memory"/>
                                     <field name="customer_safe"/>
                                 </group>
-                                <group>
-                                    <field name="is_hermes"/>
-                                    <field name="hermes_locked_confirmed" invisible="not is_hermes"/>
-                                </group>
                             </group>
                             <div class="text-muted">
                                 Declare what the backend can do. A connection is safe for customers only without data
-                                tools and without memory; chats with customers (portal, Live Chat) are meant to use
-                                such connections only. A Hermes connection is ready only once you confirmed that it
-                                runs the locked baseline; the confirmation is cleared when the endpoint host or the
-                                backend type changes.
+                                tools and without memory; chats with customers (portal users) are meant to use such
+                                connections only.
                             </div>
                         </page>
                         <page string="Files" name="files">
@@ -114,9 +108,9 @@
                                 <field name="document_mode" widget="radio"/>
                             </group>
                             <div class="text-muted mb-3" invisible="backend_type != 'openai'">
-                                Images are always sent inline. Documents are sent as they are (Odoo converts
-                                nothing) or as links; use "Download links only" for Hermes. n8n backends get every
-                                attachment as a signed download link (the workflow downloads it).
+                                Images always go inline. A document reaches the model as the file itself (nothing
+                                is converted), or only as a signed link when the model refuses files. n8n workflows
+                                receive every attachment as a signed link and download it themselves.
                             </div>
                             <group string="Files in AI Replies" name="reply_files">
                                 <field name="download_domains" placeholder="files.example.com&#10;*.cdn.example.com"/>
@@ -178,8 +172,8 @@
         <field name="groups_id" eval="[Command.set([ref('base.group_system')])]"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">Create an AI connection</p>
-            <p>An AI connection says where the brain of AI assistants is: an OpenAI compatible backend
-                (LiteLLM, Hermes) or an n8n webhook, with its key and call settings.</p>
+            <p>An AI connection says where the brain of AI assistants is: LiteLLM or an n8n webhook, with
+                its key and call settings.</p>
         </field>
     </record>
 </odoo>

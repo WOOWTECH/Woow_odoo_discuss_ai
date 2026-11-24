@@ -1,9 +1,9 @@
 # Backend protocol
 
-How `woow_ai_contact` talks to an AI backend, and how a backend talks back
-(push API). Everything below uses placeholders: `odoo.example.com`,
-`llm.example.com`, `n8n.example.com`, `sk-REPLACE-ME`, `whsec-REPLACE-ME`,
-`wpk_REPLACE-ME`.
+How `woow_ai_contact` (discuss AI) talks to an AI backend, and how a backend
+talks back (push API). AI connections support two backends: LiteLLM and n8n.
+Everything below uses placeholders: `odoo.example.com`, `llm.example.com`,
+`n8n.example.com`, `sk-REPLACE-ME`, `whsec-REPLACE-ME`, `wpk_REPLACE-ME`.
 
 Each **AI assistant** (the persona users chat with; technical model
 `woow.ai.contact`, called "AI contact" before 18.0.2.0.0) uses one **AI
@@ -14,26 +14,28 @@ backend:
 
 | `backend_type` | Endpoint URL (AI connection form) | Typical backends |
 |---|---|---|
-| `openai` | base URL ending in `/v1`; `/chat/completions` is appended | Hermes, LiteLLM, any OpenAI-compatible server |
+| `openai` (shown as *LiteLLM (OpenAI compatible)*) | base URL ending in `/v1`; `/chat/completions` is appended | LiteLLM (called with the OpenAI chat completions API) |
 | `n8n` | full production webhook URL (a Chat Trigger: `<n8n>/webhook/<webhookId>/chat`) | n8n "Webhook" node, or an existing n8n "Chat Trigger" workflow |
 
-The n8n request and answers are the same as `im_livechat_ai` 18.0.1.2.0
-(Live Chat), so one n8n workflow works with both modules. Added in
-`woow_ai_contact` 18.0.1.5.0 for the Live Chat handoff (owner decision 40,
-to be aligned in `im_livechat_ai`): the n8n answer field `handoff` and the
-`[[handoff]]` reply marker.
+The stored value `openai` is the 18.0.1.x one, kept so upgrades and rollbacks
+need no conversion. The n8n request and answers are the same as
+`im_livechat_ai` 18.0.1.2.0 (Live Chat AI, a separate product), so one n8n
+workflow can serve both. The Live Chat handoff (the n8n answer field
+`handoff`, the `[[handoff]]` reply marker) belongs to Live Chat AI; discuss
+AI hands nothing over (see the two *Response* sections: as in Live Chat AI,
+`handoff` cancels `skip`).
 
 The endpoint must be `https://`. Plain `http://` is accepted only for
 `localhost`, `127.0.0.1`, `::1` and in-cluster hosts written in full,
 ending in `.svc.cluster.local` (for example
-`http://hermes.ai.svc.cluster.local:8642/v1`); a short service name such as
-`http://hermes:8642/v1` is refused.
+`http://litellm.ai.svc.cluster.local:4000/v1`); a short service name such as
+`http://litellm:4000/v1` is refused.
 
 ## Keys: three different secrets
 
 | Secret | Direction | Where it is set | How it is used |
 |---|---|---|---|
-| API key (`openai`) | Odoo → backend | AI connection, *API Key* | `Authorization: Bearer <key>` on every call |
+| API key (LiteLLM) | Odoo → backend | AI connection, *API Key* (a LiteLLM virtual key) | `Authorization: Bearer <key>` on every call |
 | Signing secret (`n8n`, optional) | Odoo → n8n | AI connection, *Signing Secret* (same field, labelled for n8n) | HMAC key of `X-Woow-Signature`; **never sent**. Empty: requests are not signed (for example a public Chat Trigger) |
 | Push key | backend → Odoo | AI assistant, *Generate Push Key* (shown once) | `Authorization: Bearer wpk_…` on `POST /woow_ai/v1/push` |
 
@@ -45,13 +47,12 @@ Every call carries:
 
 - **history**: the most recent `max_history` messages of the chat (default 50),
   oldest first. Messages of the AI assistant are `assistant`, everything else is
-  `user` (Live Chat: operators are `user` turns starting with
-  `[真人客服 <name>] `). Messages without text and without attachments are left out. The text
+  `user`. Messages without text and without attachments are left out. The text
   of one message is cut at 16,000 characters (`…[truncated]` is appended). In
   channels with several people a surface may add the author's name to every
   turn written by a person (see *Channels with several people*).
 - **system prompt**: the AI assistant's prompt, or nothing when it is empty
-  (then the backend decides the persona). Bridge modules may supply their own
+  (then the backend decides the persona). Another module may supply its own
   (`discuss.channel._woow_ai_system_prompt`).
 - **session id**: `woow-ai-<first 8 hex of the database uuid>-<discuss.channel id>`,
   for example `woow-ai-0edfec80-42` (no colon). It is stable for one
@@ -70,23 +71,15 @@ Every call carries:
   identity block in the system message (name, language, time zone, account
   type, user and partner ids — **not** the email, since prompts may stay in
   the model provider's logs), and the full identity is repeated in
-  `metadata` (which LiteLLM and Hermes do not pass to the model). Bridges may
-  add fields (Live Chat: `is_guest`, `guest_id`, `visitor_key`).
-- **conversation events** (bridges only; the core sends none): facts the model
-  must know but did not say itself, for example "handed over to a human, the
-  operators were alerted" or "an operator resumed the AI" (Live Chat bridge,
-  docs/LIVECHAT.md). Messages that only announce them (notices posted as the
-  AI) are left out of the history. `openai`: the last block of the system
-  message —
-
-  ```text
-  Conversation events recorded by Odoo, oldest first (facts, not messages written by you; times in Asia/Taipei, now 2026-10-31 23:58):
-  - 2026-10-31 23:55 訪客要求真人客服（訪客說：「我想找真人客服」）。系統（不是你）已發出轉接通知「已幫您通知客服，請稍候。」，並已通知真人客服人員（客服已收到通知）；AI 暫停回覆 30 分鐘。這是事實：不要否認、更正或為這則通知道歉。
-  - 2026-10-31 23:57 客服人員「客服小明」恢復了 AI 回覆：從這之後由你（AI）接手回答訪客；暫停期間沒有人回覆的訪客問題，請直接回答。先前的轉接與通知都是真的。
-  ```
-
-  `n8n`: `"events": [{"time": "2026-10-31T15:55:00Z", "kind": "handoff", "text": "…"}]`
-  (always present, `[]` when none; put them into the agent's system message).
+  `metadata` (which LiteLLM does not pass to the model). Another module may
+  add fields (for example `is_guest` for a guest without partner).
+- **conversation events**: facts the model must know but did not say itself,
+  supplied by another module through `discuss.channel._woow_ai_conversation_events`;
+  discuss AI's direct chats have none. `openai`: a last block of the system
+  message (`Conversation events recorded by Odoo, oldest first (facts, not
+  messages written by you; …)`), only when there are events. `n8n`:
+  `"events": [{"time": "<ISO 8601 UTC>", "kind": "…", "text": "…"}]`, always
+  present (`[]` in direct chats); put them into the agent's system message.
 - **user attachments** as `ATT` objects. `url` is a signed download link valid
   for one hour (`GET`, no cookie needed; only attachments of messages in AI
   chats are ever signed). The link is built from the system parameter
@@ -104,28 +97,25 @@ Every call carries:
 ### Surface
 
 Since 18.0.2.0.0 every call says where the AI assistant is used, so one
-backend (one n8n workflow, one Hermes) can serve several places and route on
-it. The object comes from `discuss.channel._woow_ai_surface_info()`: a `type`
-plus optional scalar keys. Additive: existing workflows can ignore it.
-
-| Where | `surface` |
-|---|---|
-| Discuss direct chat (core) | `{"type": "discuss"}` |
-| Live Chat (bridge `woow_ai_contact_livechat`) | `{"type": "livechat", "model": "im_livechat.channel", "res_id": 3}` |
-| Project task chats (planned, next module) | `{"type": "project_task", "project_id": 7, "task_id": 42, "tab": "internal" \| "customer"}` |
+backend (one n8n workflow, one LiteLLM key) can serve several places and
+route on it. The object comes from `discuss.channel._woow_ai_surface_info()`:
+a `type` plus optional scalar keys. Additive: existing workflows can ignore
+it. Discuss AI's direct chats send `{"type": "discuss"}`; another module
+answering other channels through the hooks reports its own `type` (and, for
+example, `model` and `res_id`).
 
 - `n8n`: the top-level `surface` object, as it is.
 - `openai`: flat string keys in `metadata`, before the identity keys:
-  `"surface_type": "livechat", "surface_model": "im_livechat.channel", "surface_res_id": "3"`
-  (booleans become `"true"` / `"false"`; empty values, lists and objects are
-  left out; at most 16 metadata keys in all, 512 characters each). LiteLLM
-  and Hermes do not pass `metadata` to the model.
+  `"surface_type": "discuss"` (and `"surface_model"`, `"surface_res_id"`, …
+  when the surface has such keys; booleans become `"true"` / `"false"`; empty
+  values, lists and objects are left out; at most 16 metadata keys in all,
+  512 characters each). LiteLLM does not pass `metadata` to the model.
 
 ### Channels with several people
 
 Direct chats have one person, so nothing below changes them. A surface whose
-channels have several people (for example project task chats) uses three
-hooks of `discuss.channel`:
+channels have several people (another module's) uses three hooks of
+`discuss.channel`:
 
 - **Requester = author.** The identity (n8n `user`, openai `metadata` and
   system identity block, the language of the default messages) is the author
@@ -138,8 +128,7 @@ hooks of `discuss.channel`:
   carry no prefix. In the name, `[` and `]` become `(` and `)`, white space
   is collapsed and at most 80 characters are kept; a message without author
   (an email) uses the sender's display name only, never an address (no
-  prefix when there is none). A bridge's own label (Live Chat operators:
-  `[真人客服 <name>] `) is used instead.
+  prefix when there is none). A bridge's own label is used instead.
 - **Which waiting questions a new one supersedes**
   (`_woow_ai_supersede_policy()`):
   - `channel` (default, as before): the newest message of the channel is
@@ -169,8 +158,8 @@ hooks of `discuss.channel`:
   backend answered **HTTP 429 or 503**, after 3 s and then 10 s, and only while
   the total *Timeout* allows it. A connection reset or closed after the request
   was sent, a read timeout, HTTP 502, 504, 524 or any other answer is **never**
-  retried: the backend may already be running tools (a retried Hermes call would
-  run them twice).
+  retried: the backend may already be running tools (a retried call would run
+  them twice).
 - Redirects are **not followed**: a 3xx answer is an error (`http_error` in the
   call log, the error message in the chat). Point the endpoint at the final URL.
 - The total *Timeout* is enforced even when a proxy sends a non-chunked stream
@@ -195,39 +184,17 @@ processed by one caller at a time, up to `woow_ai_contact.max_concurrency`
 ### Cloudflare and other proxies (about 100 s)
 
 Backends reached through Cloudflare (public hostnames) get HTTP 524 when no
-byte is sent for about 100 s, whatever the AI connection's timeout says. Hermes
-tool chains can take minutes. Therefore:
+byte is sent for about 100 s, whatever the AI connection's timeout says. Long
+answers can take minutes. Therefore:
 
-- `openai` backends: keep *Stream Replies* on. Hermes sends a keepalive comment
-  every 10 s and LiteLLM streams tokens, so the connection never idles.
+- LiteLLM: keep *Stream Replies* on. LiteLLM streams the tokens, so the
+  connection does not idle.
 - `n8n`: a synchronous webhook cannot stream. For long workflows answer
   `{"skip": true}` at once and send the reply later with the push API; or call
   n8n in-cluster (`http://<service>.<namespace>.svc.cluster.local:5678/webhook/…`)
   when a NetworkPolicy allows it.
 
-### Using Hermes as a backend (checked against a live Hermes, 2026-10-31)
-
-- The Hermes API server listens on port 8642 and wants
-  `Authorization: Bearer <API_SERVER_KEY>`; `GET /v1/models` lists one model,
-  `hermes-agent`. Streaming, history in the body, `image_url` data URIs and
-  markdown tables all worked with this module unchanged.
-- A Hermes deployed behind a dashboard login proxy (as on the WoowTech PaaS)
-  redirects every path, `/v1` included, to `/login`, even with a valid Bearer
-  key. Odoo cannot use the public hostname until the proxy lets `/v1` through
-  with Bearer auth; until then reach port 8642 in-cluster (allowed by a
-  NetworkPolicy).
-- Every request carries Hermes' own system prompt and tool list (about 7,000
-  prompt tokens).
-- **Tools.** API conversations get the tools loaded in that Hermes (MCP servers
-  included, with their write operations). Anyone who can chat with an AI
-  assistant using it can ask for them. Point AI connections, above all those of
-  assistants open to portal users or Live Chat visitors, at a Hermes (or
-  profile) that loads only the read-only tools it needs, never at a staff
-  Hermes with write access to company systems. Declare it on the connection
-  (*Capabilities*: data tools, memory; Hermes: confirm the locked baseline,
-  otherwise the connection is *Blocked*).
-
-## `openai` backend
+## `openai` backend (LiteLLM)
 
 Request (`POST {endpoint_url}/chat/completions`):
 
@@ -266,13 +233,15 @@ Accept: text/event-stream
 }
 ```
 
-- `model` is sent only when the AI connection has one. Hermes ignores it and uses
-  its own configured model.
+- `model` (the LiteLLM model name) is sent only when the AI connection has one.
+  LiteLLM picks the deployment by it, so a LiteLLM connection without a model
+  is *Blocked* and its *Test Connection* fails; direct chats do not check
+  readiness and send the request without `model`.
 - The `system` message is always there: the prompt (when not empty), the
   identity block, then the conversation events block (only when there are
   events).
-- `messages` always **start and end with a `user` turn** (Hermes takes the last
-  item as the new input; Anthropic-style models would continue a trailing
+- `messages` always **start and end with a `user` turn** (some servers take the
+  last item as the new input; Anthropic-style models would continue a trailing
   assistant turn): assistant messages before the first user message (the
   welcome message) are dropped; assistant messages posted after the last user
   message (push, refusal or error messages) are moved just before it, and
@@ -280,7 +249,7 @@ Accept: text/event-stream
 - Images (`image/png`, `image/jpeg`, `image/gif`, `image/webp`, type checked
   on the content, at most 5 MB each) are inlined as data URIs only for the
   **3 most recent user messages**, newest first, at most **4 images and about
-  7 MB of data URIs per request** (Hermes refuses requests over 10 MB).
+  7 MB of data URIs per request** (requests stay under 10 MB).
   Documents (PDF, xlsx, xls, docx, csv, txt, md, json) follow the AI
   connection's *Documents Users Send* setting (see "Documents" below). Every
   other file, and every image over these limits, becomes a text line
@@ -290,10 +259,11 @@ Accept: text/event-stream
   (`surface_type`, ...), then the identity (`odoo_*`); keys over 16 are left
   out.
 - `stream` and `stream_options: {"include_usage": true}` are sent only while
-  *Stream Replies* is on. The option asks LiteLLM / OpenAI for the token usage
-  of the streamed answer (without it the call log shows 0 tokens); servers that
-  do not know it ignore it (Hermes sends usage in its last chunk anyway).
-- No `tools` are sent: tools (e.g. the Odoo MCP server) belong to the backend.
+  *Stream Replies* is on. The option asks LiteLLM for the token usage of the
+  streamed answer (without it the call log shows 0 tokens); servers that do
+  not know it ignore it.
+- No `tools` are sent: tools (e.g. an n8n workflow with the Odoo MCP client)
+  belong to the backend.
 
 ### Documents
 
@@ -306,12 +276,12 @@ or converts nothing (decision 39, 18.0.1.4.0: the Odoo-side text extraction of
 
 | `document_mode` | PDF, docx, xlsx, xlsm, xls, csv, tsv, txt, md, json | Use with |
 |---|---|---|
-| `file` (default) | an OpenAI `file` content part with the document's own type: `{"type": "file", "file": {"filename": "…", "file_data": "data:<mimetype>;base64,…"}}` | LiteLLM, OpenAI. Checked 2026-11-01 against the company LiteLLM (`chatgpt-pool/gpt-6-sol`): PDF, xlsx and docx file parts were read correctly (a code in a PDF, a cell value, docx text; about 4 s each) |
-| `link` | the signed link line only | **Hermes**: it answers HTTP 400 `unsupported_content_type` ("Inline image inputs are supported, but uploaded files and document inputs are not supported on this endpoint") to any `file` part; its agent can fetch the signed link with its web tools (`web.base.url` must be the public address of Odoo) |
+| `file` (default) | an OpenAI `file` content part with the document's own type: `{"type": "file", "file": {"filename": "…", "file_data": "data:<mimetype>;base64,…"}}` | LiteLLM. Checked 2026-11-01 against the company LiteLLM (`chatgpt-pool/gpt-6-sol`): PDF, xlsx and docx file parts were read correctly (a code in a PDF, a cell value, docx text; about 4 s each) |
+| `link` | the signed link line only | a model that refuses file parts (HTTP 400): it gets the `[附件]` line (name, type, size, signed link) and cannot open the link |
 
-Images are inlined as `image_url` in both modes (Hermes accepts them).
+Images are inlined as `image_url` in both modes.
 Upgrading to 18.0.1.4.0 turns `text` into `link`; contacts without a model
-(Hermes ones) upgraded from before 18.0.1.2.0 get `link`, the others `file`.
+upgraded from before 18.0.1.2.0 get `link`, the others `file`.
 
 What the model sees, in the user turn of the message that carried the file:
 
@@ -336,7 +306,7 @@ name only tells look-alikes apart (an xlsx or docx from a plain zip, csv / md
 / json from plain text) and gives the precise text type (`text/csv`, …).
 Active types (HTML, SVG, XML, JavaScript) are never sent as files and stay
 links, whatever the name. Images over the image limits, video, zip, pptx and
-other files stay links. Requests stay under Hermes' 10 MB cap.
+other files stay links. Requests stay under 10 MB.
 
 `n8n` backends are unchanged: every attachment is an `ATT` object with a
 signed link (the workflow downloads it and may read it with its own nodes).
@@ -348,8 +318,8 @@ Streamed (`Content-Type: text/event-stream`, the default):
 ```text
 : keepalive
 
-event: hermes.tool.progress
-data: {"tool": "odoo.search_read", "status": "running"}
+event: progress
+data: {"status": "running"}
 
 data: {"choices": [{"delta": {"reasoning_content": "…"}}]}
 
@@ -378,46 +348,16 @@ list of `{"type": "text"}` parts).
  "usage": {"prompt_tokens": 812, "completion_tokens": 64, "total_tokens": 876}}
 ```
 
-#### Live Chat: handing the visitor to a human (`[[handoff]]`)
-
-In **Live Chat** conversations (bridge module, owner decision 40) the backend
-decides when the visitor wants a person. The model ends its reply with the
-marker `[[handoff]]` (on its own line or at the end; case insensitive, spaces
-inside, backticks or markdown escapes `\[\[handoff\]\]` are accepted too):
-
-```text
-好的，我幫您轉接真人客服，請稍候。
-[[handoff]]
-```
-
-Odoo removes the marker (the visitor never sees it), posts the rest of the
-reply and runs the handoff: the AI pauses for the channel's pause minutes, the
-operators get the OdooBot message and the sticky notification, and a
-`handoff` conversation event is recorded (sent to the model afterwards as a
-fact). A reply that is only the marker posts the channel's *AI Handoff
-Message* (default 「已幫您通知客服，請稍候。」).
-
-So the model knows about the marker, the openai request of a Live Chat channel
-**that has operators** gets one system line at the end of the system message:
-
-```text
-訪客要求真人客服、想跟真人說話時，在回覆最後單獨一行寫 [[handoff]]，系統就會轉接真人客服（不要說無法轉接；只問電話或聯絡方式不算）。When the visitor asks for a human, end your reply with a line [[handoff]] and Odoo hands the conversation to a human operator.
-```
-
-This line is the **only** prompt text Odoo adds for the handoff; everything
-else (when to offer a person, what to say) belongs to the backend's own
-prompt. Direct chats (Discuss DMs) get no such line and their replies are
-posted untouched (a `[[handoff]]` there stays in the text). The channel's
-*AI Handoff Phrases* are an optional pre-filter (empty by default): a visitor
-message containing one of them is handed over at once, without calling the
-backend.
+The `[[handoff]]` marker of Live Chat AI gets no special treatment here:
+direct chats get no handoff line in the prompt, and a reply is posted as
+written (a `[[handoff]]` in it stays in the text).
 
 `usage` (when given) is stored in the call log (`prompt_tokens`,
 `completion_tokens`, `total_tokens`; `input_tokens` / `output_tokens` are
 accepted too, the total is their sum when missing; 0 when not given). In a
 stream it is read from whichever chunk carries it — usually a last chunk with
-empty `choices` (LiteLLM, OpenAI) or the finish chunk (Hermes); a later chunk
-with zero counts does not erase real ones.
+empty `choices` (LiteLLM), or the finish chunk; a later chunk with zero
+counts does not erase real ones.
 
 ## `n8n` backend
 
@@ -472,12 +412,8 @@ existing workflows). `message` is the newest user message (the one being
 answered); `history` holds the earlier context, unchanged (the welcome message
 and pushes included).
 Several quick messages in a row get **one** call, with all of them in the
-context. Live Chat channels (bridge module) send `"type": "livechat"` and a
-`livechat` object in `channel` (fields and the visitor identity rows: see
-docs/LIVECHAT.md), including `"handoff_available": true` when the channel has
-operators to hand the visitor to (see *Live Chat handoff* below). Live Chat visitors are often anonymous: when
-`channel.type` is `livechat` or `user.is_guest` is true, give the model public
-data tools only.
+context. `channel` is `{"id": …, "type": "chat"}` for a direct chat; another
+module answering other channels may send its own `channel` object.
 
 The *Test Connection* button sends
 `{"event": "ping", "contact": {…}, "connection": {"id": …, "name": "…"}, "action": "loadPreviousSession", "sessionId": "woow-ai-ping-<AI assistant id>"}`
@@ -541,9 +477,16 @@ HTTP 200 with JSON, synchronously (the call waits up to *Timeout*, at most
 - `reply` → one message; `replies` → several messages (at most 10); `skip` →
   no message at all; `output` (the default answer of an n8n AI Agent and of a
   Chat Trigger) → one message, text only. When several are present the first
-  of `skip`, `replies`, `reply`, `output` wins.
+  of `skip`, `replies`, `reply`, `output` wins (`handoff` cancels `skip`, see
+  below).
 - For convenience a bare string (`{"reply": "text"}`) and an n8n item list
   (`[{"reply": …}]`, `[{"output": …}]`; the first item is used) are accepted too.
+- `handoff` (Live Chat AI's field) hands nothing over here, but, as in Live
+  Chat AI, it cancels `skip`: the text of the same answer is posted as usual,
+  even with `"skip": true`, and an answer with `handoff` and no `reply`,
+  `replies` or `output` (with or without `skip`) is an empty answer: the user
+  gets the error message and the reply job fails with `empty reply` (its call
+  log shows `ok`). To post nothing, answer `skip` without `handoff`.
 - Anything else (non-200, not JSON, no `reply`/`replies`/`skip`/`output`/`handoff`, empty reply)
   is an error: the user gets the error message, the call log keeps the status.
   **When the agent fails, answer non-200** (for example 502 with
@@ -573,29 +516,6 @@ signing secret into *Signing Secret*. n8n stores executions with their webhook
 body (the conversation): set an execution retention period, or turn off saving
 successful executions.
 
-### Live Chat handoff (`handoff`)
-
-In Live Chat conversations the workflow decides when the visitor goes to a
-human (owner decision 40; Odoo only checks optional admin phrases before
-calling it). When `channel.livechat.handoff_available` is true, answer:
-
-```json
-{"output": "好的，我幫您轉接真人客服，請稍候。", "handoff": true, "handoff_reason": "訪客要求專人"}
-```
-
-- `handoff` must be the JSON boolean `true` (top level, or in the first item
-  of an n8n item list `[{…}]`); `handoff_reason` (optional string, at most 300
-  characters kept) is shown to the operators and stored on the event.
-- The reply text in the same answer (`reply`, `replies` or `output`) is posted
-  first; then Odoo pauses the AI, alerts the operators and records a
-  `handoff` event. `{"handoff": true}` alone (no text) posts the channel's
-  *AI Handoff Message*. With `handoff`, `skip` is ignored.
-- A Chat Trigger workflow can only return `output`: end it with the marker
-  line `[[handoff]]` instead (same rule as the openai backends, see
-  *Live Chat: handing the visitor to a human*); the marker is removed.
-- In direct chats (not Live Chat) `handoff` is ignored and the text is posted
-  as usual; `{"handoff": true}` without text is an empty reply there.
-
 ### n8n Chat Trigger (hosted chat) workflows
 
 An existing workflow that starts with a **Chat Trigger** node (public chat, no
@@ -621,8 +541,7 @@ authentication), for example the smart-home advisor, can be used as it is:
   Binary Images* sends images to the model), or puts the links into the
   prompt. A workflow that ignores them answers the text only.
 - Limits: such a workflow keeps **its own memory per `sessionId`** and ignores
-  Odoo's `history`, `system_prompt` and `events`, so it does not see what a
-  human operator wrote during a Live Chat handoff, and it cannot verify that
+  Odoo's `history`, `system_prompt` and `events`, and it cannot verify that
   the request comes from Odoo (no signature). For new workflows prefer a
   **Webhook** node entry with the signature check above.
 
@@ -639,9 +558,8 @@ external library; everything is escaped first, then sanitized):
   (nested by indentation), `>` quotes, `---` rules
 - GFM tables → `<table class="table table-sm table-bordered">`
 - links: only `http`, `https` and `mailto`; bare URLs are linked. A bridge may
-  restrict clickable links to some hosts (Live Chat: the website's own
-  domains, against prompt-injected phishing links); other links then show as
-  plain text
+  restrict clickable links to some hosts (against prompt-injected phishing
+  links); other links then show as plain text
 - HTML in the reply is shown as text, never interpreted
 
 Files in replies:
@@ -654,13 +572,12 @@ Files in replies:
   the message; the link in the text is replaced by the file name. Other links
   stay links.
 - `data:image/(png|jpeg|gif|webp);base64,…` URIs in the text (as
-  `![alt](data:…)` or bare, as Hermes produces for images it generated) are
-  decoded and attached **without** the domain allowlist (nothing is
-  downloaded), with the same size limit; the content must really be one of
-  those image types. Refused or other `data:` URIs are replaced by a short note.
-- `MEDIA:<path>` left in the text (a file Hermes could not send) is replaced
-  by a note "the AI produced a file that could not be delivered"; the call log
-  records it in *Error*.
+  `![alt](data:…)` or bare) are decoded and attached **without** the domain
+  allowlist (nothing is downloaded), with the same size limit; the content
+  must really be one of those image types. Refused or other `data:` URIs are
+  replaced by a short note.
+- Other text is posted as written (since 18.0.2.1.0 a `MEDIA:` word is no
+  longer replaced by a note: that filter was for Hermes).
 - `attachments[].data_base64` (n8n) is decoded with the same size limit;
   `attachments[].url` follows the allowlist rule (else it is listed as a link).
 - At most 10 files per reply.
@@ -704,7 +621,7 @@ refuses pushes.
 | 400 | `{"ok": false, "error": "invalid_recipient"}` | `to` is not exactly one valid key |
 | 400 | `{"ok": false, "error": "ambiguous_recipient"}` | the email matches several users |
 | 401 | `{"ok": false, "error": "invalid_key"}` | missing / wrong key, or the AI assistant is archived |
-| 403 | `{"ok": false, "error": "direct_chat_disabled"}` | the AI assistant has no direct chats in Discuss (e.g. used by project chats only) |
+| 403 | `{"ok": false, "error": "direct_chat_disabled"}` | the AI assistant has *Direct Chats in Discuss* off (it then answers nowhere) |
 | 403 | `{"ok": false, "error": "not_allowed"}` | the user is not in the AI assistant's allowed groups nor shared with |
 | 404 | `{"ok": false, "error": "user_not_found"}` | no active user matches `to` (a partner without user included) |
 
@@ -723,8 +640,8 @@ curl -sS https://odoo.example.com/woow_ai/v1/push \
 The AI connection form and the AI assistant form have a *Test Connection*
 button (system administrators only). It never runs the AI:
 
-- `openai`: `GET {endpoint_url}/models` with the API key (a chat completion
-  would start a Hermes agent and its tools).
+- LiteLLM: `GET {endpoint_url}/models` with the API key (a chat completion
+  would run the model).
 - `n8n`: the ping `{"event": "ping", "contact": {…}, "connection": {…}, "action": "loadPreviousSession", "sessionId": "woow-ai-ping-<id>"}`
   POST (`contact` only from an assistant's form; signed only when a secret is
   set); any HTTP 200 is a success.

@@ -24,7 +24,7 @@ TEST_KEY = 'test-backend-key'  # placeholder, not a real key
 # fields of an AI connection (18.0.2.0.0: they moved off the AI assistant)
 CONNECTION_FIELDS = ('backend_type', 'endpoint_url', 'api_key', 'model', 'timeout_seconds', 'max_retries',
                      'openai_stream', 'document_mode', 'log_payload', 'download_domains', 'max_download_mb',
-                     'has_data_tools', 'has_memory', 'is_hermes', 'hermes_locked_confirmed')
+                     'has_data_tools', 'has_memory')
 
 
 def make_contact(env, connection=None, **vals):

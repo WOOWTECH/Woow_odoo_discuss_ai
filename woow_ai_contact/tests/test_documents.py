@@ -176,7 +176,7 @@ class TestDocumentRequests(AiContactCase):
         self.assertNotIn('附件內容', text)
 
     def test_link_mode_only_links(self):
-        self.connection.document_mode = 'link'  # e.g. Hermes: HTTP 400 for file parts
+        self.connection.document_mode = 'link'  # e.g. a model that answers HTTP 400 to file parts
         chat = self.ask(('secret.pdf', self.PDF), ('total.xlsx', make_xlsx()), ('a.png', TINY_PNG))
         content = self.last_user(chat)['content']
         self.assertFalse(self.file_parts(content))
@@ -249,9 +249,9 @@ class TestDocumentRequests(AiContactCase):
         cr = self.env.cr
         add_legacy_contact_columns(cr)
         self.env.flush_all()
-        hermes, other = self.contact, self.n8n
+        no_model, other = self.contact, self.n8n
         cr.execute("UPDATE woow_ai_contact SET backend_type = 'openai', model = NULL, document_mode = 'text' "
-                   "WHERE id = %s", (hermes.id,))
+                   "WHERE id = %s", (no_model.id,))
         cr.execute("UPDATE woow_ai_contact SET backend_type = 'openai', model = 'm', document_mode = 'file' "
                    "WHERE id = %s", (other.id,))
 
@@ -260,11 +260,11 @@ class TestDocumentRequests(AiContactCase):
             return cr.fetchone()[0]
 
         load_migration('18.0.1.4.0').migrate(cr, '18.0.1.3.0')
-        self.assertEqual((mode(hermes), mode(other)), ('link', 'file'))
-        # 18.0.1.2.0: contacts without a model (Hermes) get link, not the removed text mode
-        cr.execute("UPDATE woow_ai_contact SET document_mode = 'file' WHERE id = %s", (hermes.id,))
+        self.assertEqual((mode(no_model), mode(other)), ('link', 'file'))
+        # 18.0.1.2.0: contacts without a model get link, not the removed text mode
+        cr.execute("UPDATE woow_ai_contact SET document_mode = 'file' WHERE id = %s", (no_model.id,))
         load_migration('18.0.1.2.0').migrate(cr, '18.0.1.1.0')
-        self.assertEqual((mode(hermes), mode(other)), ('link', 'file'))
+        self.assertEqual((mode(no_model), mode(other)), ('link', 'file'))
 
     def test_bot_attachments_never_read(self):
         chat = self.chat(self.internal)

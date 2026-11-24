@@ -32,24 +32,24 @@ class TestAiContact(AiContactCase):
         self.assertFalse(partner.active)
 
     def test_bot_partner_archived_without_groups(self):
-        """Empty allowed groups = nobody can DM it (Live Chat only): partner archived."""
+        """Empty allowed groups = nobody can DM it (bridges only): partner archived."""
         partner = self.contact.partner_id
         self.contact.allowed_group_ids = False
         self.assertFalse(partner.active)
         self.contact.allowed_group_ids = self.env.ref('base.group_user')
         self.assertTrue(partner.active)
-        livechat_only = make_contact(self.env, self.connection, name='Site bot', allowed_group_ids=False)
-        self.assertFalse(livechat_only.partner_id.active)
-        self.assertTrue(livechat_only.partner_id.exists())
+        bridge_only = make_contact(self.env, self.connection, name='Site bot', allowed_group_ids=False)
+        self.assertFalse(bridge_only.partner_id.active)
+        self.assertTrue(bridge_only.partner_id.exists())
         # archived AI contact with groups: archived partner; unarchived: active again
         self.contact.active = False
         self.assertFalse(partner.active)
         self.contact.active = True
         self.assertTrue(partner.active)
         # no groups: unarchiving the AI contact keeps the partner archived
-        livechat_only.active = False
-        livechat_only.active = True
-        self.assertFalse(livechat_only.partner_id.active)
+        bridge_only.active = False
+        bridge_only.active = True
+        self.assertFalse(bridge_only.partner_id.active)
 
     def test_new_backend_defaults(self):
         self.assertTrue(self.connection.openai_stream)
@@ -138,9 +138,10 @@ class TestAiContact(AiContactCase):
             params = contact.action_test_connection()['params']
         post.assert_not_called()
         self.assertEqual(params['type'], 'danger')
-        # the connection form shows Test Connection for n8n without a secret, never for openai without a key
+        # the connection form shows Test Connection for n8n without a secret, never for LiteLLM without a key or a
+        # model
         arch = self.env['woow.ai.connection'].get_view(view_type='form')['arch']
-        self.assertIn("(backend_type == 'openai' and not api_key_set)", arch)
+        self.assertIn("(backend_type == 'openai' and (not api_key_set or not model))", arch)
 
     def test_test_connection_admin_only(self):
         with self.assertRaises(AccessError):
@@ -221,7 +222,7 @@ class TestAiContact(AiContactCase):
     def test_endpoint_https_rule(self):
         self.assertTrue(endpoint_url_allowed('https://llm.example.com/v1'))
         self.assertTrue(endpoint_url_allowed('http://localhost:8080/v1'))
-        self.assertTrue(endpoint_url_allowed('http://hermes.ai.svc.cluster.local:8642/v1'))
+        self.assertTrue(endpoint_url_allowed('http://litellm.ai.svc.cluster.local:4000/v1'))
         self.assertFalse(endpoint_url_allowed('http://llm.example.com/v1'))
         self.assertFalse(endpoint_url_allowed('http://svc.cluster.local.evil.com/v1'))
         self.assertFalse(endpoint_url_allowed('ftp://llm.example.com'))

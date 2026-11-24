@@ -91,9 +91,9 @@ class WoowAiContact(models.Model):
         'res.groups', 'woow_ai_contact_res_groups_rel', 'contact_id', 'group_id',
         string='Allowed Groups', groups='base.group_system',
         default=lambda self: self._default_allowed_groups(),
-        help='Users in one of these groups can chat with this AI assistant. Empty: nobody can open a '
-             'direct chat (the AI assistant is then only used by bridges such as Live Chat) and its bot '
-             'partner stays archived.',
+        help='Users in one of these groups can chat with this AI assistant. Empty, with nobody under Shared '
+             'With: nobody can open a direct chat, its bot partner stays archived, and no module of this product '
+             'answers with it.',
     )
     shared_user_ids = fields.Many2many(
         'res.users', 'woow_ai_contact_shared_user_rel', 'contact_id', 'user_id',
@@ -106,8 +106,8 @@ class WoowAiContact(models.Model):
     discuss_direct_chat = fields.Boolean(
         string='Direct Chats in Discuss', default=True, groups='base.group_system',
         help='Allowed users chat with this AI assistant in Discuss direct messages and on the portal. Off: '
-             'no direct chat is created, it is not offered in "Start a conversation" nor on the portal, and '
-             'it only answers where a bridge uses it (for example project chats or Live Chat).',
+             'no direct chat is created, it is not offered in "Start a conversation" nor on the portal, it '
+             'takes no push, and no module of this product answers with it: it then answers nowhere.',
     )
     portal_open_to_all = fields.Boolean(
         compute='_compute_portal_open_to_all', groups='base.group_system',
@@ -174,8 +174,7 @@ class WoowAiContact(models.Model):
         """True when the current user may open the AI assistant list and form
         (the web client's reads). Core: system administrators. Users chat with
         AI assistants through Discuss and the portal, which never read them
-        through these methods; bridges may allow more (Live Chat managers
-        pick the AI assistant of a channel)."""
+        through these methods; bridges may allow more."""
         return self.env.su or self.env.user.has_group('base.group_system')
 
     def _woow_ai_check_ui(self):
@@ -232,11 +231,10 @@ class WoowAiContact(models.Model):
     def _partner_should_be_active(self):
         """The bot partner is active only while people can chat with it directly:
         an archived AI assistant, one without direct chats in Discuss, or one
-        without allowed groups and shared users (only used by bridges such as
-        Live Chat or project chats) keeps it archived: no chat search hit, no
-        mention suggestion. An archived bot partner still posts and is read
-        where a bridge answers with it (Odoo reads message authors and channel
-        members with sudo; Live Chat assistants work like that)."""
+        without allowed groups and shared users (only used by bridges) keeps
+        it archived: no chat search hit, no mention suggestion. An archived
+        bot partner still posts and is read where a bridge answers with it
+        (Odoo reads message authors and channel members with sudo)."""
         self.ensure_one()
         contact = self.sudo()
         return bool(contact.active and contact.discuss_direct_chat

@@ -91,7 +91,7 @@
                                 Every portal user can chat with this AI assistant (the Portal group is allowed). To share it with some customers only, remove the Portal group and add them under Shared With.
                             </div>
                             <div class="alert alert-info" role="status" invisible="discuss_direct_chat">
-                                No direct chats: this AI assistant is not offered in Discuss nor on the portal, and nobody gets a chat with it. It only answers where a bridge uses it (for example project chats or Live Chat).
+                                No direct chats: this AI assistant is not offered in Discuss nor on the portal, and nobody gets a chat with it. No module of this product answers with it, so it answers nowhere.
                             </div>
                             <group>
                                 <field name="discuss_direct_chat"/>
@@ -145,8 +145,8 @@
         <field name="groups_id" eval="[Command.set([ref('base.group_system')])]"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">Create an AI assistant</p>
-            <p>Users chat with AI assistants in Discuss; each one uses an AI connection: an OpenAI compatible
-                backend (Hermes, LiteLLM) or an n8n webhook.</p>
+            <p>Users chat with AI assistants in Discuss; each one uses an AI connection: LiteLLM or an n8n
+                webhook.</p>
         </field>
     </record>
 

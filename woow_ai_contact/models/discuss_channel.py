@@ -2,12 +2,11 @@
 """Trigger AI replies from Discuss, and build the conversation history.
 
 Core module: direct chats (``channel_type == 'chat'``) with an AI assistant
-whose direct chats are on. Other surfaces (Live Chat, project chats) plug in
-by overriding the ``_woow_ai_*`` hooks: the Live Chat bridge overrides
-``_woow_ai_channel_contact``, ``_woow_ai_author_role``,
-``_woow_ai_message_kind``, ``_woow_ai_is_paused``, ``_woow_ai_requester``,
-``_woow_ai_identity``, ``_woow_ai_system_prompt``, ``_woow_ai_link_hosts``,
-``_woow_ai_channel_info``, ``_woow_ai_check_author``,
+whose direct chats are on. Another module may answer other channels by
+overriding the ``_woow_ai_*`` hooks: ``_woow_ai_channel_contact``,
+``_woow_ai_author_role``, ``_woow_ai_message_kind``, ``_woow_ai_is_paused``,
+``_woow_ai_requester``, ``_woow_ai_identity``, ``_woow_ai_system_prompt``,
+``_woow_ai_link_hosts``, ``_woow_ai_channel_info``, ``_woow_ai_check_author``,
 ``_woow_ai_conversation_events``, ``_woow_ai_review_answer``,
 ``_woow_ai_surface_info`` and ``_woow_ai_usage_scope``. Channels with several
 people use ``_woow_ai_history_names`` and ``_woow_ai_supersede_policy`` too.
@@ -126,7 +125,7 @@ class DiscussChannel(models.Model):
         the n8n ``user`` object, the openai ``metadata`` and system identity
         block, and the language of the default messages. ``message``: the
         message being answered (see _woow_ai_requester). Bridges return their
-        own (e.g. a Live Chat guest without partner: ``is_guest``, name, lang)."""
+        own (e.g. for a guest without partner: ``is_guest``, name, lang)."""
         self.ensure_one()
         return contact._identity(self._woow_ai_requester(contact, message))
 
@@ -176,7 +175,7 @@ class DiscussChannel(models.Model):
         ``surface`` object and the openai ``metadata`` keys ``surface_<key>``.
         A dict with ``type`` and optional scalar keys (``model``, ``res_id``,
         type-specific ids). Core: a Discuss direct chat ``{"type": "discuss"}``;
-        the Live Chat bridge returns ``{"type": "livechat", ...}``."""
+        a bridge returns its own type."""
         return {'type': 'discuss'}
 
     def _woow_ai_usage_scope(self):

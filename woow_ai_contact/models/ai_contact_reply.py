@@ -7,8 +7,7 @@ locked or inside a transaction that may be dropped:
 1. ``_prepare_reply`` (no database writes): markdown -> safe HTML; files
    linked in the text or listed in ``attachments`` are downloaded (allowlisted
    hosts only, size-capped) or decoded (base64, and ``data:image`` URIs in the
-   text, which need no allowlist), their mimetype sniffed. Hermes ``MEDIA:``
-   paths it could not turn into data are replaced by a note.
+   text, which need no allowlist), their mimetype sniffed.
 2. ``_post_prepared``: create the ``ir.attachment`` records and post.
 """
 
@@ -31,7 +30,7 @@ MAX_FILES_PER_REPLY = 10
 _MD_LINK_RE = re.compile(
     r'(?P<bang>!?)\[(?P<label>[^\]\n]{0,500})\]\((?P<url>https?://[^\s()<>]{1,2000})(?:\s+"[^"\n]*")?\)')
 
-# data URIs in the text: ![alt](data:...) or bare (Hermes inlines images it made)
+# data URIs in the text: ![alt](data:...) or bare (some models inline the images they make)
 _DATA_URI = r'data:(?P<type>[a-z0-9.+-]+/[a-z0-9.+-]+)(?:;[a-z0-9.+=-]+)*;base64,(?P<data>[A-Za-z0-9+/]+=*)'
 _DATA_URI_RE = re.compile(
     r'(?:!?\[(?P<label>[^\]\n]{0,500})\]\(\s*' + _DATA_URI + r'\s*(?:"[^"\n]*")?\)|' + _DATA_URI.replace(
@@ -39,9 +38,6 @@ _DATA_URI_RE = re.compile(
     re.IGNORECASE)
 _DATA_IMAGE_TYPES = ('image/png', 'image/jpeg', 'image/jpg', 'image/gif', 'image/webp')
 _IMAGE_EXTENSIONS = {'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp'}
-
-# Hermes "MEDIA:/path" left in the text (a file it could not send)
-_MEDIA_RE = re.compile(r'`?(?<![\w/])MEDIA:[ \t]*[^\s`]+`?')
 
 
 class WoowAiContactReply(models.Model):
@@ -75,7 +71,6 @@ class WoowAiContactReply(models.Model):
                 lang = None
         env = self.with_context(lang=self._installed_lang(lang)).env
         notes = {
-            'media': env._('(The AI produced a file that could not be delivered.)'),
             'image': env._('(An image in the reply could not be attached.)'),
         }
         return notes[source]
@@ -125,12 +120,6 @@ class WoowAiContactReply(models.Model):
 
         # decision 24: data:image needs no download, so no domain allowlist
         text = _DATA_URI_RE.sub(replace_data_uri, text)
-
-        def replace_media(match):
-            warnings.append('MEDIA file path in the reply (not delivered)')
-            return self._reply_note(channel, 'media', message)
-
-        text = _MEDIA_RE.sub(replace_media, text)
 
         def replace_link(match):
             url = match.group('url')
