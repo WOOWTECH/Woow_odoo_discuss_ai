@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 18.0-20250807\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-24 04:55+0000\n"
-"PO-Revision-Date: 2026-11-24 04:55+0000\n"
+"POT-Creation-Date: 2026-11-24 05:52+0000\n"
+"PO-Revision-Date: 2026-11-24 05:52+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -654,17 +654,16 @@ msgstr ""
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid ""
-"Images and file links in AI replies are downloaded and attached to the message only\n"
-"                                from these hosts; other links stay links."
+"Images always go inline. A document reaches the model as the file itself (nothing\n"
+"                                is converted), or only as a signed link when the model refuses files. n8n workflows\n"
+"                                receive every attachment as a signed link and download it themselves."
 msgstr ""
 
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid ""
-"Images are always sent inline. Documents are sent as they are (Odoo converts\n"
-"                                nothing) or as links; use \"Download links only\" for a model that refuses files.\n"
-"                                n8n backends get every attachment as a signed download link (the workflow\n"
-"                                downloads it)."
+"Images and file links in AI replies are downloaded and attached to the message only\n"
+"                                from these hosts; other links stay links."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -755,9 +754,9 @@ msgid ""
 "md, json) reach the model. \"Send the files\": each document is sent as it "
 "is, as a file part with its own type (LiteLLM reads PDF, Word and Excel "
 "files); Odoo converts nothing. \"Download links only\": a signed 1-hour link"
-" instead, for a model that refuses file parts (HTTP 400); the model cannot "
-"open the link, it only sees the file name. Images are always sent inline. "
-"Size limits: docs/PROTOCOL.md."
+" instead, for a model that refuses file parts (HTTP 400); the model then "
+"gets a text line with the file name, type, size and the link, which it "
+"cannot open. Images are always sent inline. Size limits: docs/PROTOCOL.md."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -1512,7 +1511,7 @@ msgstr ""
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_call_log__surface_type
 msgid ""
-"Where the AI assistant was used: discuss (direct chat), or what another "
+"Where the AI assistant was used: discuss (direct chat), or the type another "
 "module reports."
 msgstr ""
 
@@ -1547,7 +1546,7 @@ msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_usage_month__surface_type
-msgid "discuss (direct chats), or what the surface reports."
+msgid "discuss (direct chats), or the type another module reports."
 msgstr ""
 
 #. module: woow_ai_contact

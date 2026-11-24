@@ -144,11 +144,7 @@ class TestAiConnection(AiContactCase):
                          [('openai', 'LiteLLM (OpenAI compatible)'), ('n8n', 'n8n webhook')])
         for name in ('is_hermes', 'hermes_locked_confirmed'):
             self.assertNotIn(name, Connection._fields)
-        self.assertFalse(self.env['ir.model.fields'].search([('model', '=', 'woow.ai.connection'),
-                                                             ('name', 'ilike', 'hermes')]))
-        self.env.cr.execute("""SELECT column_name FROM information_schema.columns
-                                WHERE table_name = 'woow_ai_connection' AND column_name ILIKE '%hermes%'""")
-        self.assertFalse(self.env.cr.fetchall())
+        # (their columns and field records: TestUpgradeHermes, after the end of -u)
         # a host named like Hermes is an ordinary connection: ready with its URL and key, nothing to confirm
         named = Connection.create({'name': 'Named', 'endpoint_url': 'https://hermes.example.com/v1',
                                    'api_key': TEST_KEY})

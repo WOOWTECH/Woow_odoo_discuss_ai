@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 18.0-20250807\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-24 04:55+0000\n"
-"PO-Revision-Date: 2026-11-24 04:55+0000\n"
+"POT-Creation-Date: 2026-11-24 05:52+0000\n"
+"PO-Revision-Date: 2026-11-24 05:52+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -661,20 +661,17 @@ msgstr "圖片 512"
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid ""
-"Images and file links in AI replies are downloaded and attached to the message only\n"
-"                                from these hosts; other links stay links."
-msgstr "AI 回覆中的圖片與檔案連結，只有來自這些主機才會下載並附加到訊息；其他連結維持連結。"
+"Images always go inline. A document reaches the model as the file itself (nothing\n"
+"                                is converted), or only as a signed link when the model refuses files. n8n workflows\n"
+"                                receive every attachment as a signed link and download it themselves."
+msgstr "圖片一律內嵌。文件以原檔交給模型（不做任何轉換）；模型不收檔案時只給簽名連結。n8n 流程收到的每個附件都是簽名連結，由流程自己下載。"
 
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid ""
-"Images are always sent inline. Documents are sent as they are (Odoo converts\n"
-"                                nothing) or as links; use \"Download links only\" for a model that refuses files.\n"
-"                                n8n backends get every attachment as a signed download link (the workflow\n"
-"                                downloads it)."
-msgstr ""
-"圖片一律內嵌送出。文件以原檔送出（Odoo 不轉換）或只給連結；模型不收檔案時請選「只給下載連結」。n8n "
-"後端的每個附件都是簽名下載網址（由工作流程自行下載）。"
+"Images and file links in AI replies are downloaded and attached to the message only\n"
+"                                from these hosts; other links stay links."
+msgstr "AI 回覆中的圖片與檔案連結，只有來自這些主機才會下載並附加到訊息；其他連結維持連結。"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_call_log__status__invalid_response
@@ -759,7 +756,7 @@ msgid ""
 "data) do not cut long answers. The call fails when no data arrives for 30 "
 "seconds."
 msgstr ""
-"只用於 LiteLLM：要求串流（SSE）回覆。後端處理期間持續有資料傳回，Cloudflare 等代理（約 100 "
+"僅限 LiteLLM：要求串流（SSE）回覆。後端處理期間持續有資料傳回，Cloudflare 等代理（約 100 "
 "秒沒有資料就中斷）不會切斷較長的回覆。連續 30 秒沒有收到任何資料時視為失敗。"
 
 #. module: woow_ai_contact
@@ -769,14 +766,14 @@ msgid ""
 "md, json) reach the model. \"Send the files\": each document is sent as it "
 "is, as a file part with its own type (LiteLLM reads PDF, Word and Excel "
 "files); Odoo converts nothing. \"Download links only\": a signed 1-hour link"
-" instead, for a model that refuses file parts (HTTP 400); the model cannot "
-"open the link, it only sees the file name. Images are always sent inline. "
-"Size limits: docs/PROTOCOL.md."
+" instead, for a model that refuses file parts (HTTP 400); the model then "
+"gets a text line with the file name, type, size and the link, which it "
+"cannot open. Images are always sent inline. Size limits: docs/PROTOCOL.md."
 msgstr ""
 "僅限 "
 "LiteLLM：使用者傳送的文件（PDF、docx、xlsx、xls、csv、txt、md、json）怎麼交給模型。「把檔案送給模型」：每個文件以原檔、帶自己的檔案類型送出（LiteLLM"
 " 讀得懂 PDF、Word、Excel）；Odoo 不做任何轉換。「只給下載連結」：改給 1 小時有效的簽名網址，給不收檔案內容（回 HTTP "
-"400）的模型用；模型打不開連結，只看得到檔名。圖片一律內嵌送出。大小上限見 docs/PROTOCOL.md。"
+"400）的模型用；模型只收到一行檔名、類型、大小與連結的文字，打不開連結。圖片一律內嵌送出。大小上限見 docs/PROTOCOL.md。"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__model
@@ -1555,7 +1552,7 @@ msgstr "這個後端是什麼、由誰維運"
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_call_log__surface_type
 msgid ""
-"Where the AI assistant was used: discuss (direct chat), or what another "
+"Where the AI assistant was used: discuss (direct chat), or the type another "
 "module reports."
 msgstr "AI 助理的使用位置：discuss（私訊），或其他模組回報的類型。"
 
@@ -1590,8 +1587,8 @@ msgstr "其他程序"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_usage_month__surface_type
-msgid "discuss (direct chats), or what the surface reports."
-msgstr "discuss（私訊），或使用位置回報的類型。"
+msgid "discuss (direct chats), or the type another module reports."
+msgstr "discuss（私訊），或其他模組回報的類型。"
 
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form

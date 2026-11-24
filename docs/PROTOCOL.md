@@ -273,7 +273,7 @@ or converts nothing (decision 39, 18.0.1.4.0: the Odoo-side text extraction of
 | `document_mode` | PDF, docx, xlsx, xlsm, xls, csv, tsv, txt, md, json | Use with |
 |---|---|---|
 | `file` (default) | an OpenAI `file` content part with the document's own type: `{"type": "file", "file": {"filename": "…", "file_data": "data:<mimetype>;base64,…"}}` | LiteLLM. Checked 2026-11-01 against the company LiteLLM (`chatgpt-pool/gpt-6-sol`): PDF, xlsx and docx file parts were read correctly (a code in a PDF, a cell value, docx text; about 4 s each) |
-| `link` | the signed link line only | a model that refuses file parts (HTTP 400): it only sees the file name and a link it cannot open |
+| `link` | the signed link line only | a model that refuses file parts (HTTP 400): it gets the `[附件]` line (name, type, size, signed link) and cannot open the link |
 
 Images are inlined as `image_url` in both modes.
 Upgrading to 18.0.1.4.0 turns `text` into `link`; contacts without a model

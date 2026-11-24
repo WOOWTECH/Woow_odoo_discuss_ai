@@ -96,8 +96,9 @@ class WoowAiConnection(models.Model):
         help='LiteLLM only: how the documents users send (PDF, docx, xlsx, xls, csv, txt, md, json) reach the '
              'model. "Send the files": each document is sent as it is, as a file part with its own type '
              '(LiteLLM reads PDF, Word and Excel files); Odoo converts nothing. "Download links only": a signed '
-             '1-hour link instead, for a model that refuses file parts (HTTP 400); the model cannot open the '
-             'link, it only sees the file name. Images are always sent inline. Size limits: docs/PROTOCOL.md.')
+             '1-hour link instead, for a model that refuses file parts (HTTP 400); the model then gets a text '
+             'line with the file name, type, size and the link, which it cannot open. Images are always sent '
+             'inline. Size limits: docs/PROTOCOL.md.')
     download_domains = fields.Text(
         string='Download Domains',
         help='Files linked in AI replies are downloaded and attached only from these hosts. '

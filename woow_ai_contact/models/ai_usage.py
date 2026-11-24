@@ -32,7 +32,7 @@ class WoowAiUsageMonth(models.Model):
     connection_id = fields.Many2one('woow.ai.connection', string='AI Connection', required=True, readonly=True,
                                     ondelete='restrict', index=True)
     surface_type = fields.Char(string='Used In', readonly=True,
-                               help='discuss (direct chats), or what the surface reports.')
+                               help='discuss (direct chats), or the type another module reports.')
     scope_model = fields.Char(string='Scope Model', readonly=True)
     scope_res_id = fields.Many2oneReference(string='Scope Record', model_field='scope_model', readonly=True)
     scope_name = fields.Char(string='Scope', compute='_compute_scope_name')

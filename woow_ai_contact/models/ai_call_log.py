@@ -29,8 +29,8 @@ class WoowAiCallLog(models.Model):
     channel_id = fields.Many2one('discuss.channel', string='Conversation', ondelete='set null',
                                  index=True, readonly=True)
     surface_type = fields.Char(string='Used In', readonly=True,
-                               help='Where the AI assistant was used: discuss (direct chat), or what another '
-                                    'module reports.')
+                               help='Where the AI assistant was used: discuss (direct chat), or the type '
+                                    'another module reports.')
     scope_model = fields.Char(string='Scope Model', readonly=True)
     scope_res_id = fields.Many2oneReference(string='Scope Record', model_field='scope_model', readonly=True,
                                             help='What the call is counted for (e.g. a project), when the surface '

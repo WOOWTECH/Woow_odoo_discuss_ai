@@ -160,7 +160,10 @@ Order (there is no SQL step):
 1. Take a snapshot of the database and the filestore: restoring it is the
    way back if anything goes wrong.
 2. If `woow_ai_contact_livechat` is installed (no site has it; it is no
-   longer in this repository), uninstall it with the current image.
+   longer in this repository), uninstall it with the current image. A
+   database that ran the unreleased code of closed PR #4 (also numbered
+   18.0.2.1.0, with `woow_ai_task` on this core; sandboxes only) cannot be
+   upgraded in place: restore it from an 18.0.2.0.0 snapshot first.
 3. Stop every Odoo process that serves the database, web and cron (on the
    PaaS: both to 0 replicas). Old processes must not run on the upgraded
    schema: 18.0.2.0.0 code reads the Hermes columns that the upgrade drops.
@@ -170,21 +173,34 @@ Order (there is no SQL step):
    nothing.
 5. Start web and cron with the new image.
 6. On a database that was on 18.0.2.0.0, the upgrade log has an INFO line
-   `Hermes is not supported any more` with the ids of the connections that
-   were marked as Hermes agents: point them at LiteLLM or n8n, or archive
-   them.
+   `Hermes is not supported any more` with the id and backend of each
+   connection that was marked as a Hermes agent: point them at LiteLLM or
+   n8n, or archive them. When a former Hermes connection moves to LiteLLM,
+   set *Documents Users Send* back to `file`, fill in the model, and enter
+   the LiteLLM key in the same save (a new host removes the saved key).
 
 What changes:
 
 - From 18.0.1.x (production runs 18.0.1.8.1): the 18.0.2.0.0 step below
   runs first, then this one. A contact that points at a Hermes server
-  becomes an ordinary LiteLLM connection and keeps answering as before.
+  becomes an ordinary LiteLLM connection and keeps answering.
 - From 18.0.2.0.0: the *Hermes Agent* flag and *Locked Baseline Confirmed*
   are removed with their columns. A connection that had them is kept as it
-  is (active, URL, key, settings) and is an ordinary LiteLLM connection from
-  now on: its readiness no longer waits for the confirmation (direct chats
-  never checked it).
+  is (backend, active, URL, key, settings) and is an ordinary connection of
+  its backend from now on: its readiness no longer waits for the
+  confirmation (direct chats never checked it).
+- Replies are no longer filtered for Hermes: a `MEDIA:<path>` line that a
+  Hermes server still behind a connection prints (a file it could not send)
+  is now shown as written, path included, where earlier versions replaced it
+  with a note. Move such connections to LiteLLM or n8n soon.
 - The stored backend value stays `openai`; only its label reads LiteLLM.
+- The upgrade loads this module's translations over the existing ones.
+  Odoo keeps the old translation of a label or help whose English changed,
+  so a zh_TW database would otherwise still show texts naming Hermes or
+  Live Chat, or 「AI 聯絡人」. A translation an administrator changed for one
+  of this module's labels, helps or views is replaced by the shipped one;
+  records kept as administrators left them (the scheduled actions, the bot
+  tag) keep their names.
 
 Rollback (no SQL step either): stop web and cron, switch to the previous
 image (the whole repository at that version), run
@@ -195,11 +211,15 @@ and cron. If that `-u` fails, restore the snapshot of step 1.
   marked as a Hermes agent again, unconfirmed, so it shows *Blocked* until
   it is confirmed (display only: direct chats keep answering). A flag
   ticked by hand does not come back.
-- Back on 18.0.1.8.1: that version reads the backend settings kept on the
-  assistants from before the upgrade (see below). An assistant created after
-  the upgrade, or one whose connection key was changed or removed after it,
-  has no URL or key there: it only answers with the error message until you
-  enter them again on the assistant, or archive it.
+- Back on 18.0.1.8.1: that version reads the backend settings kept on each
+  assistant from before the upgrade (see below); nothing done on the
+  connections afterwards is there. An assistant created after the upgrade
+  has no settings at all. An assistant whose connection key was changed or
+  removed, or that was moved to another connection, has lost its kept key.
+  Both answer only with the error message until you set them again on the
+  assistant, or archive them. A URL, model or other setting changed on a
+  connection after the upgrade is not there either: the assistant uses its
+  kept old value.
 
 `odoo-bin neutralize` with the 18.0.2.1.0 code also works on a database still
 on 18.0.1.x (no AI connections yet, for example a production copy
