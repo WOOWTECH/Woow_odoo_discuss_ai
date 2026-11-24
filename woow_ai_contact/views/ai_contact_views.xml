@@ -91,7 +91,7 @@
                                 Every portal user can chat with this AI assistant (the Portal group is allowed). To share it with some customers only, remove the Portal group and add them under Shared With.
                             </div>
                             <div class="alert alert-info" role="status" invisible="discuss_direct_chat">
-                                No direct chats: this AI assistant is not offered in Discuss nor on the portal, and nobody gets a chat with it. It only answers where another module uses it.
+                                No direct chats: this AI assistant is not offered in Discuss nor on the portal, and nobody gets a chat with it. No module of this product answers with it, so it answers nowhere.
                             </div>
                             <group>
                                 <field name="discuss_direct_chat"/>

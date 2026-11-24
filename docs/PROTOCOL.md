@@ -22,7 +22,8 @@ need no conversion. The n8n request and answers are the same as
 `im_livechat_ai` 18.0.1.2.0 (Live Chat AI, a separate product), so one n8n
 workflow can serve both. The Live Chat handoff (the n8n answer field
 `handoff`, the `[[handoff]]` reply marker) belongs to Live Chat AI; discuss
-AI ignores it (see the two *Response* sections).
+AI hands nothing over (see the two *Response* sections: as in Live Chat AI,
+`handoff` cancels `skip`).
 
 The endpoint must be `https://`. Plain `http://` is accepted only for
 `localhost`, `127.0.0.1`, `::1` and in-cluster hosts written in full,
@@ -233,6 +234,9 @@ Accept: text/event-stream
 ```
 
 - `model` (the LiteLLM model name) is sent only when the AI connection has one.
+  LiteLLM picks the deployment by it, so a LiteLLM connection without a model
+  is *Blocked* and its *Test Connection* fails; direct chats do not check
+  readiness and send the request without `model`.
 - The `system` message is always there: the prompt (when not empty), the
   identity block, then the conversation events block (only when there are
   events).
@@ -473,12 +477,16 @@ HTTP 200 with JSON, synchronously (the call waits up to *Timeout*, at most
 - `reply` → one message; `replies` → several messages (at most 10); `skip` →
   no message at all; `output` (the default answer of an n8n AI Agent and of a
   Chat Trigger) → one message, text only. When several are present the first
-  of `skip`, `replies`, `reply`, `output` wins.
+  of `skip`, `replies`, `reply`, `output` wins (`handoff` cancels `skip`, see
+  below).
 - For convenience a bare string (`{"reply": "text"}`) and an n8n item list
   (`[{"reply": …}]`, `[{"output": …}]`; the first item is used) are accepted too.
-- `handoff` (Live Chat AI's field) is ignored here: the text of the same
-  answer is posted as usual; `{"handoff": true}` alone is an empty answer
-  (the user gets the error message).
+- `handoff` (Live Chat AI's field) hands nothing over here, but, as in Live
+  Chat AI, it cancels `skip`: the text of the same answer is posted as usual,
+  even with `"skip": true`, and an answer with `handoff` and no `reply`,
+  `replies` or `output` (with or without `skip`) is an empty answer: the user
+  gets the error message and the reply job fails with `empty reply` (its call
+  log shows `ok`). To post nothing, answer `skip` without `handoff`.
 - Anything else (non-200, not JSON, no `reply`/`replies`/`skip`/`output`/`handoff`, empty reply)
   is an error: the user gets the error message, the call log keeps the status.
   **When the agent fails, answer non-200** (for example 502 with
@@ -613,7 +621,7 @@ refuses pushes.
 | 400 | `{"ok": false, "error": "invalid_recipient"}` | `to` is not exactly one valid key |
 | 400 | `{"ok": false, "error": "ambiguous_recipient"}` | the email matches several users |
 | 401 | `{"ok": false, "error": "invalid_key"}` | missing / wrong key, or the AI assistant is archived |
-| 403 | `{"ok": false, "error": "direct_chat_disabled"}` | the AI assistant has no direct chats in Discuss (used only by another module) |
+| 403 | `{"ok": false, "error": "direct_chat_disabled"}` | the AI assistant has *Direct Chats in Discuss* off (it then answers nowhere) |
 | 403 | `{"ok": false, "error": "not_allowed"}` | the user is not in the AI assistant's allowed groups nor shared with |
 | 404 | `{"ok": false, "error": "user_not_found"}` | no active user matches `to` (a partner without user included) |
 

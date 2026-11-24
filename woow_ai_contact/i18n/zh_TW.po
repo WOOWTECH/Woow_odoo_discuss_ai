@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 18.0-20250807\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-24 07:07+0000\n"
-"PO-Revision-Date: 2026-11-24 07:07+0000\n"
+"POT-Creation-Date: 2026-11-24 08:42+0000\n"
+"PO-Revision-Date: 2026-11-24 08:42+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -190,11 +190,11 @@ msgstr ""
 msgid ""
 "Allowed users chat with this AI assistant in Discuss direct messages and on "
 "the portal. Off: no direct chat is created, it is not offered in \"Start a "
-"conversation\" nor on the portal, and it only answers where another module "
-"uses it."
+"conversation\" nor on the portal, it takes no push, and no module of this "
+"product answers with it: it then answers nowhere."
 msgstr ""
 "允許的使用者可以在 Discuss 私訊和 portal 和這個 AI 助理對話。關閉：不建立任何私訊、「開始對話」和 portal "
-"都不提供，只在其他模組使用它的地方回覆。"
+"都不提供、不接受推送，本產品也沒有任何模組會用它回覆：它哪裡都不會回覆。"
 
 #. module: woow_ai_contact
 #: model_terms:ir.actions.act_window,help:woow_ai_contact.action_woow_ai_connection
@@ -749,6 +749,14 @@ msgid "LiteLLM model name"
 msgstr "LiteLLM 模型名稱"
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__model
+msgid ""
+"LiteLLM only (required): the LiteLLM model name, which picks the deployment."
+" A LiteLLM connection without one is not ready and fails Test Connection."
+msgstr ""
+"僅限 LiteLLM（必填）：LiteLLM 的模型名稱，LiteLLM 依它選擇部署。沒有模型的 LiteLLM 連線是「未就緒」，測試連線也會失敗。"
+
+#. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__openai_stream
 msgid ""
 "LiteLLM only: ask for a streamed (SSE) answer. Bytes keep flowing while the "
@@ -774,11 +782,6 @@ msgstr ""
 "LiteLLM：使用者傳送的文件（PDF、docx、xlsx、xls、csv、txt、md、json）怎麼交給模型。「把檔案送給模型」：每個文件以原檔、帶自己的檔案類型送出（LiteLLM"
 " 讀得懂 PDF、Word、Excel）；Odoo 不做任何轉換。「只給下載連結」：改給 1 小時有效的簽名網址，給不收檔案內容（回 HTTP "
 "400）的模型用；模型只收到一行檔名、類型、大小與連結的文字，打不開連結。圖片一律內嵌送出。大小上限見 docs/PROTOCOL.md。"
-
-#. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__model
-msgid "LiteLLM only: the LiteLLM model name. Sent only when set."
-msgstr "僅限 LiteLLM：LiteLLM 的模型名稱。有填才會送出。"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__endpoint_url
@@ -877,9 +880,10 @@ msgstr "沒有查資料工具、也沒有記憶。與客戶的對話只應使用
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
 msgid ""
 "No direct chats: this AI assistant is not offered in Discuss nor on the "
-"portal, and nobody gets a chat with it. It only answers where another module"
-" uses it."
-msgstr "不提供私訊：Discuss 和 portal 都不會提供這個 AI 助理，也不會有人和它建立私訊。它只在其他模組使用它的地方回覆。"
+"portal, and nobody gets a chat with it. No module of this product answers "
+"with it, so it answers nowhere."
+msgstr ""
+"不提供私訊：Discuss 和 portal 都不會提供這個 AI 助理，也不會有人和它建立私訊。本產品沒有任何模組會用它回覆，所以它哪裡都不會回覆。"
 
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
@@ -1231,6 +1235,12 @@ msgstr "請設定 API 金鑰：LiteLLM 連線需要金鑰。"
 #. module: woow_ai_contact
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_connection.py:0
+msgid "Set the LiteLLM model name first."
+msgstr "請先設定 LiteLLM 模型名稱。"
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "Set the endpoint URL and the API key first."
 msgstr "請先設定端點網址與 API 金鑰。"
 
@@ -1245,6 +1255,12 @@ msgstr "請先設定後端網址。"
 #: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "Set the endpoint URL."
 msgstr "請設定端點網址。"
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
+msgid "Set the model: LiteLLM picks the deployment by its name."
+msgstr "請設定模型：LiteLLM 依模型名稱選擇部署。"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__shared_user_ids
@@ -1504,10 +1520,11 @@ msgstr "使用者在討論中和 AI 助理對話；每個助理使用一條 AI �
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__allowed_group_ids
 msgid ""
-"Users in one of these groups can chat with this AI assistant. Empty: nobody "
-"can open a direct chat (the AI assistant is then only used by other modules)"
-" and its bot partner stays archived."
-msgstr "屬於這些群組的使用者可以和這個 AI 助理對話。留空：沒有人能開私訊（只給其他模組使用），機器人聯絡人會保持封存。"
+"Users in one of these groups can chat with this AI assistant. Empty, with "
+"nobody under Shared With: nobody can open a direct chat, its bot partner "
+"stays archived, and no module of this product answers with it."
+msgstr ""
+"屬於這些群組的使用者可以和這個 AI 助理對話。留空、「分享給」也沒有人時：沒有人能開私訊，機器人聯絡人會保持封存，本產品也沒有任何模組會用它回覆。"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__onboarded_user_ids

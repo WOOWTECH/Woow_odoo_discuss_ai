@@ -128,8 +128,10 @@ class TestUpgradeSplit(AiContactCase):
         self.assertEqual((hermes.endpoint_url, hermes.document_mode, hermes.timeout_seconds, hermes.max_retries,
                           hermes.max_download_mb), ('http://hermes.ai.svc.cluster.local:8642/v1', 'link', 3600, 2, 20))
         # 18.0.2.1.0: a contact of a Hermes host gets an ordinary LiteLLM (OpenAI compatible) connection: no
-        # Hermes flag, nothing to confirm, ready with its URL and key (as it answered on 18.0.1.8.1)
-        self.assertEqual(hermes.readiness, 'ok')
+        # Hermes flag, nothing to confirm; it shows blocked until it gets a model (Hermes needed none), and it
+        # still answers as on 18.0.1.8.1 (direct chats do not check readiness)
+        self.assertEqual(hermes.readiness, 'blocked')
+        self.assertEqual(hermes.readiness_reason, 'Set the model: LiteLLM picks the deployment by its name.')
         self.assertNotIn('is_hermes', hermes._fields)
         archived = self.n8n.connection_id
         self.assertEqual((archived.document_mode, archived.api_key_set), ('link', False))

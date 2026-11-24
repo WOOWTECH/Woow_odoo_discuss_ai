@@ -145,9 +145,9 @@ class TestAiConnection(AiContactCase):
         for name in ('is_hermes', 'hermes_locked_confirmed'):
             self.assertNotIn(name, Connection._fields)
         # (their columns and field records: TestUpgradeHermes, after the end of -u)
-        # a host named like Hermes is an ordinary connection: ready with its URL and key, nothing to confirm
+        # a host named like Hermes is an ordinary connection: ready with its URL, key and model, nothing to confirm
         named = Connection.create({'name': 'Named', 'endpoint_url': 'https://hermes.example.com/v1',
-                                   'api_key': TEST_KEY})
+                                   'api_key': TEST_KEY, 'model': 'test-model'})
         self.assertEqual(named.readiness, 'ok')
         self.assertEqual(Connection.search([('id', '=', named.id), ('readiness', '=', 'ok')]), named)
         view = self.env.ref('woow_ai_contact.view_woow_ai_connection_form')
@@ -158,9 +158,11 @@ class TestAiConnection(AiContactCase):
         self.assertEqual(self.connection.readiness, 'ok')
         self.assertEqual(self.n8n_connection.readiness, 'ok')
         cases = {
-            'no URL': (Connection.create({'name': 'a', 'api_key': TEST_KEY}), 'Set the endpoint URL.'),
-            'no key': (Connection.create({'name': 'b', 'endpoint_url': 'https://llm.example.com/v1'}),
+            'no URL': (Connection.create({'name': 'a', 'api_key': TEST_KEY, 'model': 'm'}), 'Set the endpoint URL.'),
+            'no key': (Connection.create({'name': 'b', 'endpoint_url': 'https://llm.example.com/v1', 'model': 'm'}),
                        'Set the API key'),
+            'no model': (Connection.create({'name': 'c', 'endpoint_url': 'https://llm.example.com/v1',
+                                            'api_key': TEST_KEY}), 'Set the model'),
         }
         for label, (connection, reason) in cases.items():
             with self.subTest(label):
@@ -174,6 +176,9 @@ class TestAiConnection(AiContactCase):
         self.assertEqual(cases['no key'][0].readiness, 'ok')
         cases['no key'][0].action_clear_api_key()
         self.assertEqual(cases['no key'][0].readiness, 'blocked')
+        # LiteLLM picks the deployment by the model name: a blank one blocks too
+        cases['no model'][0].model = ' '
+        self.assertEqual(cases['no model'][0].readiness, 'blocked')
         self.connection.active = False
         self.assertEqual(self.connection.readiness, 'blocked')
         self.assertIn('archived', self.connection.readiness_reason)
@@ -184,17 +189,42 @@ class TestAiConnection(AiContactCase):
         ready = Connection.search(mine + [('readiness', '=', 'ok')])
         self.assertEqual(ready, self.connection | self.n8n_connection | n8n)
         blocked = Connection.search(mine + [('readiness', '!=', 'ok')])
-        self.assertEqual(blocked, cases['no URL'][0] | cases['no key'][0])
+        self.assertEqual(blocked, cases['no URL'][0] | cases['no key'][0] | cases['no model'][0])
         self.assertEqual(Connection.search(mine + [('readiness', '=', 'blocked')]), blocked)
         with self.assertRaises(UserError):
             Connection.search([('readiness', 'in', ['ok'])])
-        # the form shows it while editing, typed key included
+        # the form shows it while editing, typed key and model included
         with Form(Connection) as form:
             form.name = 'typed'
             form.endpoint_url = 'https://llm.example.com/v1'
             self.assertEqual(form.readiness, 'blocked')
             form.api_key = 'typed-placeholder'
+            self.assertEqual(form.readiness, 'blocked')
+            form.model = 'typed-model'
             self.assertEqual(form.readiness, 'ok')
+
+    def test_litellm_without_model(self):
+        # not ready, and Test Connection does not pass: LiteLLM picks the deployment by the model name
+        connection = self.connection
+        connection.model = False
+        self.assertEqual(connection.readiness, 'blocked')
+        self.assertIn('Set the model', connection.readiness_reason)
+        self.assertNotIn(connection, self.env['woow.ai.connection'].search([('readiness', '=', 'ok')]))
+        with patch(BACKEND_GET, return_value=http_response(200, {'data': []})) as get:
+            params = connection.action_test_connection()['params']
+            assistant_params = self.contact.action_test_connection()['params']
+        get.assert_not_called()
+        self.assertEqual((params['type'], assistant_params['type']), ('danger', 'danger'))
+        self.assertIn('model', params['message'])
+        connection.model = 'test-model'
+        self.assertEqual(connection.readiness, 'ok')
+        with patch(BACKEND_GET, return_value=http_response(200, {'data': []})) as get:
+            params = connection.action_test_connection()['params']
+        get.assert_called_once()
+        self.assertEqual(params['type'], 'success')
+        # n8n has no model
+        self.assertFalse(self.n8n_connection.model)
+        self.assertEqual(self.n8n_connection.readiness, 'ok')
 
     # --- access ---
 

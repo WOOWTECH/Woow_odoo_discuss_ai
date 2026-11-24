@@ -47,8 +47,8 @@ core) was removed in 18.0.2.1.0; it was installed on no site.
   again (chat search, portal).
 - "Start a conversation" finds the AI assistants the user may use (and only
   those); their status is "bot" (green heart), like OdooBot. An assistant
-  with *Direct Chats in Discuss* off (used only by another module) is never
-  offered and gets no direct chat.
+  with *Direct Chats in Discuss* off is never offered and gets no direct
+  chat; no module of this product answers with it.
 - Portal users: their chats are created the first time they open any portal
   page (`/my`, `/my/ai`, or the discussion list of a portal Discuss module such
   as woow_odoo_portal_discuss); the `/my` card → `/my/ai` list → chat. With
@@ -126,14 +126,14 @@ Discuss → Configuration (system administrators only): **AI Connections**,
 | Backend | `LiteLLM (OpenAI compatible)` or `n8n webhook` (stored as `openai` / `n8n`) |
 | Endpoint URL | LiteLLM: base URL ending in `/v1`. n8n: the production webhook URL (a Chat Trigger: `…/webhook/<id>/chat`). `https` only (plain `http` allowed for `localhost` and `*.svc.cluster.local`) |
 | API Key / Signing Secret | write-only; never shown again after saving. LiteLLM (required): the virtual key, sent as bearer key. n8n (optional): the HMAC signing secret (never sent); empty = requests are not signed, e.g. for a public n8n Chat Trigger. Changing the endpoint host or the backend type removes it |
-| Model | LiteLLM only: the LiteLLM model name, sent only when set |
+| Model | LiteLLM only, required: the LiteLLM model name (it picks the deployment); without one the connection is *Blocked* and *Test Connection* fails |
 | Timeout | default 300 s for the whole answer (n8n: at most 90 s) |
 | Stream Replies | LiteLLM only, default on: SSE answer, fails after 30 s without any data |
 | Retries | 0–2 (default 1), connection failures and HTTP 429/503 only |
 | Documents Users Send | LiteLLM only: `file` (default) or `link` (for a model that refuses file parts) |
 | Download Domains / Max File Size | hosts whose files in replies are attached (one per line, `*.example.com` allowed) / default 20 MB |
 | Capabilities | *Looks Up Data or Calls Tools*, *Keeps Memory or Transcripts* (both ticked by default: untick only what you checked); *Safe for Customers* = neither |
-| Readiness | *Ready* or *Blocked* with the reason: archived, no URL, no key (LiteLLM). Shown on the form and searchable; direct chats do not check it |
+| Readiness | *Ready* or *Blocked* with the reason: archived, no URL, no key or no model (LiteLLM). Shown on the form and searchable; direct chats do not check it |
 | Debug | *Log Request Content* — keep off except while debugging |
 
 *Test Connection* (connection and assistant forms) checks the backend without
@@ -148,7 +148,7 @@ them with sudo.
 | AI Connection | required; several assistants may share one |
 | System Prompt / History Messages | optional prompt (empty = the backend decides) / default 50 messages |
 | Welcome / Error Message | first message of a new chat / reply when the backend fails |
-| Direct Chats in Discuss | default on. Off: no direct chat, not in "Start a conversation" nor on the portal, no push; the assistant only answers where another module uses it. Its bot partner stays archived (it still posts and is read there) |
+| Direct Chats in Discuss | default on. Off: no direct chat, not in "Start a conversation" nor on the portal, no push, and its bot partner stays archived. No module of this product answers with such an assistant, so it then answers nowhere |
 | Allowed Groups | who may chat with it (default Internal User only); adding Portal opens it to every portal user (the form warns); empty with nobody shared = no direct chats: the bot partner stays archived, no chat is created and nobody finds it |
 | Shared With | single users (typically portal customers) who may chat with it in addition to the groups. Added: their chat is created at once (welcome message, unread). Removed (and in no allowed group): the chat leaves their lists (history kept) and the AI only answers "You do not have permission to use this AI assistant" without calling the backend. Archiving the AI assistant is not unsharing |
 | Push API | *Generate Push Key* shows the key once |
@@ -160,10 +160,11 @@ Order (there is no SQL step):
 1. Take a snapshot of the database and the filestore: restoring it is the
    way back if anything goes wrong.
 2. If `woow_ai_contact_livechat` is installed (no site has it; it is no
-   longer in this repository), uninstall it with the current image. A
-   database that ran the unreleased code of closed PR #4 (also numbered
-   18.0.2.1.0, with `woow_ai_task` on this core; sandboxes only) cannot be
-   upgraded in place: restore it from an 18.0.2.0.0 snapshot first.
+   longer in this repository), uninstall it with the current image: the
+   upgrade stops with a message while it is installed. A database that ran
+   the unreleased code of closed PR #4 (also numbered 18.0.2.1.0, with
+   `woow_ai_task` on this core; sandboxes only) cannot be upgraded in place:
+   restore it from an 18.0.2.0.0 snapshot first.
 3. Stop every Odoo process that serves the database, web and cron (on the
    PaaS: both to 0 replicas). Old processes must not run on the upgraded
    schema: 18.0.2.0.0 code reads the Hermes columns that the upgrade drops.
@@ -172,53 +173,73 @@ Order (there is no SQL step):
    `woow_ai_contact_portal_discuss` is upgraded with it. A second run changes
    nothing.
 5. Start web and cron with the new image.
-6. When a connection was marked as a Hermes agent (18.0.2.0.0) or its
-   endpoint host name contains "hermes" (any version, 18.0.1.x included),
-   the upgrade log has an INFO line `Hermes is not supported any more` with
-   the id and backend of each: point them at LiteLLM or n8n, or archive
-   them. With a log level above INFO the line is not written: check the
-   Endpoint URL column of *AI Connections* instead. When a former Hermes
-   connection moves to LiteLLM,
-   set *Documents Users Send* back to `file`, fill in the model, and enter
-   the LiteLLM key in the same save (a new host removes the saved key).
+6. Read the upgrade log's INFO lines (with a log level above INFO they are
+   not written: check the *AI Connections* list instead):
+   - `Hermes is not supported any more` lists the id and backend of each
+     connection that was marked as a Hermes agent (18.0.2.0.0) or whose
+     endpoint host name contains "hermes" (any version, 18.0.1.x included).
+   - `possibly Hermes` lists the LiteLLM connections set up the way Hermes
+     ones were: no model, or *Documents Users Send* `link`. A Hermes behind a
+     host not named "hermes" (for example a PaaS Hermes on a `paas-cs-…`
+     host) is not found by its host name; this line is the only hint.
+
+   Point such connections at LiteLLM or n8n, or archive them. When a former
+   Hermes connection moves to LiteLLM, set *Documents Users Send* back to
+   `file`, fill in the model, and enter the LiteLLM key in the same save (a
+   new host removes the saved key).
 
 What changes:
 
 - From 18.0.1.x (production runs 18.0.1.8.1): the 18.0.2.0.0 step below
   runs first, then this one. A contact that points at a Hermes server
-  becomes an ordinary LiteLLM connection and keeps answering.
+  becomes an ordinary LiteLLM connection and keeps answering; it shows
+  *Blocked* until it has a model.
 - From 18.0.2.0.0: the *Hermes Agent* flag and *Locked Baseline Confirmed*
   are removed with their columns. A connection that had them is kept as it
   is (backend, active, URL, key, settings) and is an ordinary connection of
   its backend from now on: its readiness no longer waits for the
   confirmation (direct chats never checked it).
+- A LiteLLM connection needs a model: without one it shows *Blocked* and
+  *Test Connection* does not pass, because LiteLLM picks the deployment by
+  the model name. Direct chats do not check readiness, so such a connection
+  keeps calling its backend as before.
 - Replies are no longer filtered for Hermes: a `MEDIA:<path>` line that a
   Hermes server still behind a connection prints (a file it could not send)
   is now shown as written, path included, where earlier versions replaced it
   with a note. Move such connections to LiteLLM or n8n soon.
 - The stored backend value stays `openai`; only its label reads LiteLLM.
-- The upgrade loads this module's translations over the existing ones.
-  Odoo 18 builds such as the PaaS image's 18.0-20250807 keep the old
-  translation of a label or help whose English changed, so a zh_TW database
-  would otherwise still show texts naming Hermes or Live Chat, or
-  「AI 聯絡人」. A translation an administrator changed for one of this
-  module's labels, helps or views is replaced by the shipped one; records
-  kept as administrators left them (the scheduled actions, the bot tag) keep
-  their names. The names this module gives the core models it extends
-  (Contact, User, Discussion Channel) are Odoo's own, so no core model is
-  renamed. The 18.0.1.8.1 field records kept for a rollback (shown only
-  under Technical > Fields) keep their old texts.
+- Translations: the upgrade loads this module's shipped translations, in
+  every installed language but English, over the existing ones of this
+  module's own records: field labels and helps, option names, views, menus,
+  actions and the constraint message. Odoo 18 builds such as the PaaS
+  image's 18.0-20250807 keep the old translation of a label or help whose
+  English changed, so a zh_TW database would otherwise still show texts
+  naming Hermes or Live Chat, or 「AI 聯絡人」. A translation an
+  administrator changed for one of these records is replaced by the shipped
+  one. Not touched: the names of the core models this module extends
+  (Contact, User, Discussion Channel), administrators' own names included,
+  and noupdate records (the scheduled actions, the bot tag). The 18.0.1.8.1
+  field records kept for a rollback (shown only under Technical > Fields)
+  keep their old texts.
 
-Rollback (no SQL step either): stop web and cron, switch to the previous
-image (the whole repository at that version), run
+Rollback (no SQL step either): roll back only to an image with
+`woow_ai_contact` 18.0.1.8.1 or later. Stop web and cron, switch to the
+previous image (the whole repository at that version), run
 `odoo -d <db> -u woow_ai_contact --stop-after-init` with it, then start web
-and cron. If that `-u` fails, restore the snapshot of step 1.
+and cron. If that `-u` fails, restore the snapshot of step 1. Do not add
+`--i18n-overwrite`: the older `.po` renames the core Discussion Channel model
+to 「討論頻道」 in zh_TW, and with `-u all` the flag overwrites the
+translations of every module, administrators' changes included.
 
+- Not below 18.0.1.8.1: the `-u woow_ai_contact` of 18.0.1.8.0 deletes the
+  recovery cron of Live Chat AI (`im_livechat_ai`), which has the same code.
+  A site still on 18.0.1.8.0 moves to 18.0.1.8.1 before this upgrade.
 - Back on 18.0.2.0.0: a connection whose host name contains "hermes" is
   marked as a Hermes agent again, unconfirmed, so it shows *Blocked* until
   it is confirmed (display only: direct chats keep answering). A flag
-  ticked by hand does not come back. Translations keep the 18.0.2.1.0
-  wording unless that `-u` also gets `--i18n-overwrite`.
+  ticked by hand does not come back. In zh_TW, field labels, helps and
+  option names keep their 18.0.2.1.0 wording; view texts changed since
+  18.0.2.0.0 come back in its wording.
 - Back on 18.0.1.8.1: that version reads the backend settings kept on each
   assistant from before the upgrade (see below); nothing done on the
   connections afterwards is there. An assistant created after the upgrade
@@ -228,6 +249,16 @@ and cron. If that `-u` fails, restore the snapshot of step 1.
   assistant, or archive them. A URL, model or other setting changed on a
   connection after the upgrade is not there either: the assistant uses its
   kept old value.
+  - 18.0.1.8.1 has no *Direct Chats in Discuss*: an assistant that has it
+    off is offered to its allowed users again (they get a pinned chat with
+    it). Before rolling back, archive such assistants, or clear their
+    allowed groups and shared users. After upgrading again the setting is
+    on for every assistant.
+  - Upgrading again later runs the 18.0.2.0.0 step again and gives every
+    assistant a new connection. The connections of the first upgrade stay,
+    with no assistant (0 in the *Assistants* column) and the key from before
+    the rollback: remove their key (*Remove API Key*) and archive them
+    (connections with usage rows cannot be deleted).
 
 `odoo-bin neutralize` with the 18.0.2.1.0 code also works on a database still
 on 18.0.1.x (no AI connections yet, for example a production copy

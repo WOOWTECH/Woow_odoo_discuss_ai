@@ -73,7 +73,8 @@ class WoowAiConnection(models.Model):
     )
     api_key_set = fields.Boolean(string='API Key Configured', compute='_compute_api_key')
     model = fields.Char(string='Model',
-                        help='LiteLLM only: the LiteLLM model name. Sent only when set.')
+                        help='LiteLLM only (required): the LiteLLM model name, which picks the deployment. A '
+                             'LiteLLM connection without one is not ready and fails Test Connection.')
     timeout_seconds = fields.Integer(
         string='Timeout (seconds)', default=DEFAULT_TIMEOUT,
         help='Total time allowed for one answer (5-3600 seconds). n8n: at most 90 seconds per call '
@@ -208,7 +209,7 @@ class WoowAiConnection(models.Model):
         for connection in self:
             connection.customer_safe = not connection.has_data_tools and not connection.has_memory
 
-    @api.depends('active', 'backend_type', 'endpoint_url', 'api_key')
+    @api.depends('active', 'backend_type', 'endpoint_url', 'api_key', 'model')
     def _compute_readiness(self):
         keys = self._get_api_keys()
         _ = self.env._
@@ -221,6 +222,8 @@ class WoowAiConnection(models.Model):
                 reasons.append(_('Set the endpoint URL.'))
             if connection.backend_type == 'openai' and not has_key:
                 reasons.append(_('Set the API key: LiteLLM connections need one.'))
+            if connection.backend_type == 'openai' and not (connection.model or '').strip():
+                reasons.append(_('Set the model: LiteLLM picks the deployment by its name.'))
             connection.readiness = READINESS_BLOCKED if reasons else READINESS_OK
             connection.readiness_reason = '\n'.join(reasons) if reasons else _('Ready to use.')
 
@@ -232,6 +235,7 @@ class WoowAiConnection(models.Model):
             SELECT id FROM woow_ai_connection
              WHERE active AND COALESCE(btrim(endpoint_url), '') <> ''
                AND (backend_type <> 'openai' OR COALESCE(api_key_secret, '') <> '')
+               AND (backend_type <> 'openai' OR COALESCE(btrim(model), '') <> '')
         """)
         ready_ids = [row[0] for row in self.env.cr.fetchall()]
         wants_ready = (operator == '=') == (value == READINESS_OK)
@@ -325,6 +329,8 @@ class WoowAiConnection(models.Model):
             message, ok = _('Set the endpoint URL first.'), False
         elif not endpoint or (connection.backend_type == 'openai' and not api_key):
             message, ok = _('Set the endpoint URL and the API key first.'), False
+        elif connection.backend_type == 'openai' and not (connection.model or '').strip():
+            message, ok = _('Set the LiteLLM model name first.'), False
         else:
             try:
                 if connection.backend_type == 'openai':

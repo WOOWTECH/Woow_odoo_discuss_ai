@@ -34,7 +34,7 @@ This is the discuss AI product. Project AI (woow_ai_task) and Live Chat AI
 * Like OdooBot: the chats with the AI assistants a user may use are created
   (pinned, unread welcome message) the first time they open Discuss or the
   portal home; "Start a conversation" finds them; "bot" presence. An
-  assistant can also be kept out of direct chats
+  assistant can also be kept out of direct chats (it then answers nowhere)
 * Hooks for other modules: who asks, author names in the history, which
   waiting questions a new one supersedes, the surface sent to the backend,
   usage scope

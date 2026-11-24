@@ -91,9 +91,9 @@ class WoowAiContact(models.Model):
         'res.groups', 'woow_ai_contact_res_groups_rel', 'contact_id', 'group_id',
         string='Allowed Groups', groups='base.group_system',
         default=lambda self: self._default_allowed_groups(),
-        help='Users in one of these groups can chat with this AI assistant. Empty: nobody can open a '
-             'direct chat (the AI assistant is then only used by other modules) and its bot '
-             'partner stays archived.',
+        help='Users in one of these groups can chat with this AI assistant. Empty, with nobody under Shared '
+             'With: nobody can open a direct chat, its bot partner stays archived, and no module of this product '
+             'answers with it.',
     )
     shared_user_ids = fields.Many2many(
         'res.users', 'woow_ai_contact_shared_user_rel', 'contact_id', 'user_id',
@@ -106,8 +106,8 @@ class WoowAiContact(models.Model):
     discuss_direct_chat = fields.Boolean(
         string='Direct Chats in Discuss', default=True, groups='base.group_system',
         help='Allowed users chat with this AI assistant in Discuss direct messages and on the portal. Off: '
-             'no direct chat is created, it is not offered in "Start a conversation" nor on the portal, and '
-             'it only answers where another module uses it.',
+             'no direct chat is created, it is not offered in "Start a conversation" nor on the portal, it '
+             'takes no push, and no module of this product answers with it: it then answers nowhere.',
     )
     portal_open_to_all = fields.Boolean(
         compute='_compute_portal_open_to_all', groups='base.group_system',

@@ -500,6 +500,15 @@ class TestN8nJob(AiContactCase):
         chat, job, _post = self.run_n8n({'handoff': True}, user=self.internal)
         self.assertEqual(job.state, 'failed')
         self.assertEqual(job.error, 'empty reply')
+        # handoff cancels skip (as in im_livechat_ai), as docs/PROTOCOL.md says: the text is posted anyway,
+        # and without text the answer is empty although the call itself is logged ok
+        chat, job, _post = self.run_n8n({'handoff': True, 'skip': True, 'output': 'posted anyway'}, user=self.internal)
+        self.assertEqual(job.state, 'done', job.error)
+        self.assertIn('posted anyway', job.reply_message_id.body)
+        chat, job, _post = self.run_n8n({'handoff': True, 'skip': True}, user=self.internal)
+        self.assertEqual(job.state, 'failed')
+        self.assertEqual(job.error, 'empty reply')
+        self.assertEqual(self.env['woow.ai.call.log'].search([('job_id', '=', job.id)]).status, 'ok')
 
     def test_invalid_output_answers(self):
         for answer, error in (({'output': 3}, "'output' is not a string"), ({'output': ''}, 'empty reply'),

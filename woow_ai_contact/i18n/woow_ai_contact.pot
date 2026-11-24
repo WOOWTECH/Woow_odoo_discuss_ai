@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 18.0-20250807\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-24 07:07+0000\n"
-"PO-Revision-Date: 2026-11-24 07:07+0000\n"
+"POT-Creation-Date: 2026-11-24 08:42+0000\n"
+"PO-Revision-Date: 2026-11-24 08:42+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -188,8 +188,8 @@ msgstr ""
 msgid ""
 "Allowed users chat with this AI assistant in Discuss direct messages and on "
 "the portal. Off: no direct chat is created, it is not offered in \"Start a "
-"conversation\" nor on the portal, and it only answers where another module "
-"uses it."
+"conversation\" nor on the portal, it takes no push, and no module of this "
+"product answers with it: it then answers nowhere."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -739,6 +739,13 @@ msgid "LiteLLM model name"
 msgstr ""
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__model
+msgid ""
+"LiteLLM only (required): the LiteLLM model name, which picks the deployment."
+" A LiteLLM connection without one is not ready and fails Test Connection."
+msgstr ""
+
+#. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__openai_stream
 msgid ""
 "LiteLLM only: ask for a streamed (SSE) answer. Bytes keep flowing while the "
@@ -757,11 +764,6 @@ msgid ""
 " instead, for a model that refuses file parts (HTTP 400); the model then "
 "gets a text line with the file name, type, size and the link, which it "
 "cannot open. Images are always sent inline. Size limits: docs/PROTOCOL.md."
-msgstr ""
-
-#. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__model
-msgid "LiteLLM only: the LiteLLM model name. Sent only when set."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -856,8 +858,8 @@ msgstr ""
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
 msgid ""
 "No direct chats: this AI assistant is not offered in Discuss nor on the "
-"portal, and nobody gets a chat with it. It only answers where another module"
-" uses it."
+"portal, and nobody gets a chat with it. No module of this product answers "
+"with it, so it answers nowhere."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -1201,6 +1203,12 @@ msgstr ""
 #. module: woow_ai_contact
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_connection.py:0
+msgid "Set the LiteLLM model name first."
+msgstr ""
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "Set the endpoint URL and the API key first."
 msgstr ""
 
@@ -1214,6 +1222,12 @@ msgstr ""
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "Set the endpoint URL."
+msgstr ""
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
+msgid "Set the model: LiteLLM picks the deployment by its name."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -1468,9 +1482,9 @@ msgstr ""
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__allowed_group_ids
 msgid ""
-"Users in one of these groups can chat with this AI assistant. Empty: nobody "
-"can open a direct chat (the AI assistant is then only used by other modules)"
-" and its bot partner stays archived."
+"Users in one of these groups can chat with this AI assistant. Empty, with "
+"nobody under Shared With: nobody can open a direct chat, its bot partner "
+"stays archived, and no module of this product answers with it."
 msgstr ""
 
 #. module: woow_ai_contact
