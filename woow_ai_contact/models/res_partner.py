@@ -15,7 +15,7 @@ class ResPartner(models.Model):
         if not ids:
             return
         # sudo: woow.ai.contact - which partners are AI bots is not sensitive
-        # (archived assistants too: Live Chat-only bots also show as bots)
+        # (archived assistants too: bots without direct chats also show as bots)
         self.env['woow.ai.contact'].flush_model(['partner_id'])
         self.env.cr.execute("SELECT partner_id FROM woow_ai_contact WHERE partner_id IN %s", (tuple(ids),))
         bots = {row[0] for row in self.env.cr.fetchall()}

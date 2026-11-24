@@ -226,7 +226,7 @@ class TestAiContactOnboarding(AiContactCase):
     def test_bot_im_status(self):
         self.assertEqual(self.contact.partner_id.im_status, 'bot')
         self.assertEqual(self.hidden.partner_id.with_context(active_test=False).im_status, 'bot',
-                         'Live Chat-only bots show as bots too')
+                         'bots used by bridges only show as bots too')
         self.assertEqual(self.internal.partner_id.im_status, 'offline')
         partner = self.env['res.partner'].create({'name': 'Plain Partner'})
         self.assertEqual(partner.im_status, 'im_partner')

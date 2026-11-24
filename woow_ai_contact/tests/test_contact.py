@@ -32,24 +32,24 @@ class TestAiContact(AiContactCase):
         self.assertFalse(partner.active)
 
     def test_bot_partner_archived_without_groups(self):
-        """Empty allowed groups = nobody can DM it (Live Chat only): partner archived."""
+        """Empty allowed groups = nobody can DM it (bridges only): partner archived."""
         partner = self.contact.partner_id
         self.contact.allowed_group_ids = False
         self.assertFalse(partner.active)
         self.contact.allowed_group_ids = self.env.ref('base.group_user')
         self.assertTrue(partner.active)
-        livechat_only = make_contact(self.env, self.connection, name='Site bot', allowed_group_ids=False)
-        self.assertFalse(livechat_only.partner_id.active)
-        self.assertTrue(livechat_only.partner_id.exists())
+        bridge_only = make_contact(self.env, self.connection, name='Site bot', allowed_group_ids=False)
+        self.assertFalse(bridge_only.partner_id.active)
+        self.assertTrue(bridge_only.partner_id.exists())
         # archived AI contact with groups: archived partner; unarchived: active again
         self.contact.active = False
         self.assertFalse(partner.active)
         self.contact.active = True
         self.assertTrue(partner.active)
         # no groups: unarchiving the AI contact keeps the partner archived
-        livechat_only.active = False
-        livechat_only.active = True
-        self.assertFalse(livechat_only.partner_id.active)
+        bridge_only.active = False
+        bridge_only.active = True
+        self.assertFalse(bridge_only.partner_id.active)
 
     def test_new_backend_defaults(self):
         self.assertTrue(self.connection.openai_stream)

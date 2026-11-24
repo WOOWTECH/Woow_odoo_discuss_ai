@@ -50,12 +50,11 @@ Flow:
   crash or restart (a 'running' job whose channel lock is free has lost its
   owner), at most MAX_JOB_RUNS runs per job, older than JOB_MAX_AGE_MINUTES
   given up, and never answers a job whose trigger message was already in the
-  context of a finished reply. A job can postpone itself (``_defer``, e.g.
-  the Live Chat bridge while im_livechat_ai is still answering): the cron is
-  triggered at its retry time.
+  context of a finished reply. A job can postpone itself (``_defer``): the
+  cron is triggered at its retry time.
 
-Bridges (Live Chat) plug in through the discuss.channel ``_woow_ai_*`` hooks
-and by overriding ``_process_handoff`` / ``_process_backend_handoff`` /
+Bridges plug in through the discuss.channel ``_woow_ai_*`` hooks and by
+overriding ``_process_handoff`` / ``_process_backend_handoff`` /
 ``_notify_failure`` here.
 """
 
@@ -545,8 +544,7 @@ class WoowAiJob(models.Model):
         self.env.cr.postcommit.add(start_ai_job_threads)
 
     def _defer(self, seconds, reason):
-        """Postpone this job (left pending, due in `seconds`): e.g. the Live
-        Chat bridge while im_livechat_ai is still answering. The dispatcher
+        """Postpone this job (left pending, due in `seconds`). The dispatcher
         stays in its pass for a short wait; the cron is triggered at the due
         time as well. The caller commits (commit_step)."""
         self.ensure_one()
@@ -823,8 +821,8 @@ class WoowAiJob(models.Model):
         try:
             result = contact._call_backend(channel, history, job=self, before_call=commit_step)
             prepared = []
-            # the channel may hand the conversation to a human (Live Chat: the
-            # n8n "handoff" flag, the "[[handoff]]" marker, stripped here)
+            # a bridge's channel may hand the conversation to a human (and
+            # edit the replies); a direct chat never does
             handoff = not result['error'] and channel._woow_ai_review_answer(contact, result)
             if not result['error'] and (not result['skip'] or handoff):
                 # downloads happen here: no row lock held, nothing written yet
@@ -922,7 +920,7 @@ class WoowAiJob(models.Model):
         commit_step()
 
     def _process_handoff(self, commit_step):
-        """Hook for bridges (Live Chat: post the handoff notice, alert operators)."""
+        """Hook for bridges (e.g. post a handoff notice, alert people). Core: skipped."""
         self._finish('skipped', 'handoff is not supported in this channel')
         commit_step()
 
@@ -930,8 +928,8 @@ class WoowAiJob(models.Model):
         """Hook for bridges: the backend's answer asked for a human
         (``discuss.channel._woow_ai_review_answer`` returned True) and its
         text, if any, was posted as ``messages``; the caller holds the
-        channel row lock. Live Chat pauses the AI, posts the handoff notice
-        when there was no text and alerts the operators. Core: only finish."""
+        channel row lock. A bridge may pause the AI, post a notice when there
+        was no text and alert people. Core: only finish."""
         self._finish('done', False, reply_message=messages.sorted('id')[-1:] or None)
         self._supersede_older()
         commit_step()
@@ -991,7 +989,7 @@ class WoowAiJob(models.Model):
             _logger.exception("AI job %s: could not record the monthly usage", self.id)
 
     def _notify_failure(self, reason, visitor_told=True):
-        """Hook for bridges (Live Chat alerts the operators). Core: log only.
+        """Hook for bridges (e.g. alert people). Core: log only.
 
         Args:
             reason (str): short technical reason
@@ -1038,7 +1036,7 @@ class WoowAiJob(models.Model):
         other's debounce or deferral). A conversation is due when that job is due (``run_after`` reached, plus ``grace``
         seconds in "thread" mode, where the creating process runs fresh jobs
         itself) and nobody holds its advisory lock: a live owner (another
-        dispatcher, a "thread" mode worker, the bridge) keeps it, so a job is
+        dispatcher, a "thread" mode worker) keeps it, so a job is
         never run twice at the same time. A locked conversation is NOT a
         reason to stay in the pass (its owner chains its own jobs; the
         minute cron is the backstop): ``next_due`` only counts jobs whose

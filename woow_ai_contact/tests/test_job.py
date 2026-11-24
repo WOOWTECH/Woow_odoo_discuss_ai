@@ -28,7 +28,8 @@ def run(job):
 class TestOpenAiJob(AiContactCase):
 
     def test_handoff_marker_left_in_direct_chats(self):
-        # decision 40 is Live Chat only: no handoff line in the prompt, the reply is posted untouched
+        # the handoff (decision 40) is not for direct chats: no handoff line in the prompt, the reply is
+        # posted untouched
         chat = self.chat(self.internal)
         self.post(chat, self.internal, '我要跟人講話')
         job = self.jobs(chat)
@@ -491,7 +492,7 @@ class TestN8nJob(AiContactCase):
                          ([{'text': 'o', 'attachments': []}], False))
 
     def test_handoff_ignored_in_direct_chats(self):
-        # decision 40 is Live Chat only: a direct chat posts the answer untouched (marker included)
+        # the handoff (decision 40) is not for direct chats: the answer is posted untouched (marker included)
         chat, job, _post = self.run_n8n({'handoff': True, 'output': '好的 [[handoff]]'})
         self.assertEqual(job.state, 'done', job.error)
         self.assertIn('[[handoff]]', job.reply_message_id.body)

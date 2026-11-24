@@ -174,8 +174,7 @@ class WoowAiContact(models.Model):
         """True when the current user may open the AI assistant list and form
         (the web client's reads). Core: system administrators. Users chat with
         AI assistants through Discuss and the portal, which never read them
-        through these methods; bridges may allow more (Live Chat managers
-        pick the AI assistant of a channel)."""
+        through these methods; bridges may allow more."""
         return self.env.su or self.env.user.has_group('base.group_system')
 
     def _woow_ai_check_ui(self):
@@ -232,11 +231,10 @@ class WoowAiContact(models.Model):
     def _partner_should_be_active(self):
         """The bot partner is active only while people can chat with it directly:
         an archived AI assistant, one without direct chats in Discuss, or one
-        without allowed groups and shared users (only used by bridges such as
-        Live Chat or project chats) keeps it archived: no chat search hit, no
-        mention suggestion. An archived bot partner still posts and is read
-        where a bridge answers with it (Odoo reads message authors and channel
-        members with sudo; Live Chat assistants work like that)."""
+        without allowed groups and shared users (only used by bridges) keeps
+        it archived: no chat search hit, no mention suggestion. An archived
+        bot partner still posts and is read where a bridge answers with it
+        (Odoo reads message authors and channel members with sudo)."""
         self.ensure_one()
         contact = self.sudo()
         return bool(contact.active and contact.discuss_direct_chat

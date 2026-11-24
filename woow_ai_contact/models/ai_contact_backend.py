@@ -769,8 +769,8 @@ class WoowAiContactBackend(models.Model):
         """n8n JSON -> (handoff requested, reason or None): ``"handoff": true``
         (top level or in the first item of an n8n item list) and an optional
         ``"handoff_reason"`` string. What a handoff does is up to the channel
-        (``discuss.channel._woow_ai_review_answer``): Live Chat hands the
-        visitor to a human, direct chats ignore it."""
+        (``discuss.channel._woow_ai_review_answer``): direct chats ignore it.
+        (im_livechat_ai, the Live Chat AI, reads the same flag.)"""
         if isinstance(data, list) and data and isinstance(data[0], dict):
             data = data[0]
         if not isinstance(data, dict) or data.get('handoff') is not True:
