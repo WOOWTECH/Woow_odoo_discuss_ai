@@ -127,8 +127,10 @@ class TestUpgradeSplit(AiContactCase):
         hermes = self.hermes.connection_id
         self.assertEqual((hermes.endpoint_url, hermes.document_mode, hermes.timeout_seconds, hermes.max_retries,
                           hermes.max_download_mb), ('http://hermes.ai.svc.cluster.local:8642/v1', 'link', 3600, 2, 20))
-        self.assertTrue(hermes.is_hermes)
-        self.assertEqual(hermes.readiness, 'blocked', 'a Hermes waits for the locked baseline confirmation')
+        # 18.0.2.1.0: a contact of a Hermes host gets an ordinary LiteLLM (OpenAI compatible) connection: no
+        # Hermes flag, nothing to confirm, ready with its URL and key (as it answered on 18.0.1.8.1)
+        self.assertEqual(hermes.readiness, 'ok')
+        self.assertNotIn('is_hermes', hermes._fields)
         archived = self.n8n.connection_id
         self.assertEqual((archived.document_mode, archived.api_key_set), ('link', False))
         # capabilities are not known: declared by an administrator later (not safe for customers until then)
@@ -230,8 +232,8 @@ class TestUpgradeSplit(AiContactCase):
         self.assertEqual(category.with_context(lang='en_US').name, 'AI Assistant')
 
     def test_database_older_than_18_0_1_2_0(self):
-        # no document_mode column yet: the 18.0.1.2.0 rule (Hermes = openai without model: link), and the
-        # old scripts do not fail on the missing column
+        # no document_mode column yet: the 18.0.1.2.0 rule (openai without a model: link), and the old
+        # scripts do not fail on the missing column
         cr = self.env.cr
         cr.execute("ALTER TABLE woow_ai_contact DROP COLUMN document_mode")
         for version in ('18.0.1.2.0', '18.0.1.4.0'):

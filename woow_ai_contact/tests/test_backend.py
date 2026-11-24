@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Backend protocol details: streaming, retries, message normalisation, inline
-image budget, identity hooks, reply data URIs / MEDIA, call log usage."""
+image budget, identity hooks, reply data URIs, call log usage."""
 import base64
 import json
 import time
@@ -48,7 +48,7 @@ class TestStreaming(AiContactCase):
     def test_sse_reply_assembled(self):
         usage = {'prompt_tokens': 12, 'completion_tokens': 5, 'total_tokens': 17}
         body = (': keepalive\n\n'
-                + sse_event({'tool': 'odoo.search', 'status': 'running'}, event='hermes.tool.progress')
+                + sse_event({'tool': 'odoo.search', 'status': 'running'}, event='agent.tool.progress')
                 + sse_event({'choices': [{'index': 0, 'delta': {'reasoning_content': 'let me think'}}]})
                 + sse_event(delta('<think>hidden</think>Hel'))
                 + sse_event(delta('lo 你好'))
@@ -407,21 +407,18 @@ class TestReplyContent(AiContactCase):
         self.assertNotIn(html, reply.body)
         self.assertIn('not attached', call_log(self.env, job).error)
 
-    def test_media_path_replaced_and_logged(self):
-        job = self.reply('報表做好了：MEDIA:/tmp/hermes/report.xlsx')
-        body = job.reply_message_id.body
-        self.assertNotIn('/tmp/hermes', body)
-        self.assertNotIn('MEDIA:', body)
-        self.assertIn('could not be delivered', body)
-        self.assertIn('MEDIA', call_log(self.env, job).error)
-        self.assertEqual(call_log(self.env, job).status, 'ok')
+    def test_media_words_kept(self):
+        # 18.0.2.1.0: no "MEDIA:" filter any more (it was for Hermes, and it also cut ordinary text)
+        job = self.reply('SOCIAL MEDIA: Facebook, Instagram')
+        self.assertIn('SOCIAL MEDIA: Facebook, Instagram', job.reply_message_id.body)
+        self.assertFalse(call_log(self.env, job).error)
 
     def test_notes_in_user_language(self):
         self.env['res.lang']._activate_lang('zh_TW')
         self.env['ir.module.module']._load_module_terms(['woow_ai_contact'], ['zh_TW'], overwrite=True)
         self.internal.lang = 'zh_TW'
-        job = self.reply('檔案：MEDIA:/tmp/a.xlsx')
-        self.assertIn('AI 產生了檔案，但無法傳送', job.reply_message_id.body)
+        job = self.reply('圖：data:text/html;base64,%s' % base64.b64encode(b'<b>x</b>').decode())
+        self.assertIn('回覆中的一張圖片無法附加', job.reply_message_id.body)
 
     def test_think_and_special_tokens(self):
         job = self.reply('<thinking>plan</thinking>答案<|eot_id|>')

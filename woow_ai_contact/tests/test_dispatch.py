@@ -753,10 +753,10 @@ class TestDispatchModel(AiContactCase):
                 patch(BACKEND_POST, side_effect=[refused(), refused()]), \
                 patch('odoo.addons.woow_ai_contact.models.ai_contact_backend.time.sleep'):
             job._run_job(commit=False)
-            note = self.contact._reply_note(chat, 'media')
+            note = self.contact._reply_note(chat, 'image')
         self.assertEqual(job.state, 'failed', job.error)  # _give_up did not raise
         self.assertIn('Sorry, I cannot answer right now', job.reply_message_id.body)
-        self.assertIn('could not be delivered', note)
+        self.assertIn('could not be attached', note)
         self.assertEqual(self.contact._installed_lang('fr_BE', 'en_US'), 'en_US')
         self.assertEqual(self.contact._installed_lang(None), 'en_US')
 

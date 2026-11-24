@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Backend protocols of an AI assistant: OpenAI compatible and n8n webhook.
+"""Backend protocols of an AI assistant: LiteLLM (OpenAI compatible) and n8n webhook.
 
 Everything about how the backend is called (type, URL, key, model, timeouts,
 retries, streaming, documents, content logging) is read from the assistant's
@@ -38,7 +38,7 @@ _logger = logging.getLogger(__name__)
 INLINE_IMAGE_MAX_BYTES = 5 * 1024 * 1024
 INLINE_IMAGE_MESSAGES = 3  # the most recent user messages whose images may be inlined
 INLINE_IMAGE_MAX_COUNT = 4  # images inlined per request
-INLINE_IMAGE_BUDGET = 7 * 1024 * 1024  # data URI characters per request (Hermes caps requests at 10 MB)
+INLINE_IMAGE_BUDGET = 7 * 1024 * 1024  # data URI characters per request (keeps a request under 10 MB)
 # User documents (document_mode, docs/PROTOCOL.md "Documents"): sent as they
 # are as OpenAI file parts, sharing INLINE_IMAGE_BUDGET with the images
 DOC_MESSAGES = 5  # the most recent user messages whose documents are sent
@@ -112,8 +112,8 @@ def _turn_text(turn):
 def normalize_turns(turns):
     """OpenAI chat turns (no system message) that start and end with a user turn.
 
-    Hermes treats the last item as the new input, and Anthropic-style models
-    would continue a trailing assistant turn or reject a leading one:
+    Some servers take the last item as the new input, and Anthropic-style
+    models would continue a trailing assistant turn or reject a leading one:
 
     - assistant turns before the first user turn (the welcome message) are dropped;
     - assistant turns after the last user turn (push, refusal or error
@@ -335,7 +335,7 @@ class WoowAiContactBackend(models.Model):
     def _openai_metadata(self, session_id, identity, surface=None):
         """OpenAI ``metadata``: string keys and string values only (at most 16
         keys, 512 characters each, as the OpenAI API requires). Informational:
-        LiteLLM and Hermes do not pass it to the model. The surface
+        LiteLLM does not pass it to the model. The surface
         (``discuss.channel._woow_ai_surface_info``) comes first, flat, as
         ``surface_<key>`` (e.g. ``surface_type``), then the identity as
         ``odoo_<key>``; keys over the limit are left out."""
@@ -420,8 +420,8 @@ class WoowAiContactBackend(models.Model):
         Mode ``file``: every document (PDF, docx, xlsx, xls, csv, txt, md,
         json) is sent as it is, as an OpenAI ``file`` content part with its
         own type (media.document_mimetype); Odoo reads or converts nothing.
-        Mode ``link``: nothing here, the signed link line only (Hermes refuses
-        file parts with HTTP 400; its agent can fetch the link).
+        Mode ``link``: nothing here, the signed link line only (for a model
+        that refuses file parts with HTTP 400).
 
         Returns {(history position, attachment id): {'file', 'mimetype'} or
         {'note'}}: ``file`` the content part, ``note`` a line for the model
@@ -552,7 +552,7 @@ class WoowAiContactBackend(models.Model):
                 payload['stream'] = True
                 # usage of a streamed answer (a last chunk with empty "choices"):
                 # LiteLLM and OpenAI send it only when asked; servers that do not
-                # know the option ignore it (Hermes sends usage anyway)
+                # know the option ignore it
                 payload['stream_options'] = {'include_usage': True}
                 headers['Accept'] = 'text/event-stream'
             body = _json_dumps(payload).encode()
@@ -651,7 +651,7 @@ class WoowAiContactBackend(models.Model):
         """Read an OpenAI streamed answer (server-sent events).
 
         Comment lines (``: keepalive``) and events other than the default
-        ``message`` (e.g. ``hermes.tool.progress``) are ignored; ``delta.content``
+        ``message`` (e.g. a tool progress event) are ignored; ``delta.content``
         is accumulated, ``reasoning_content`` ignored, ``[DONE]`` ends it.
 
         Returns:

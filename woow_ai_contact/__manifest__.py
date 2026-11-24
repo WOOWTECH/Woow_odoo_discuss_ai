@@ -1,41 +1,43 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'AI Assistants for Discuss',
-    'version': '18.0.2.0.0',
+    'version': '18.0.2.1.0',
     'category': 'Productivity/Discuss',
-    'summary': 'Chat with AI assistants (Hermes, LiteLLM, n8n) in Discuss and the portal; shared AI connections',
+    'summary': 'Chat with AI assistants (LiteLLM, n8n) in Discuss and the portal; shared AI connections',
     'description': """
 AI Assistants for Discuss
 =========================
 
 Internal and portal users chat one-to-one with "AI assistants" in Discuss.
 An AI assistant is the persona (name, avatar, bot partner, prompt, messages,
-who may use it); it points to an AI connection: where the brain is, an OpenAI
-compatible backend (Hermes, LiteLLM, any /v1/chat/completions) or an n8n
-webhook, with its key and call settings (system administrators only).
+who may use it); it points to an AI connection: where the brain is, LiteLLM
+(called with the OpenAI chat completions API) or an n8n webhook, with its key
+and call settings (system administrators only).
 
-* AI connections: backend type, URL, write-only key, model, timeouts,
-  retries, streaming, documents; declared capabilities (data tools, memory,
-  Hermes locked baseline) and a readiness check; Test Connection
+This is the discuss AI product. Project AI (woow_ai_task) and Live Chat AI
+(im_livechat_ai) are separate products with their own runtime.
+
+* AI connections: backend type (LiteLLM or n8n), URL, write-only key, model,
+  timeouts, retries, streaming, documents; declared capabilities (data
+  tools, memory) and a readiness check; Test Connection
 * Durable reply queue: replies are produced by a scheduled action in the cron
   process (never in a web worker), one at a time per conversation, several
   conversations in parallel, recovered after a restart
 * "typing" indicator while the backend answers, 5 minute default timeout;
-  OpenAI compatible answers streamed (SSE) so proxies do not cut long answers
-* Attachments both ways: user images inlined for OpenAI compatible backends,
-  documents (PDF, xlsx, xls, docx, csv, txt, md, json) sent as they are as
-  file parts (or as links for Hermes), other files as signed 1-hour download
-  links; Odoo converts nothing; files in
-  AI replies are attached from allowlisted domains
+  LiteLLM answers streamed (SSE) so proxies do not cut long answers
+* Attachments both ways: user images inlined for LiteLLM, documents (PDF,
+  xlsx, xls, docx, csv, txt, md, json) sent as they are as file parts (or as
+  links), other files as signed 1-hour download links; Odoo converts
+  nothing; files in AI replies are attached from allowlisted domains
 * Markdown replies (tables, lists, code) rendered to safe HTML
 * Push API: backends can message users first (one push key per AI assistant)
 * Like OdooBot: the chats with the AI assistants a user may use are created
   (pinned, unread welcome message) the first time they open Discuss or the
   portal home; "Start a conversation" finds them; "bot" presence. An
-  assistant can also be kept out of direct chats (for project chats)
-* Hooks for other surfaces (Live Chat, project chats): who asks, author
-  names in the history, which waiting questions a new one supersedes, the
-  surface sent to the backend, usage scope
+  assistant can also be kept out of direct chats
+* Hooks for other modules: who asks, author names in the history, which
+  waiting questions a new one supersedes, the surface sent to the backend,
+  usage scope
 * Portal /my/ai entry; settings under Discuss > Configuration
 * Call logs for administrators (no conversation content unless enabled) and
   a permanent monthly usage summary (replies, tokens)

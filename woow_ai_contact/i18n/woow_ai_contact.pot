@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 18.0-20250807\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-23 16:31+0000\n"
-"PO-Revision-Date: 2026-11-23 16:31+0000\n"
+"POT-Creation-Date: 2026-11-24 04:55+0000\n"
+"PO-Revision-Date: 2026-11-24 04:55+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -32,12 +32,6 @@ msgstr ""
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_contact_reply.py:0
 msgid "(An image in the reply could not be attached.)"
-msgstr ""
-
-#. module: woow_ai_contact
-#. odoo-python
-#: code:addons/woow_ai_contact/models/ai_contact_reply.py:0
-msgid "(The AI produced a file that could not be delivered.)"
 msgstr ""
 
 #. module: woow_ai_contact
@@ -194,15 +188,15 @@ msgstr ""
 msgid ""
 "Allowed users chat with this AI assistant in Discuss direct messages and on "
 "the portal. Off: no direct chat is created, it is not offered in \"Start a "
-"conversation\" nor on the portal, and it only answers where a bridge uses it"
-" (for example project chats or Live Chat)."
+"conversation\" nor on the portal, and it only answers where another module "
+"uses it."
 msgstr ""
 
 #. module: woow_ai_contact
 #: model_terms:ir.actions.act_window,help:woow_ai_contact.action_woow_ai_connection
 msgid ""
-"An AI connection says where the brain of AI assistants is: an OpenAI compatible backend\n"
-"                (LiteLLM, Hermes) or an n8n webhook, with its key and call settings."
+"An AI connection says where the brain of AI assistants is: LiteLLM or an n8n webhook, with\n"
+"                its key and call settings."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -280,12 +274,6 @@ msgstr ""
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__completion_tokens
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__completion_tokens
 msgid "Completion Tokens"
-msgstr ""
-
-#. module: woow_ai_contact
-#. odoo-python
-#: code:addons/woow_ai_contact/models/ai_connection.py:0
-msgid "Confirm that this Hermes runs the locked baseline."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -396,10 +384,8 @@ msgstr ""
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid ""
 "Declare what the backend can do. A connection is safe for customers only without data\n"
-"                                tools and without memory; chats with customers (portal, Live Chat) are meant to use\n"
-"                                such connections only. A Hermes connection is ready only once you confirmed that it\n"
-"                                runs the locked baseline; the confirmation is cleared when the endpoint host or the\n"
-"                                backend type changes."
+"                                tools and without memory; chats with customers (portal users) are meant to use such\n"
+"                                connections only."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -577,7 +563,7 @@ msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_call_log__prompt_tokens
-msgid "From the \"usage\" of an OpenAI compatible answer (0 when not given)."
+msgid "From the \"usage\" of a LiteLLM answer (0 when not given)."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -605,11 +591,6 @@ msgid "HTTP Status"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__is_hermes
-msgid "Hermes Agent"
-msgstr ""
-
-#. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_job__context_message_id
 msgid "Highest message id sent to the backend as conversation"
 msgstr ""
@@ -633,13 +614,6 @@ msgstr ""
 #. module: woow_ai_contact
 #: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_job__kind__handoff
 msgid "Human Handoff"
-msgstr ""
-
-#. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__hermes_locked_confirmed
-msgid ""
-"I checked that this Hermes runs the locked baseline. Cleared when the "
-"endpoint host or the backend type changes."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -688,8 +662,9 @@ msgstr ""
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid ""
 "Images are always sent inline. Documents are sent as they are (Odoo converts\n"
-"                                nothing) or as links; use \"Download links only\" for Hermes. n8n backends get every\n"
-"                                attachment as a signed download link (the workflow downloads it)."
+"                                nothing) or as links; use \"Download links only\" for a model that refuses files.\n"
+"                                n8n backends get every attachment as a signed download link (the workflow\n"
+"                                downloads it)."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -748,8 +723,54 @@ msgid "Leave empty to keep the current key"
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__hermes_locked_confirmed
-msgid "Locked Baseline Confirmed"
+#: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_call_log__backend_type__openai
+#: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_connection__backend_type__openai
+msgid "LiteLLM (OpenAI compatible)"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__api_key
+msgid ""
+"LiteLLM (required): the virtual key, sent as \"Authorization: Bearer\". n8n "
+"(optional): the signing secret of the X-Woow-Signature HMAC (never sent); "
+"without one requests are not signed, e.g. for a public n8n Chat Trigger. "
+"Leave empty to keep the current key; the saved key is never shown again. "
+"Changing the endpoint host or the backend type removes the saved key, so it "
+"is never sent to another server: enter it again."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__openai_stream
+msgid ""
+"LiteLLM only: ask for a streamed (SSE) answer. Bytes keep flowing while the "
+"backend works, so proxies such as Cloudflare (about 100 seconds without "
+"data) do not cut long answers. The call fails when no data arrives for 30 "
+"seconds."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__document_mode
+msgid ""
+"LiteLLM only: how the documents users send (PDF, docx, xlsx, xls, csv, txt, "
+"md, json) reach the model. \"Send the files\": each document is sent as it "
+"is, as a file part with its own type (LiteLLM reads PDF, Word and Excel "
+"files); Odoo converts nothing. \"Download links only\": a signed 1-hour link"
+" instead, for a model that refuses file parts (HTTP 400); the model cannot "
+"open the link, it only sees the file name. Images are always sent inline. "
+"Size limits: docs/PROTOCOL.md."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__model
+msgid "LiteLLM only: the LiteLLM model name. Sent only when set."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__endpoint_url
+msgid ""
+"LiteLLM: the base URL ending in /v1 (…/chat/completions is added). n8n: the "
+"full production webhook URL (a Chat Trigger: …/webhook/<id>/chat). Must be "
+"https, except localhost and *.svc.cluster.local."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -836,8 +857,8 @@ msgstr ""
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
 msgid ""
 "No direct chats: this AI assistant is not offered in Discuss nor on the "
-"portal, and nobody gets a chat with it. It only answers where a bridge uses "
-"it (for example project chats or Live Chat)."
+"portal, and nobody gets a chat with it. It only answers where another module"
+" uses it."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -874,62 +895,6 @@ msgstr ""
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_contact.py:0
 msgid "Only system administrators can open the AI assistants."
-msgstr ""
-
-#. module: woow_ai_contact
-#: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_call_log__backend_type__openai
-msgid "OpenAI compatible"
-msgstr ""
-
-#. module: woow_ai_contact
-#: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_connection__backend_type__openai
-msgid "OpenAI compatible (Hermes, LiteLLM)"
-msgstr ""
-
-#. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__api_key
-msgid ""
-"OpenAI compatible (required): sent as \"Authorization: Bearer\". n8n "
-"(optional): the signing secret of the X-Woow-Signature HMAC (never sent); "
-"without one requests are not signed, e.g. for a public n8n Chat Trigger. "
-"Leave empty to keep the current key; the saved key is never shown again. "
-"Changing the endpoint host or the backend type removes the saved key, so it "
-"is never sent to another server: enter it again."
-msgstr ""
-
-#. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__model
-msgid ""
-"OpenAI compatible backends only. Leave empty to use the backend default."
-msgstr ""
-
-#. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__openai_stream
-msgid ""
-"OpenAI compatible backends only: ask for a streamed (SSE) answer. Bytes keep"
-" flowing while the backend works, so proxies such as Cloudflare (about 100 "
-"seconds without data) do not cut long answers. The call fails when no data "
-"arrives for 30 seconds."
-msgstr ""
-
-#. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__document_mode
-msgid ""
-"OpenAI compatible backends only: how the documents users send (PDF, docx, "
-"xlsx, xls, csv, txt, md, json) reach the model. \"Send the files\": each "
-"document is sent as it is, as a file part with its own type (LiteLLM and "
-"OpenAI read PDF, Word and Excel files); Odoo converts nothing. \"Download "
-"links only\": a signed 1-hour link; use it for Hermes, which refuses file "
-"parts (HTTP 400) and whose agent can fetch the link itself. Images are "
-"always sent inline. Size limits: docs/PROTOCOL.md."
-msgstr ""
-
-#. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__endpoint_url
-msgid ""
-"OpenAI compatible: the base URL ending in /v1 (…/chat/completions is added)."
-" n8n: the full production webhook URL (a Chat Trigger: …/webhook/<id>/chat)."
-" Must be https, except localhost and *.svc.cluster.local."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -1231,7 +1196,7 @@ msgstr ""
 #. module: woow_ai_contact
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_connection.py:0
-msgid "Set the API key: OpenAI compatible connections need one."
+msgid "Set the API key: LiteLLM connections need one."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -1340,9 +1305,9 @@ msgstr ""
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__has_data_tools
 msgid ""
-"The backend can look up company data or call tools (for example Hermes with "
-"an Odoo MCP server, or an n8n workflow with database or HTTP nodes). Leave "
-"it ticked unless you checked that it has none."
+"The backend can look up company data or call tools (for example an n8n "
+"workflow with database, HTTP or MCP nodes). Leave it ticked unless you "
+"checked that it has none."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -1352,19 +1317,11 @@ msgid "The backend did not answer within %s seconds."
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__is_hermes
-msgid ""
-"The backend is a Hermes agent. Ticked automatically when the host name of an"
-" OpenAI compatible endpoint contains \"hermes\". A Hermes connection is "
-"ready only once its locked baseline is confirmed."
-msgstr ""
-
-#. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__has_memory
 msgid ""
 "The backend keeps memory across conversations or stores the transcripts (for"
-" example Hermes sessions, n8n executions). Leave it ticked unless you "
-"checked that it does neither."
+" example an n8n agent with memory, or saved n8n executions). Leave it ticked"
+" unless you checked that it does neither."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -1505,16 +1462,16 @@ msgstr ""
 #. module: woow_ai_contact
 #: model_terms:ir.actions.act_window,help:woow_ai_contact.action_woow_ai_contact
 msgid ""
-"Users chat with AI assistants in Discuss; each one uses an AI connection: an OpenAI compatible\n"
-"                backend (Hermes, LiteLLM) or an n8n webhook."
+"Users chat with AI assistants in Discuss; each one uses an AI connection: LiteLLM or an n8n\n"
+"                webhook."
 msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__allowed_group_ids
 msgid ""
 "Users in one of these groups can chat with this AI assistant. Empty: nobody "
-"can open a direct chat (the AI assistant is then only used by bridges such "
-"as Live Chat) and its bot partner stays archived."
+"can open a direct chat (the AI assistant is then only used by other modules)"
+" and its bot partner stays archived."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -1554,7 +1511,9 @@ msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_call_log__surface_type
-msgid "Where the AI assistant was used: discuss (direct chat), livechat, ..."
+msgid ""
+"Where the AI assistant was used: discuss (direct chat), or what another "
+"module reports."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -1588,7 +1547,7 @@ msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_usage_month__surface_type
-msgid "discuss (direct chats), livechat, or what the surface reports."
+msgid "discuss (direct chats), or what the surface reports."
 msgstr ""
 
 #. module: woow_ai_contact

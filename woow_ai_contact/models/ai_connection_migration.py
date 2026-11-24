@@ -123,7 +123,6 @@ class WoowAiConnectionMigration(models.Model):
             cr.execute("UPDATE woow_ai_contact SET connection_id = %s WHERE id = %s AND connection_id IS NULL",
                        (connection.id, row['id']))
             connection.invalidate_recordset()
-            connection.modified(['endpoint_url'])  # is_hermes follows the copied endpoint
             created[row['id']] = connection.id
         self.env['woow.ai.contact'].invalidate_model(['connection_id'])
         self.env.flush_all()
@@ -144,8 +143,8 @@ class WoowAiConnectionMigration(models.Model):
     def _legacy_document_mode(row, backend_type):
         """document_mode of an 18.0.1.x contact: 'file' or 'link'. 'text' (removed
         by 18.0.1.4.0) is 'link'; a database older than 18.0.1.2.0 has no such
-        column: the 18.0.1.2.0 rule (OpenAI compatible without a model, i.e.
-        Hermes: 'link', else 'file')."""
+        column: the 18.0.1.2.0 rule (OpenAI compatible without a model: 'link',
+        else 'file')."""
         mode = row['document_mode']
         if mode in ('file', 'link'):
             return mode

@@ -29,13 +29,14 @@ class WoowAiCallLog(models.Model):
     channel_id = fields.Many2one('discuss.channel', string='Conversation', ondelete='set null',
                                  index=True, readonly=True)
     surface_type = fields.Char(string='Used In', readonly=True,
-                               help='Where the AI assistant was used: discuss (direct chat), livechat, ...')
+                               help='Where the AI assistant was used: discuss (direct chat), or what another '
+                                    'module reports.')
     scope_model = fields.Char(string='Scope Model', readonly=True)
     scope_res_id = fields.Many2oneReference(string='Scope Record', model_field='scope_model', readonly=True,
                                             help='What the call is counted for (e.g. a project), when the surface '
                                                  'tells.')
     job_id = fields.Many2one('woow.ai.job', string='Job', ondelete='set null', readonly=True)
-    backend_type = fields.Selection([('openai', 'OpenAI compatible'), ('n8n', 'n8n webhook'),
+    backend_type = fields.Selection([('openai', 'LiteLLM (OpenAI compatible)'), ('n8n', 'n8n webhook'),
                                      ('push', 'Push API')], string='Backend', readonly=True)
     status = fields.Selection([
         ('ok', 'OK'),
@@ -48,7 +49,7 @@ class WoowAiCallLog(models.Model):
     duration_ms = fields.Integer(string='Duration (ms)', readonly=True)
     error = fields.Char(string='Error', readonly=True)
     prompt_tokens = fields.Integer(string='Prompt Tokens', readonly=True,
-                                   help='From the "usage" of an OpenAI compatible answer (0 when not given).')
+                                   help='From the "usage" of a LiteLLM answer (0 when not given).')
     completion_tokens = fields.Integer(string='Completion Tokens', readonly=True)
     total_tokens = fields.Integer(string='Total Tokens', readonly=True)
     request_payload = fields.Text(string='Request Content', readonly=True)

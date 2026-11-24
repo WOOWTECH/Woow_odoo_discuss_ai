@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
 """AI connections: where the brain of an AI assistant is, and how it is called.
 
-A connection holds the backend type (OpenAI compatible: LiteLLM, Hermes; or an
-n8n webhook), its URL and key, the model and the call behaviour (timeouts,
-retries, streaming, documents, files in replies, content logging). AI
-assistants (``woow.ai.contact``) are the personas; each one points to one
-connection, and several assistants may share it.
+A connection holds the backend type (LiteLLM, called with the OpenAI chat
+completions API, or an n8n webhook), its URL and key, the model and the call
+behaviour (timeouts, retries, streaming, documents, files in replies, content
+logging). AI assistants (``woow.ai.contact``) are the personas; each one
+points to one connection, and several assistants may share it. The stored
+backend key of LiteLLM stays ``openai`` (the 18.0.1.x value, kept so the
+upgrade and a rollback need no conversion).
 
 Only system administrators can read or change connections (ACL: no other
 group has access). Runtime reads go through sudo. The API key is write-only:
@@ -13,13 +15,12 @@ it lives in an SQL-only column (``api_key_secret``, not an ORM field), so no
 read, search, export or form ever returns it.
 
 Capabilities are declared by the administrator (review blocker "AI
-connections must declare capabilities"): data tools, memory, and for Hermes
-the locked baseline. They are only exposed and computed here; the surfaces
-that need them (customer-facing chats) check them.
+connections must declare capabilities"): data tools and memory. They are
+only exposed and computed here; the surfaces that need them (customer-facing
+chats) check them.
 """
 
 import logging
-from urllib.parse import urlsplit
 
 import requests
 
@@ -43,17 +44,6 @@ READINESS_OK = 'ok'
 READINESS_BLOCKED = 'blocked'
 
 
-def looks_like_hermes(backend_type, url):
-    """True for an OpenAI compatible endpoint whose host name contains "hermes"."""
-    if backend_type != 'openai':
-        return False
-    try:
-        host = (urlsplit((url or '').strip()).hostname or '').lower()
-    except ValueError:
-        return False
-    return 'hermes' in host
-
-
 class WoowAiConnection(models.Model):
     _name = 'woow.ai.connection'
     _description = 'AI Connection'
@@ -64,18 +54,18 @@ class WoowAiConnection(models.Model):
     description = fields.Text(string='Description',
                               help='For administrators: what this backend is and who runs it.')
     backend_type = fields.Selection(
-        [('openai', 'OpenAI compatible (Hermes, LiteLLM)'), ('n8n', 'n8n webhook')],
+        [('openai', 'LiteLLM (OpenAI compatible)'), ('n8n', 'n8n webhook')],
         string='Backend', required=True, default='openai',
     )
     endpoint_url = fields.Char(
         string='Endpoint URL',
-        help='OpenAI compatible: the base URL ending in /v1 (…/chat/completions is added). '
+        help='LiteLLM: the base URL ending in /v1 (…/chat/completions is added). '
              'n8n: the full production webhook URL (a Chat Trigger: …/webhook/<id>/chat). Must be https, '
              'except localhost and *.svc.cluster.local.',
     )
     api_key = fields.Char(
         string='API Key', compute='_compute_api_key', inverse='_inverse_api_key', store=False, copy=False,
-        help='OpenAI compatible (required): sent as "Authorization: Bearer". n8n (optional): the signing '
+        help='LiteLLM (required): the virtual key, sent as "Authorization: Bearer". n8n (optional): the signing '
              'secret of the X-Woow-Signature HMAC (never sent); without one requests are not signed, e.g. '
              'for a public n8n Chat Trigger. Leave empty to keep the current key; the saved key is never '
              'shown again. Changing the endpoint host or the backend type removes the saved key, so it is '
@@ -83,7 +73,7 @@ class WoowAiConnection(models.Model):
     )
     api_key_set = fields.Boolean(string='API Key Configured', compute='_compute_api_key')
     model = fields.Char(string='Model',
-                        help='OpenAI compatible backends only. Leave empty to use the backend default.')
+                        help='LiteLLM only: the LiteLLM model name. Sent only when set.')
     timeout_seconds = fields.Integer(
         string='Timeout (seconds)', default=DEFAULT_TIMEOUT,
         help='Total time allowed for one answer (5-3600 seconds). n8n: at most 90 seconds per call '
@@ -91,7 +81,7 @@ class WoowAiConnection(models.Model):
              'reply later).')
     openai_stream = fields.Boolean(
         string='Stream Replies', default=True,
-        help='OpenAI compatible backends only: ask for a streamed (SSE) answer. Bytes keep flowing while '
+        help='LiteLLM only: ask for a streamed (SSE) answer. Bytes keep flowing while '
              'the backend works, so proxies such as Cloudflare (about 100 seconds without data) do not '
              'cut long answers. The call fails when no data arrives for 30 seconds.')
     max_retries = fields.Integer(
@@ -103,12 +93,11 @@ class WoowAiConnection(models.Model):
         [('file', 'Send the files to the model'),
          ('link', 'Download links only')],
         string='Documents Users Send', default='file', required=True,
-        help='OpenAI compatible backends only: how the documents users send (PDF, docx, xlsx, xls, csv, txt, md, '
-             'json) reach the model. "Send the files": each document is sent as it is, as a file part with its '
-             'own type (LiteLLM and OpenAI read PDF, Word and Excel files); Odoo converts nothing. "Download '
-             'links only": a signed 1-hour link; use it for Hermes, which refuses file parts (HTTP 400) and '
-             'whose agent can fetch the link itself. Images are always sent inline. Size limits: '
-             'docs/PROTOCOL.md.')
+        help='LiteLLM only: how the documents users send (PDF, docx, xlsx, xls, csv, txt, md, json) reach the '
+             'model. "Send the files": each document is sent as it is, as a file part with its own type '
+             '(LiteLLM reads PDF, Word and Excel files); Odoo converts nothing. "Download links only": a signed '
+             '1-hour link instead, for a model that refuses file parts (HTTP 400); the model cannot open the '
+             'link, it only sees the file name. Images are always sent inline. Size limits: docs/PROTOCOL.md.')
     download_domains = fields.Text(
         string='Download Domains',
         help='Files linked in AI replies are downloaded and attached only from these hosts. '
@@ -124,25 +113,16 @@ class WoowAiConnection(models.Model):
     # --- Capabilities (declared by the administrator) ---
     has_data_tools = fields.Boolean(
         string='Looks Up Data or Calls Tools', default=True,
-        help='The backend can look up company data or call tools (for example Hermes with an Odoo MCP server, '
-             'or an n8n workflow with database or HTTP nodes). Leave it ticked unless you checked that it has '
-             'none.')
+        help='The backend can look up company data or call tools (for example an n8n workflow with database, '
+             'HTTP or MCP nodes). Leave it ticked unless you checked that it has none.')
     has_memory = fields.Boolean(
         string='Keeps Memory or Transcripts', default=True,
-        help='The backend keeps memory across conversations or stores the transcripts (for example Hermes '
-             'sessions, n8n executions). Leave it ticked unless you checked that it does neither.')
+        help='The backend keeps memory across conversations or stores the transcripts (for example an n8n '
+             'agent with memory, or saved n8n executions). Leave it ticked unless you checked that it does '
+             'neither.')
     customer_safe = fields.Boolean(
         string='Safe for Customers', compute='_compute_customer_safe', store=True,
         help='No data tools and no memory. Only such connections are meant for chats with customers.')
-    is_hermes = fields.Boolean(
-        string='Hermes Agent', compute='_compute_is_hermes', store=True, readonly=False,
-        help='The backend is a Hermes agent. Ticked automatically when the host name of an OpenAI compatible '
-             'endpoint contains "hermes". A Hermes connection is ready only once its locked baseline is '
-             'confirmed.')
-    hermes_locked_confirmed = fields.Boolean(
-        string='Locked Baseline Confirmed', copy=False,
-        help='I checked that this Hermes runs the locked baseline. Cleared when the endpoint host or the '
-             'backend type changes.')
     readiness = fields.Selection(
         [(READINESS_OK, 'Ready'), (READINESS_BLOCKED, 'Blocked')], string='Readiness',
         compute='_compute_readiness', search='_search_readiness',
@@ -227,15 +207,7 @@ class WoowAiConnection(models.Model):
         for connection in self:
             connection.customer_safe = not connection.has_data_tools and not connection.has_memory
 
-    @api.depends('backend_type', 'endpoint_url')
-    def _compute_is_hermes(self):
-        # only ever turned on automatically: an administrator unticks it, a URL
-        # change never unticks it (the lock check must not disappear by itself)
-        for connection in self:
-            connection.is_hermes = connection.is_hermes or looks_like_hermes(
-                connection.backend_type, connection.endpoint_url)
-
-    @api.depends('active', 'backend_type', 'endpoint_url', 'is_hermes', 'hermes_locked_confirmed', 'api_key')
+    @api.depends('active', 'backend_type', 'endpoint_url', 'api_key')
     def _compute_readiness(self):
         keys = self._get_api_keys()
         _ = self.env._
@@ -247,9 +219,7 @@ class WoowAiConnection(models.Model):
             if not (connection.endpoint_url or '').strip():
                 reasons.append(_('Set the endpoint URL.'))
             if connection.backend_type == 'openai' and not has_key:
-                reasons.append(_('Set the API key: OpenAI compatible connections need one.'))
-            if connection.is_hermes and not connection.hermes_locked_confirmed:
-                reasons.append(_('Confirm that this Hermes runs the locked baseline.'))
+                reasons.append(_('Set the API key: LiteLLM connections need one.'))
             connection.readiness = READINESS_BLOCKED if reasons else READINESS_OK
             connection.readiness_reason = '\n'.join(reasons) if reasons else _('Ready to use.')
 
@@ -261,7 +231,6 @@ class WoowAiConnection(models.Model):
             SELECT id FROM woow_ai_connection
              WHERE active AND COALESCE(btrim(endpoint_url), '') <> ''
                AND (backend_type <> 'openai' OR COALESCE(api_key_secret, '') <> '')
-               AND (NOT COALESCE(is_hermes, FALSE) OR COALESCE(hermes_locked_confirmed, FALSE))
         """)
         ready_ids = [row[0] for row in self.env.cr.fetchall()]
         wants_ready = (operator == '=') == (value == READINESS_OK)
@@ -306,21 +275,17 @@ class WoowAiConnection(models.Model):
         return False
 
     def write(self, vals):
-        drop_key = unconfirm = self.browse()
+        drop_key = self.browse()
         if {'endpoint_url', 'backend_type'} & set(vals):
             keys = self._get_api_keys()
             if not (vals.get('api_key') or '').strip():
                 # a key set while the URL was empty survives filling the URL in (migration)
                 drop_key = self.filtered(lambda c: keys.get(c.id) and c._target_changes(vals, keep_when_empty=True))
-            if 'hermes_locked_confirmed' not in vals:
-                unconfirm = self.filtered(lambda c: c.hermes_locked_confirmed and c._target_changes(vals))
         res = super().write(vals)
         for connection in drop_key:
             connection._set_api_key(False)
             _logger.warning("AI connection %s: saved API key removed because the endpoint host or the backend "
                             "type changed (user %s)", connection.id, self.env.uid)
-        if unconfirm:
-            unconfirm.write({'hermes_locked_confirmed': False})
         if 'log_payload' in vals and not vals['log_payload']:
             self.env['woow.ai.call.log'].sudo()._erase_payloads(connection_ids=self.ids)
         if {'active', 'timeout_seconds'} & set(vals):
@@ -340,8 +305,8 @@ class WoowAiConnection(models.Model):
         return self._test_connection()
 
     def _test_connection(self, contact=None):
-        """Check the backend without running the AI: openai ``GET {endpoint}/models``
-        (a chat completion would run a Hermes agent and its tools); n8n the
+        """Check the backend without running the AI: LiteLLM ``GET {endpoint}/models``
+        (a chat completion would run the model); n8n the
         ping of im_livechat_ai 18.0.1.2.0, ``{"event": "ping", "connection": …,
         "action": "loadPreviousSession", "sessionId": …}`` (plus ``contact``
         when started from an AI assistant), signed only when a signing secret

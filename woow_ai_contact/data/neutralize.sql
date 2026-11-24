@@ -7,7 +7,6 @@ BEGIN
         UPDATE woow_ai_connection
            SET endpoint_url = NULL,
                api_key_secret = NULL,
-               hermes_locked_confirmed = FALSE,
                active = FALSE;
     END IF;
 END $$;

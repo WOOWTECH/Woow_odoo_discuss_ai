@@ -221,7 +221,7 @@ class TestAiContact(AiContactCase):
     def test_endpoint_https_rule(self):
         self.assertTrue(endpoint_url_allowed('https://llm.example.com/v1'))
         self.assertTrue(endpoint_url_allowed('http://localhost:8080/v1'))
-        self.assertTrue(endpoint_url_allowed('http://hermes.ai.svc.cluster.local:8642/v1'))
+        self.assertTrue(endpoint_url_allowed('http://litellm.ai.svc.cluster.local:4000/v1'))
         self.assertFalse(endpoint_url_allowed('http://llm.example.com/v1'))
         self.assertFalse(endpoint_url_allowed('http://svc.cluster.local.evil.com/v1'))
         self.assertFalse(endpoint_url_allowed('ftp://llm.example.com'))
