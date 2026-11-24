@@ -1,9 +1,16 @@
--- AI connections: a neutralized copy never calls a real AI backend
-UPDATE woow_ai_connection
-   SET endpoint_url = NULL,
-       api_key_secret = NULL,
-       hermes_locked_confirmed = FALSE,
-       active = FALSE;
+-- AI connections: a neutralized copy never calls a real AI backend. A database still on 18.0.1.x has no
+-- connections yet (e.g. a production copy neutralized with a newer image before -u): odoo neutralize runs
+-- every installed module's file in one cursor and stops at the first error, so the table is checked first.
+DO $$
+BEGIN
+    IF to_regclass('woow_ai_connection') IS NOT NULL THEN
+        UPDATE woow_ai_connection
+           SET endpoint_url = NULL,
+               api_key_secret = NULL,
+               hermes_locked_confirmed = FALSE,
+               active = FALSE;
+    END IF;
+END $$;
 
 -- 18.0.1.8.1 backend columns kept on AI assistants for a rollback (upgraded databases only)
 DO $$

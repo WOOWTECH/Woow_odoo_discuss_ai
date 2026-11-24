@@ -348,6 +348,24 @@ class TestAiConnection(AiContactCase):
         get.assert_not_called()
         self.assertEqual(self.jobs(chat).state, 'failed')
 
+    def test_neutralize_before_the_connections_exist(self):
+        # odoo neutralize runs every installed module's file in one cursor and stops at the first error:
+        # a database still on 18.0.1.x (no woow_ai_connection table yet, e.g. a production copy
+        # neutralized with a newer image before -u) must pass
+        self.env.flush_all()
+        queries = list(neutralize.get_neutralization_queries(['woow_ai_contact']))
+        self.env.cr.execute('SAVEPOINT woow_ai_neutralize_18_0_1')
+        try:
+            self.env.cr.execute('ALTER TABLE woow_ai_connection RENAME TO woow_ai_connection_hidden')
+            self.env.cr.execute("SELECT to_regclass('woow_ai_connection')")
+            self.assertIsNone(self.env.cr.fetchone()[0])
+            for query in queries:
+                self.env.cr.execute(query)  # no "relation does not exist"
+        finally:
+            self.env.cr.execute('ROLLBACK TO SAVEPOINT woow_ai_neutralize_18_0_1')
+            self.env.invalidate_all()
+        self.assertTrue(self.connection.exists())
+
     def test_neutralize_without_legacy_columns(self):
         # a database installed on 18.0.2.0.0 has no 18.0.1.8.1 columns: the queries still run
         self.env.cr.execute("""SELECT 1 FROM information_schema.columns
