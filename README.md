@@ -30,11 +30,26 @@ core) was removed in 18.0.2.1.0; it was installed on no site.
 | `woow_ai_contact` | available | AI assistants and AI connections (n8n, LiteLLM), durable reply queue, files both ways, push API, chats listed like OdooBot's, portal `/my/ai`, monthly usage |
 | `woow_ai_contact_portal_discuss` | available (auto-installed with [woow_odoo_portal_discuss](https://github.com/WOOWTECH/woow_odoo_portal_discuss)) | One portal entry: the AI assistants become the "AI Assistants" tab of `/my/discussions`; `/my/ai` leads there |
 
+## Alignment (contract v1)
+
+The three products are configured and run the same way through one written
+contract, [docs/CONTRACT.md](docs/CONTRACT.md): connection and assistant
+fields, roles and menus, how a turn runs, the n8n and LiteLLM wire formats,
+what people see, logs and usage, `neutralize.sql`, the zh_TW glossary and the
+upgrade rules. **This release (18.0.2.2.0) implements contract v1.**
+
+The contract package is copied byte for byte into
+`woow_ai_contact/tests/contract/` (fixtures, the shared checks and
+`SHA256SUMS`; check with `cd woow_ai_contact/tests/contract && sha256sum -c
+SHA256SUMS`). `tests/test_contract.py` runs the twelve contract checks
+against this module's own code (test tag `woow_ai_contract`). Never edit the
+package here: a contract change is a new contract version.
+
 ## Features
 
 - Two layers: **AI connections** (system administrators: backend type, URL,
   write-only key, model, timeouts, retries, streaming, documents, files in
-  replies, content logging; declared capabilities and a readiness check) and
+  replies, content logging; *Safe for Customers* and a readiness check) and
   **AI assistants** (the persona: name, avatar, bot partner, system prompt,
   welcome and error messages, who may use it). Several assistants may share
   one connection; a key is rotated in one place.
@@ -66,7 +81,10 @@ core) was removed in 18.0.2.1.0; it was installed on no site.
   (never in a web worker, so web worker restarts do not cut long answers):
   one reply per conversation at a time (quick messages get one answer), up to
   4 conversations in parallel, "typing…" while the backend works, 5-minute
-  default timeout, jobs resumed after a restart. See *Server requirements*.
+  default timeout (2 minutes for n8n), jobs resumed after a restart. While an
+  assistant cannot answer (archived, or its connection not ready) no reply job
+  is created and no backend is called: the person gets one notice. See
+  *Server requirements*.
 - LiteLLM answers are streamed (SSE) by default, so long answers are not cut
   by proxies such as Cloudflare (about 100 s without data).
 - Bounded retries: only connection failures and HTTP 429/503 (0–2 times,
@@ -78,7 +96,9 @@ core) was removed in 18.0.2.1.0; it was installed on no site.
   file parts); everything else is a signed 1-hour link (`web.base.url` must
   be the public address of Odoo).
 - The model knows who it talks to: a short identity block (name, language,
-  time zone, account type; no email) in the system message.
+  time zone, account type; no email) in the system message. The name is one
+  line, brackets replaced, at most 80 characters: everybody may choose their
+  own name, so it cannot pass for an instruction.
 - Replies are markdown (tables, lists, code…) rendered to safe HTML; images and
   files from allowlisted domains, n8n base64 files and inline `data:image`
   URIs are attached.
@@ -101,7 +121,8 @@ core) was removed in 18.0.2.1.0; it was installed on no site.
   [docs/PROTOCOL.md](docs/PROTOCOL.md#surface). No module of this repository
   does; project AI and Live Chat AI have their own cores.
 - A neutralized copy of the database (`odoo-bin neutralize`) never calls a
-  real backend: the AI connections lose their URL and key and are archived.
+  real backend and takes no push: the AI connections lose their URL and key and
+  are archived, and the push keys are removed.
 - No Odoo-side tool calling: tools (for example an n8n workflow with the
   Odoo MCP client) live in the backend.
 
@@ -127,13 +148,13 @@ Discuss → Configuration (system administrators only): **AI Connections**,
 | Endpoint URL | LiteLLM: base URL ending in `/v1`. n8n: the production webhook URL (a Chat Trigger: `…/webhook/<id>/chat`). `https` only (plain `http` allowed for `localhost` and `*.svc.cluster.local`) |
 | API Key / Signing Secret | write-only; never shown again after saving. LiteLLM (required): the virtual key, sent as bearer key. n8n (optional): the HMAC signing secret (never sent); empty = requests are not signed, e.g. for a public n8n Chat Trigger. Changing the endpoint host or the backend type removes it |
 | Model | LiteLLM only, required: the LiteLLM model name (it picks the deployment); without one the connection is *Blocked* and *Test Connection* fails |
-| Timeout | default 300 s for the whole answer (n8n: at most 90 s) |
+| Timeout | the whole answer, retries included: default 300 s; a new n8n connection 120 s, n8n at most 300 s |
 | Stream Replies | LiteLLM only, default on: SSE answer, fails after 30 s without any data |
 | Retries | 0–2 (default 1), connection failures and HTTP 429/503 only |
 | Documents Users Send | LiteLLM only: `file` (default) or `link` (for a model that refuses file parts) |
 | Download Domains / Max File Size | hosts whose files in replies are attached (one per line, `*.example.com` allowed) / default 20 MB |
-| Capabilities | *Looks Up Data or Calls Tools*, *Keeps Memory or Transcripts* (both ticked by default: untick only what you checked); *Safe for Customers* = neither |
-| Readiness | *Ready* or *Blocked* with the reason: archived, no URL, no key or no model (LiteLLM). Shown on the form and searchable; direct chats do not check it |
+| Safe for Customers | LiteLLM: always (Odoo sends the conversation, never a tool). n8n: tick it after checking that the workflow looks up no company data, calls no tools and keeps no memory across conversations; it is cleared when the URL or the backend type changes. The connection form lists the assistants shared with portal customers while it is not ticked, and the assistant form warns |
+| Readiness | *Ready* or *Blocked* with the reason: archived, no URL, no key or no model (LiteLLM). Shown on the form and searchable. While a connection is *Blocked*, its assistants create no reply job and call no backend: the person gets one notice |
 | Debug | *Log Request Content* — keep off except while debugging |
 
 *Test Connection* (connection and assistant forms) checks the backend without
@@ -147,11 +168,97 @@ them with sudo.
 | Name, image, description | what users see; the bot partner follows them |
 | AI Connection | required; several assistants may share one |
 | System Prompt / History Messages | optional prompt (empty = the backend decides) / default 50 messages |
-| Welcome / Error Message | first message of a new chat / reply when the backend fails |
+| Welcome / Error Message | first message of a new chat / reply when the backend fails, or when a waiting reply is given up after 30 minutes |
 | Direct Chats in Discuss | default on. Off: no direct chat, not in "Start a conversation" nor on the portal, no push, and its bot partner stays archived. No module of this product answers with such an assistant, so it then answers nowhere |
 | Allowed Groups | who may chat with it (default Internal User only); adding Portal opens it to every portal user (the form warns); empty with nobody shared = no direct chats: the bot partner stays archived, no chat is created and nobody finds it |
 | Shared With | single users (typically portal customers) who may chat with it in addition to the groups. Added: their chat is created at once (welcome message, unread). Removed (and in no allowed group): the chat leaves their lists (history kept) and the AI only answers "You do not have permission to use this AI assistant" without calling the backend. Archiving the AI assistant is not unsharing |
 | Push API | *Generate Push Key* shows the key once |
+
+### Upgrading to 18.0.2.2.0 (contract v1)
+
+Production goes from 18.0.1.8.1 straight to 18.0.2.2.0, together with project
+AI (owner decision: 18.0.2.1.0 is never deployed alone). The 18.0.2.0.0 and
+18.0.2.1.0 steps below run first, in the same `-u`.
+
+**Before you upgrade: what can stop answering.** Run these read-only queries
+on the database and check each id:
+
+```sql
+-- 1. Active assistants whose connection is not ready (archived, no URL, LiteLLM without key or model):
+--    from 18.0.2.2.0 they answer with one notice and no backend call. On 18.0.1.8.1 the settings
+--    are still on the assistant: run the second form.
+SELECT c.id, c.name, n.id AS connection_id, n.backend_type
+  FROM woow_ai_contact c JOIN woow_ai_connection n ON n.id = c.connection_id
+ WHERE c.active AND (NOT n.active OR COALESCE(btrim(n.endpoint_url), '') = ''
+       OR (n.backend_type = 'openai' AND (COALESCE(n.api_key_secret, '') = '' OR COALESCE(btrim(n.model), '') = '')));
+SELECT id, name, backend_type FROM woow_ai_contact
+ WHERE active AND (COALESCE(btrim(endpoint_url), '') = ''
+       OR (COALESCE(backend_type, 'openai') = 'openai'
+           AND (COALESCE(api_key_secret, '') = '' OR COALESCE(btrim(model), '') = '')));   -- 18.0.1.8.1
+-- 2. n8n timeouts above 90 s (they become 90 s: the wait 18.0.2.1.0 and older applied anyway)
+SELECT id, name, timeout_seconds FROM woow_ai_connection WHERE backend_type = 'n8n' AND timeout_seconds > 90;
+```
+
+Fill in the model (LiteLLM picks the deployment by its name) or the key, or
+archive such assistants, before the upgrade.
+
+Order: take a snapshot of the database and the filestore; stop web and cron;
+run `odoo -d <db> -u woow_ai_contact --stop-after-init` once with the new
+image (both modules of this repository from the same commit); start web and
+cron. Then read the upgrade log's INFO lines `woow_ai_contact 18.0.2.2.0:`
+(ids and counts only): the LiteLLM connections marked safe for customers, the
+n8n timeouts set to 90 s (with the longest timeout before and after: the
+dispatcher's time budget follows it), the assistants on a connection that is
+not ready, the translations reloaded.
+
+What changes:
+
+- **Safe for Customers** (contract "F4"): a LiteLLM connection is always safe
+  for customers; an n8n connection only once an administrator ticks it, and
+  the tick is cleared when the workflow URL or the backend type changes. The
+  18.0.2.0.0 boxes *Looks Up Data or Calls Tools* and *Keeps Memory or
+  Transcripts* decide nothing any more; they are hidden and kept one version
+  (their columns) for a rollback.
+- **Readiness gate**: an assistant whose connection is not ready gets no reply
+  job and no backend call; the person gets one notice per blocked period (a
+  notification, never read as history), cleared when the AI answers again.
+  18.0.2.1.0 called the backend anyway and posted the error message each time.
+  The archived-assistant note is a notification too.
+- A reply that waited more than 30 minutes is given up with the error message
+  (it was dropped silently), unless a newer message already took over.
+- n8n: a new connection waits 120 s, at most 300 s (was a fixed 90 s cap);
+  stored values above 90 s become 90 s, so no effective wait changes.
+- LiteLLM metadata never carries the email any more. The n8n body and the ping
+  add `assistant` (the same value as `contact`, kept for existing workflows).
+- The identity name is printed as one line (see *Features*). Call logs, job
+  errors and the server log keep the type of an unexpected exception, never its
+  text (it may hold a key or an upstream answer).
+- Files in replies: all the files of one answer share 45 s and 100 MB, every
+  download has a deadline, and any download failure leaves the link. Quotes and
+  lists nested deeper than 8 levels render flat; links with a backslash or
+  userinfo (`user@host`) stay plain text.
+- With project AI on the same database, each AI dispatcher counts the other
+  one (see *Server requirements*).
+- AI Usage: total tokens are stored (sortable, summed in groups); pushes are
+  counted too, once committed.
+- Menus: AI Connections now comes before AI Assistants.
+- Translations: the upgrade reloads this module's zh_TW translations over the
+  old ones, as 18.0.2.1.0 does (後端網址, 未就緒, 歡迎訊息...). A translation an
+  administrator changed for this module's records is replaced.
+- `neutralize.sql` also resets *Safe for Customers* (LiteLLM only) and removes
+  the push keys; *Direct Chats in Discuss* stays as it is.
+- Uninstalling the module drops its tables: connections and their keys, jobs,
+  call logs and usage.
+
+Rollback: production's previous version is 18.0.1.8.1. Stop web and cron,
+switch to the image with 18.0.1.8.1 (every AI module installed on the site in
+it), run `-u woow_ai_contact` with it, start web and cron; the 18.0.1.8.1
+caveats of the 18.0.2.1.0 section below apply (settings kept on the
+assistants, assistants created after the upgrade, *Direct Chats in Discuss*,
+a second upgrade). Back on 18.0.2.1.0 (another site): *Safe for Customers* is
+computed again from the two boxes but keeps its stored values until they
+change (18.0.2.1.0 only shows it); n8n timeouts stay at most 90 s there anyway.
+A stored total-token column is left in place and refreshed by the next upgrade.
 
 ### Upgrading to 18.0.2.1.0 (n8n and LiteLLM only)
 
@@ -313,6 +420,23 @@ tab, *Reply Processing*) shows the mode in use.
   `thread`; `woow_ai_contact.max_concurrency` (default 4, at most 16; also
   limited by free database connections of the cron process).
 
+#### Cron workers next to project AI
+
+Project AI (`woow_ai_task`) has its own priority-1 dispatcher cron. Each AI
+dispatcher keeps one cron worker for its pass: up to its window, plus the
+longest connection timeout, plus 60 s.
+
+- Plan one cron thread per AI dispatcher plus one for every other cron:
+  `max_cron_threads` >= 3 with both modules on one database (woow_prod).
+- When the AI dispatchers are as many as the cron threads (for example 2 and
+  2), both use short passes (a 60 s window, a 5 s wait), so the other crons get
+  a turn between passes.
+- With a single cron thread, `limit_time_real_cron` must cover both passes:
+  otherwise replies run in thread mode (the assistant form says so).
+- A threaded cron process needs `db_maxconn` >= both modules' concurrency + 6.
+- Live Chat AI runs its replies in web threads (its cron only recovers lost
+  jobs): it is not counted.
+
 ### LiteLLM
 
 AI connection: Backend *LiteLLM (OpenAI compatible)*, Endpoint URL
@@ -324,15 +448,14 @@ LiteLLM model name. Keep *Stream Replies* on. *Documents Users Send*: `file`
 (LiteLLM passes PDF, Word and Excel files to models that read them), `link`
 for a model that refuses file parts. Neither `user` nor `metadata` is part
 of the model's prompt: the identity reaches the model through the system
-message.
-A plain LiteLLM model has no tools and no memory: untick both capabilities to
-make the connection safe for customers.
+message. The metadata never carries the email.
+A LiteLLM connection is always safe for customers: Odoo never sends tools.
 
 ### n8n
 
-The n8n request and answers are the same as `im_livechat_ai` 18.0.1.2.0
-(Live Chat AI), so one workflow works with both products. **Existing Chat
-Trigger workflow**
+The n8n request and answers follow contract v1, like project AI and Live Chat
+AI, so one workflow can serve the three products (it reads `assistant` and
+`surface`). **Existing Chat Trigger workflow**
 (public hosted chat, e.g. the smart-home advisor): AI connection Endpoint URL
 `https://<n8n>/webhook/<webhookId>/chat`, Signing Secret empty, then *Test
 Connection* (HTTP 200). Odoo sends the Chat Trigger fields `action`,
@@ -349,8 +472,9 @@ secret in Signing Secret. The body's `surface` says where the assistant is
 used (route several places in one workflow with it).
 Odoo sends no `Authorization` header: with a secret, every call is authenticated only by
 `X-Woow-Timestamp` + `X-Woow-Signature` (HMAC-SHA256 over the exact body bytes,
-300 s window). Calls through Cloudflare are cut after about 100 s: answer
-`{"skip": true}` quickly and reply with the push API for long workflows.
+300 s window). A proxy such as Cloudflare may cut a call that sends no data
+for about 100 s: for long workflows use an in-cluster URL, or answer
+`{"skip": true}` quickly and reply with the push API.
 
 ## Protocol
 
@@ -374,6 +498,15 @@ Design notes (Traditional Chinese): [docs/DESIGN.md](docs/DESIGN.md).
   from the content (HTML, SVG, XML and scripts become
   `application/octet-stream`).
 - The n8n signing secret never leaves Odoo; the push key is stored hashed.
+- LiteLLM never receives the email (neither in the metadata nor in the system
+  message). The person's name reaches the model as one cleaned line, inside the
+  identity block.
+- Keys, headers, upstream answers and exception texts never appear in call
+  logs, job errors, notifications or the server log (contract v1, checked by
+  `test_contract`).
+- Chats with portal customers are meant to use connections *Safe for
+  Customers*: the forms warn while an assistant shared with them uses one that
+  is not.
 
 ## License
 

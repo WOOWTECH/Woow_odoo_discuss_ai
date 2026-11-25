@@ -36,6 +36,22 @@ Odoo 18 的 discuss AI。讓內部用戶與 portal 用戶在 Discuss 裡和「AI
 
 ## 資料模型（woow_ai_contact）
 
+### 18.0.2.2.0：對齊三產品合約 v1（2026-11-25）
+
+三個 AI 產品（Discuss AI、專案 AI、Live Chat AI）各有自己的核心，靠同一份合約 [CONTRACT.md](CONTRACT.md) 對齊設定方式與運作方式；合約套件（測試資料、共用檢查、`SHA256SUMS`）一字不差地放在 `woow_ai_contact/tests/contract/`，`tests/test_contract.py` 用本模組的程式跑 12 項檢查。這一版的改動（ALIGNMENT §5.2，含 PLAN-round3 的修正）：
+
+- **可給客戶使用（F4）**：`customer_safe` 從「沒有查資料工具且沒有記憶」的 stored compute 改成一般的 stored Boolean，規則照專案 AI：LiteLLM 一律 True（限制條件、create、write、copy、表單 onchange 都強制），n8n 預設 False、要系統管理員勾，換網址或後端類型時清除。`has_data_tools`、`has_memory` 保留一版（隱藏、不再使用）：現在刪掉會丟掉欄位，回滾到 2.1.0 時又會以預設勾選重建。升級時 LiteLLM 連線改成 True，n8n 保留原值。連線表單在還沒勾選時列出分享給 portal 客戶的助理，助理表單也警告。
+- **上線檢查會擋（合約 3.5 第 2 步）**：連線未就緒的助理不建立回覆工作、不呼叫後端，每段無法回覆的期間只發一次通知訊息（`message_type='notification'`，歷史不讀），再次排入回覆時清掉 `woow_ai_inactive_notice_sent`。助理封存、沒開私訊的提示也改成通知訊息（原本是機器人留言，會進歷史）。升級在 log 列出連線未就緒的有效助理。
+- **太舊的回覆**：超過 30 分鐘的工作先看是否已不需要回答（`_skip_reply`，例如有較新的訊息），否則送錯誤訊息（照專案 AI；原本默默丟掉）。
+- **兩個產品的回覆排程互相計算**：`_active_dispatchers` 算 `woow.ai.job` 與 `woow.project.ai.job` 的有效排程；cron 執行緒和排程一樣多時兩邊都改短趟，只有一個 cron 執行緒時要容得下兩邊的一趟。Live Chat AI 在網頁執行緒回覆，不算。
+- **n8n 逾時**：一次回答最多 300 秒（原 90 秒），新連線預設 120 秒（create 與 onchange；改回 LiteLLM 時 120 變回 300）。升級把超過 90 秒的 n8n 連線改成 90 秒，實際等待不變，並記錄改前改後的最長逾時（排程每趟的時間跟著它）。
+- **請求格式**：LiteLLM metadata 不含任何帶 email 的鍵；n8n body 與 ping 加 `assistant`（`contact` 保留，值相同）。身分區塊的名字用歷史名字的規則（`one_line_name`：一行、方括號換成圓括號、最多 80 字）。
+- **錯誤文字**：非預期例外在呼叫紀錄、工作錯誤只記類型，伺服器 log 記類型與程式位置（traceback 的 frame），不記例外內容（可能含金鑰或後端回應）。
+- **穩健性（從專案 AI 移植）**：Markdown 引用與清單超過 8 層攤平；含反斜線或 userinfo 的 http(s) 連結不成為連結，下載白名單 `url_allowed` 也一樣；下載有截止時間（逾時把 socket 關掉），任何失敗都變成 `DownloadRefused`；同一個回答的所有檔案共用 45 秒與 100 MB；Markdown 轉換失敗時以跳脫後的純文字貼出。
+- **用量**：`total_tokens` 改成 stored，由 upsert 一起寫（升級補值）；推送在提交後另開 READ COMMITTED cursor 計入。
+- **neutralize.sql**：另外重設 `customer_safe = (backend_type = 'openai')`、清掉推送金鑰，每個敘述都包在 `to_regclass`／`information_schema` 檢查裡；「可以在 Discuss 私訊」保持原樣。
+- **用詞與選單**：後端網址、`<strong>未就緒：</strong>`、歡迎訊息；選單順序 AI 連線、AI 助理、回覆工作、呼叫紀錄、AI 用量。升級照 2.1.0 的做法重新載入本模組翻譯。
+
 ### 18.0.2.1.0：只接 n8n 與 LiteLLM（2026-11-24 定案）
 
 - **Hermes 拿掉**：`woow.ai.connection` 的 `is_hermes`、`hermes_locked_confirmed` 連同計算、上線檢查原因、`_search_readiness` 條件、換主機／類型時取消確認、表單「能力」分頁右欄、neutralize 那一行一起刪除。上線檢查只剩「已封存、沒網址、LiteLLM 沒金鑰」（其他連線本來就是這樣），再加下面的「LiteLLM 沒模型」。
@@ -65,8 +81,8 @@ Odoo 18 的 discuss AI。讓內部用戶與 portal 用戶在 Discuss 裡和「AI
 | `backend_type`、`endpoint_url`、`api_key`／`api_key_set` | 從聯絡人搬來，規則不變：https（http 只給 localhost、`*.svc.cluster.local`）；金鑰只寫不讀，存在只用 SQL 存取的 `woow_ai_connection.api_key_secret`；換主機／類型（同一次寫入沒給新金鑰）自動清除 |
 | `model`、`timeout_seconds`、`max_retries`、`openai_stream`、`document_mode`、`log_payload` | 從聯絡人搬來，預設與範圍不變 |
 | `download_domains`、`max_download_mb` | **放在連線**：規則是「怎麼呼叫後端、怎麼處理它的回應」屬於連線，「人格與誰能用」屬於助理。回覆裡的檔案來自後端自己的檔案主機（推送 API 的檔案也是），所以白名單跟著連線 |
-| `has_data_tools`、`has_memory` | 管理員宣告的能力，**預設都勾**（沒宣告就當成不安全：fail closed）；升級建立的連線也是預設值，要管理員確認後取消 |
-| `customer_safe` | stored compute ＝ 沒有查資料工具且沒有記憶 |
+| `has_data_tools`、`has_memory` | 18.0.2.0.0～18.0.2.1.0：管理員宣告的能力，預設都勾。18.0.2.2.0 起不再使用（隱藏，保留一版） |
+| `customer_safe` | 18.0.2.0.0～18.0.2.1.0：stored compute ＝ 沒有查資料工具且沒有記憶。18.0.2.2.0 起是一般欄位：LiteLLM 一律 True，n8n 由管理員勾選（見上面 18.0.2.2.0） |
 | `readiness`、`readiness_reason` | 非 stored compute（有 `_search_readiness` 可下 domain）：`blocked` ＝ 已封存、沒網址、LiteLLM（`openai`）沒金鑰（18.0.2.1.0 起再加：沒模型）；否則 `ok`。只顯示與計算，私訊不擋 |
 
 「測試連線」沿用原邏輯（openai `GET /models`、n8n ping），連線表單與助理表單都有；從助理表單按時 ping 帶 `contact`（與 18.0.1.x 相同）＋ `connection`。
