@@ -17,3 +17,4 @@ from . import test_surface
 from . import test_upgrade_cleanup
 from . import test_upgrade_split
 from . import test_upgrade_hermes
+from . import test_contract
