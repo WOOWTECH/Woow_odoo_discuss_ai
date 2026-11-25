@@ -30,19 +30,20 @@ core) was removed in 18.0.2.1.0; it was installed on no site.
 | `woow_ai_contact` | available | AI assistants and AI connections (n8n, LiteLLM), durable reply queue, files both ways, push API, chats listed like OdooBot's, portal `/my/ai`, monthly usage |
 | `woow_ai_contact_portal_discuss` | available (auto-installed with [woow_odoo_portal_discuss](https://github.com/WOOWTECH/woow_odoo_portal_discuss)) | One portal entry: the AI assistants become the "AI Assistants" tab of `/my/discussions`; `/my/ai` leads there |
 
-## Alignment (contract v1)
+## Alignment (contract v1.1)
 
 The three products are configured and run the same way through one written
 contract, [docs/CONTRACT.md](docs/CONTRACT.md): connection and assistant
 fields, roles and menus, how a turn runs, the n8n and LiteLLM wire formats,
 what people see, logs and usage, `neutralize.sql`, the zh_TW glossary and the
-upgrade rules. **This release (18.0.2.2.0) implements contract v1.**
+upgrade rules. **This release (18.0.2.2.0) implements contract v1.1.**
 
 The contract package is copied byte for byte into
-`woow_ai_contact/tests/contract/` (fixtures, the shared checks and
-`SHA256SUMS`; check with `cd woow_ai_contact/tests/contract && sha256sum -c
-SHA256SUMS`). `tests/test_contract.py` runs the twelve contract checks
-against this module's own code (test tag `woow_ai_contract`). Never edit the
+`woow_ai_contact/tests/contract/` (fixtures, the shared checks, `SHA256SUMS`
+and `READY`; check with `cd woow_ai_contact/tests/contract && sha256sum -c
+SHA256SUMS`). `tests/test_contract.py` runs the thirteen contract checks
+against this module's own code (test tag `woow_ai_contract`; run it at the
+default or info log level). Never edit the
 package here: a contract change is a new contract version.
 
 ## Features
@@ -175,7 +176,7 @@ them with sudo.
 | Shared With | single users (typically portal customers) who may chat with it in addition to the groups. Added: their chat is created at once (welcome message, unread). Removed (and in no allowed group): the chat leaves their lists (history kept) and the AI only answers "You do not have permission to use this AI assistant" without calling the backend. Archiving the AI assistant is not unsharing |
 | Push API | *Generate Push Key* shows the key once |
 
-### Upgrading to 18.0.2.2.0 (contract v1)
+### Upgrading to 18.0.2.2.0 (contract v1.1)
 
 Production goes from 18.0.1.8.1 straight to 18.0.2.2.0, together with project
 AI (18.0.2.1.0 is not deployed on its own). The 18.0.2.0.0 and 18.0.2.1.0
@@ -520,7 +521,7 @@ A LiteLLM connection is always safe for customers: Odoo never sends tools.
 
 ### n8n
 
-The n8n request and answers follow contract v1, like project AI and Live Chat
+The n8n request and answers follow contract v1.1, like project AI and Live Chat
 AI, so one workflow can serve the three products (it reads `assistant` and
 `surface`). **Existing Chat Trigger workflow**
 (public hosted chat, e.g. the smart-home advisor): AI connection Endpoint URL

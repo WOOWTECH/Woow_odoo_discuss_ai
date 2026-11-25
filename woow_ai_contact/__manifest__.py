@@ -16,7 +16,7 @@ and call settings (system administrators only).
 
 This is the discuss AI product. Project AI (woow_ai_task) and Live Chat AI
 (im_livechat_ai) are separate products with their own runtime; the three
-follow one contract (docs/CONTRACT.md, version 1).
+follow one contract (docs/CONTRACT.md, version 1.1).
 
 * AI connections: backend type (LiteLLM or n8n), URL, write-only key, model,
   timeouts, retries, streaming, documents; Safe for Customers (always for

@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Contract v1 (docs/CONTRACT.md): the shared checks of tests/contract/harness.py, run against this
+"""Contract v1.1 (docs/CONTRACT.md): the shared checks of tests/contract/harness.py, run against this
 module's own code. tests/contract/ is copied byte for byte from the contract package: never edit it here.
 """
 
+import base64
 import itertools
 
 from odoo import Command
@@ -27,6 +28,8 @@ class TestContract(ContractChecks, AiContactCase):
     contract_streams = True
     contract_identity_block = True
     contract_link_policy = 'any_host'
+    contract_speaker_label = False  # a direct chat has one person: the text goes as typed
+    contract_events = False  # the core records no conversation events
     contract_person_has_email = True
 
     # --- adapter ---
@@ -71,7 +74,15 @@ class TestContract(ContractChecks, AiContactCase):
                     tokens=(log.prompt_tokens, log.completion_tokens, log.total_tokens) if log else (0, 0, 0))
 
     def contract_turn(self, spec):
-        _connection, _contact, user, channel = self._contract_setup(spec)
+        _connection, contact, user, channel = self._contract_setup(spec)
+        if spec.get('history'):
+            earlier = spec['history']
+            file = earlier['attachment']
+            attachment = self.attachment(channel, user, name=file['name'], raw=base64.b64decode(file['base64']),
+                                         mimetype=file['mimetype'])
+            channel.with_user(user).message_post(body=earlier['user_text'], message_type='comment',
+                                                 subtype_xmlid='mail.mt_comment', attachment_ids=attachment.ids)
+            contact._post_text(channel, earlier['assistant_text'])
         self._contract_post(channel, user, spec['text'])
         jobs = self.env['woow.ai.job'].search([('channel_id', '=', channel.id)], order='id')
         for job in jobs:
@@ -152,6 +163,12 @@ class TestContract(ContractChecks, AiContactCase):
     def contract_gate_post(self, handle, text):
         self._contract_post(handle['channel'], handle['user'], text)
 
+    def contract_gate_run(self, handle):
+        jobs = self.env['woow.ai.job'].search([('channel_id', '=', handle['channel'].id), ('state', '=', 'pending')])
+        for job in jobs:
+            job._run_job(commit=False)
+        self.env.invalidate_all()
+
     def contract_gate_state(self, handle):
         channel = handle['channel']
         notices = self.env['mail.message'].search([
@@ -160,7 +177,7 @@ class TestContract(ContractChecks, AiContactCase):
         return {'jobs': self.env['woow.ai.job'].search_count([('channel_id', '=', channel.id)]),
                 'notices': notices.mapped('message_type')}
 
-    # --- the twelve checks (Odoo collects only the test methods a class defines itself) ---
+    # --- the thirteen checks (Odoo collects only the test methods a class defines itself) ---
 
     def test_contract_01_answers(self):
         self.contract_check_01_answers()
@@ -197,3 +214,6 @@ class TestContract(ContractChecks, AiContactCase):
 
     def test_contract_12_identity_block(self):
         self.contract_check_12_identity_block()
+
+    def test_contract_13_connections(self):
+        self.contract_check_13_connections()

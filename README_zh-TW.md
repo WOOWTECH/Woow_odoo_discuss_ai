@@ -24,11 +24,11 @@ Odoo 18 的 **discuss AI** 模組：讓內部用戶與 portal 用戶在 Discuss 
 | `woow_ai_contact` | 可用 | AI 助理與 AI 連線（n8n、LiteLLM）、回覆佇列、雙向檔案、推送 API、像 OdooBot 一樣自動出現在聊天清單、portal `/my/ai`、每月用量 |
 | `woow_ai_contact_portal_discuss` | 可用（有 [woow_odoo_portal_discuss](https://github.com/WOOWTECH/woow_odoo_portal_discuss) 時自動安裝） | portal 單一入口：AI 助理變成 `/my/discussions` 的「AI 助理」分頁，`/my/ai` 轉到那裡 |
 
-## 對齊（合約 v1）
+## 對齊（合約 v1.1）
 
-三個產品靠同一份書面合約 [docs/CONTRACT.md](docs/CONTRACT.md) 維持一致的設定方式與運作方式：連線與助理的欄位、角色與選單、一則訊息怎麼處理、n8n 與 LiteLLM 的請求格式、使用者看到什麼、紀錄與用量、`neutralize.sql`、繁中用詞、升級規則。**這一版（18.0.2.2.0）實作合約 v1。**
+三個產品靠同一份書面合約 [docs/CONTRACT.md](docs/CONTRACT.md) 維持一致的設定方式與運作方式：連線與助理的欄位、角色與選單、一則訊息怎麼處理、n8n 與 LiteLLM 的請求格式、使用者看到什麼、紀錄與用量、`neutralize.sql`、繁中用詞、升級規則。**這一版（18.0.2.2.0）實作合約 v1.1。**
 
-合約套件一字不差地放在 `woow_ai_contact/tests/contract/`（測試資料、共用檢查與 `SHA256SUMS`；用 `cd woow_ai_contact/tests/contract && sha256sum -c SHA256SUMS` 核對）。`tests/test_contract.py` 用本模組自己的程式跑合約的 12 項檢查（測試標籤 `woow_ai_contract`）。不要在這裡改合約套件：合約要改就出新的合約版本。
+合約套件一字不差地放在 `woow_ai_contact/tests/contract/`（測試資料、共用檢查、`SHA256SUMS` 與 `READY`；用 `cd woow_ai_contact/tests/contract && sha256sum -c SHA256SUMS` 核對）。`tests/test_contract.py` 用本模組自己的程式跑合約的 13 項檢查（測試標籤 `woow_ai_contract`；請用預設或 info 的 log 等級執行）。不要在這裡改合約套件：合約要改就出新的合約版本。
 
 ## 安裝
 
@@ -65,7 +65,7 @@ Odoo 18 的 **discuss AI** 模組：讓內部用戶與 portal 用戶在 Discuss 
 - **分享給**（存取分頁）：逐一挑選可以使用的使用者，通常是 portal 客戶。加入後對方立刻有這個私訊（附歡迎訊息、算未讀），在後台討論或 portal 討論區直接看得到；移除後（且不在允許的群組裡）私訊從對方清單移除（保留紀錄），對方再傳訊息 AI 只回「您沒有使用這個 AI 助理的權限」、不呼叫後端，portal 也不再列出。封存 AI 助理不算取消分享（對話保留、回封存通知）。
 - **推送 API**：按「產生推送金鑰」，金鑰只顯示一次（只存雜湊）。
 
-### 升級到 18.0.2.2.0（合約 v1）
+### 升級到 18.0.2.2.0（合約 v1.1）
 
 正式站從 18.0.1.8.1 直接升到 18.0.2.2.0，和專案 AI 同一次換版（18.0.2.1.0 不會單獨上線）。下面 18.0.2.0.0、18.0.2.1.0 的步驟會在同一次 `-u` 裡先跑。
 
@@ -194,7 +194,7 @@ SELECT DISTINCT c.id, c.name, c.backend_type
 AI 連線：後端選「LiteLLM（OpenAI 相容）」，後端網址 `https://<LiteLLM 主機>/v1`（或叢集內完整的 `http://<service>.<namespace>.svc.cluster.local:<port>/v1`，短服務名不接受），API 金鑰填 LiteLLM virtual key（建議限制可用模型；ChatGPT 訂閱池在 LiteLLM 記成 $0，預算擋不住，要用 rpm／tpm 上限），模型填 LiteLLM 模型名稱，串流保持開啟。文件預設「把檔案送給模型」（LiteLLM 會把 PDF、Word、Excel 交給讀得懂的模型），模型不收檔案時選「只給下載連結」。`user`／`metadata` 不會進到模型的提示詞（metadata 也不含 email），使用者身分（姓名、語言、時區、內部或 portal，不含 email）放在 system 訊息裡讓模型看得到。LiteLLM 連線一律可給客戶使用：Odoo 從不送工具。
 
 ### n8n
-n8n 的請求與回覆格式照合約 v1，和專案 AI、Live Chat AI 相同，同一個工作流程三個產品都能用（看 `assistant` 與 `surface` 分辨）。
+n8n 的請求與回覆格式照合約 v1.1，和專案 AI、Live Chat AI 相同，同一個工作流程三個產品都能用（看 `assistant` 與 `surface` 分辨）。
 
 **既有的 Chat Trigger（託管聊天）工作流程**（公開聊天，例如智居顧問）：AI 連線的後端網址填 `https://<n8n>/webhook/<webhookId>/chat`、簽章金鑰留空，按「測試連線」（HTTP 200）即可。Odoo 會帶 Chat Trigger 讀的 `action`、`sessionId`、`chatInput`，agent 回的 `{"output": "..."}` 發成一則訊息（markdown 連結與粗體會顯示）。限制：這種流程用 `sessionId` 自己記憶、不看 Odoo 送的歷史、提示詞與事件，也無法驗證請求來自 Odoo。使用者的圖片／檔案在 `message.attachments`（1 小時簽名網址），流程要用的話自己加 HTTP Request 節點下載。細節見 [docs/PROTOCOL.md](docs/PROTOCOL.md#n8n-chat-trigger-hosted-chat-workflows)。
 

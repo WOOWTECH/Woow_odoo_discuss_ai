@@ -36,9 +36,9 @@ Odoo 18 的 discuss AI。讓內部用戶與 portal 用戶在 Discuss 裡和「AI
 
 ## 資料模型（woow_ai_contact）
 
-### 18.0.2.2.0：對齊三產品合約 v1（2026-11-25）
+### 18.0.2.2.0：對齊三產品合約 v1.1（2026-11-25）
 
-三個 AI 產品（Discuss AI、專案 AI、Live Chat AI）各有自己的核心，靠同一份合約 [CONTRACT.md](CONTRACT.md) 對齊設定方式與運作方式；合約套件（測試資料、共用檢查、`SHA256SUMS`）一字不差地放在 `woow_ai_contact/tests/contract/`，`tests/test_contract.py` 用本模組的程式跑 12 項檢查。這一版的改動：
+三個 AI 產品（Discuss AI、專案 AI、Live Chat AI）各有自己的核心，靠同一份合約 [CONTRACT.md](CONTRACT.md) 對齊設定方式與運作方式；合約套件（測試資料、共用檢查、`SHA256SUMS`、`READY`）一字不差地放在 `woow_ai_contact/tests/contract/`，`tests/test_contract.py` 用本模組的程式跑 13 項檢查（合約 v1.1：v1 的規則不變，補上 v1 只寫在測試資料裡的規則、發話者標籤、執行時再查一次，檢查證明得更多）。這一版的改動：
 
 - **可給客戶使用（F4）**：`customer_safe` 從「沒有查資料工具且沒有記憶」的 stored compute 改成一般的 stored Boolean，規則照專案 AI：LiteLLM 一律 True（限制條件、create、write、copy、表單 onchange 都強制），n8n 預設 False、要系統管理員勾，換網址或後端類型時清除。`has_data_tools`、`has_memory` 保留一版（隱藏、不再使用）：現在刪掉會丟掉欄位，回滾到 2.1.0 時又會以預設勾選重建。升級時 LiteLLM 連線改成 True，n8n 保留原值。連線表單在還沒勾選時列出分享給 portal 客戶的助理，助理表單也警告。
 - **portal 客戶只走可給客戶使用的連線（獨立的 commit）**：portal 客戶（`account_user`：夥伴的有效使用者裡先取內部使用者，那個帳號是 portal）傳訊息時，連線沒勾「可給客戶使用」就只發一次通知「這個 AI 助理目前沒有開放給客戶使用。」、不建立工作；條件在 `_woow_ai_blocked_reason`，所以工作執行時與貼出回答前也會再查（排隊中被取消勾選就不呼叫、不貼）。推送給 portal 用戶回 403 `not_customer_safe`。升級先把已分享給 portal 客戶（允許網站入口群組，或分享給 portal 用戶，且開放私訊）的有效助理所用的 n8n 連線勾起來，log 列出編號，並設 `customer_safe_by_upgrade`：表單顯示「由升級勾選」與「確認」按鈕、清單有篩選，系統管理員確認或改了勾選就清掉。回滾後再升級只處理那次升級自己建的連線。內部同事不受影響；LiteLLM 一律可以。

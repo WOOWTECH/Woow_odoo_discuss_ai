@@ -2,7 +2,7 @@
 
 How `woow_ai_contact` (discuss AI) talks to an AI backend, and how a backend
 talks back (push API). AI connections support two backends: LiteLLM and n8n.
-The wire formats follow the cross-product contract v1
+The wire formats follow the cross-product contract v1.1
 ([CONTRACT.md](CONTRACT.md), sections 3.6 and 3.7), like project AI and Live
 Chat AI; this file adds Discuss AI's details.
 Everything below uses placeholders: `odoo.example.com`, `llm.example.com`,
