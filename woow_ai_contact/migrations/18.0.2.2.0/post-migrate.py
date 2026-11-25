@@ -13,12 +13,13 @@ What the upgrade changes in the data, each step logged (INFO, ids and counts onl
   Stored values above 90 become 90, so no effective wait changes. The longest
   timeout of the active connections (the dispatcher's time budget follows it)
   is logged before and after.
-- Portal customers get answers only through connections safe for customers
-  (owner answer N3 A). So that nothing in use stops, the n8n connections of
-  active AI assistants shared with portal customers (the Portal group is
-  allowed, or a portal user is under Shared With, with direct chats on) are
-  ticked safe for customers first; their ids are logged for an administrator
-  to check the workflows.
+- Portal customers get answers only through connections safe for customers.
+  So that nothing in use stops, the n8n connections of active AI assistants
+  shared with portal customers (the Portal group is allowed, or a portal user
+  is under Shared With, with direct chats on) are ticked safe for customers
+  first; their ids are logged, and their forms say "ticked by the upgrade"
+  (list filter "Ticked by the Upgrade") until an administrator checks the
+  workflow and confirms or unticks it.
 - Monthly usage: ``total_tokens`` becomes a stored column; the rows of before
   (and rows a rollback to 18.0.2.1.0 counted on) get prompt + completion tokens.
 - Active AI assistants whose connection is not ready (archived, no endpoint
@@ -88,11 +89,15 @@ def set_litellm_customer_safe(cr):
 
 def tick_portal_shared_n8n(env):
     """Tick "Safe for Customers" on the n8n connections of the active AI assistants that portal customers
-    chat with today (owner answer N3 A: nothing in use stops). Returns the connection ids ticked."""
+    chat with today, so that nothing in use stops, among the connections this run settles
+    (connections_to_settle). Each is marked ticked by the upgrade (customer_safe_by_upgrade), shown on its
+    form until an administrator checks the workflow. Returns the connection ids ticked."""
+    scope = connections_to_settle(env.cr)
     contacts = env['woow.ai.contact'].search([('discuss_direct_chat', '=', True)]).filtered('portal_shared')
-    connections = contacts.connection_id.filtered(lambda c: c.backend_type == 'n8n' and not c.customer_safe)
+    connections = contacts.connection_id.filtered(
+        lambda c: c.backend_type == 'n8n' and not c.customer_safe and (scope is None or c.id in scope))
     if connections:
-        connections.write({'customer_safe': True})
+        connections.write({'customer_safe': True, 'customer_safe_by_upgrade': True})
     return sorted(connections.ids)
 
 
@@ -135,7 +140,8 @@ def migrate(cr, version):
     _logger.info("woow_ai_contact 18.0.2.2.0: portal customers now get answers only through connections safe for "
                  "customers; %s n8n connection(s) used by assistants shared with portal customers were ticked safe "
                  "for customers so they keep answering. Check these workflows (no company data, no tools, no memory "
-                 "across conversations): %s", len(ticked), ticked)
+                 "across conversations): %s; their forms say so until confirmed (filter 'Ticked by the Upgrade')",
+                 len(ticked), ticked)
     clamped = clamp_n8n_timeouts(cr)
     _logger.info("woow_ai_contact 18.0.2.2.0: %s n8n connection(s) had a timeout above 90 s, set to 90 s (the "
                  "effective wait until now): %s; longest timeout of the active connections: %s s before, %s s "

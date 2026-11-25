@@ -180,8 +180,9 @@ channels have several people (another module's) uses three hooks of
   unless a newer message already took over.
 - A queued reply checks the conditions below again when it runs and once more
   before it posts the answer, so a change made meanwhile (the connection no
-  longer ready, the assistant moved to another connection, the person no
-  longer allowed) stops it: no call, or no answer.
+  longer ready, or for a customer no longer safe for customers, for example
+  because its URL changed; the assistant moved to another connection; the
+  person no longer allowed) stops it: no call, or no answer.
 - **No call while the AI cannot answer.** When the assistant is archived or its
   connection is not ready (archived, no endpoint URL, LiteLLM without key or
   model), no reply job is created and no backend is called: the conversation

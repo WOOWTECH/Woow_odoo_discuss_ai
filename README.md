@@ -201,17 +201,29 @@ SELECT id, name, backend_type FROM woow_ai_contact
 SELECT id, name, timeout_seconds FROM woow_ai_contact
  WHERE backend_type = 'n8n' AND timeout_seconds > 90;                                    -- 18.0.1.8.1
 SELECT id, name, timeout_seconds FROM woow_ai_connection WHERE backend_type = 'n8n' AND timeout_seconds > 90;
--- 3. Assistants portal customers chat with (Portal group allowed, or a portal user shared) on an n8n
---    connection: the upgrade ticks those connections safe for customers so they keep answering; check the
---    workflows (on 18.0.1.8.1 there are no connections yet: every such assistant is listed by its own id)
-SELECT DISTINCT c.id, c.name
-  FROM woow_ai_contact c
+-- 3. Exactly what the upgrade ticks: active assistants with direct chats on that portal customers chat
+--    with (Portal group allowed, or an active portal user shared) on an n8n connection not yet safe for
+--    customers. The upgrade ticks those connections so they keep answering; check the workflows. On
+--    18.0.1.8.1 (no connections yet, every assistant gets direct chats): run the second form.
+SELECT DISTINCT c.id, c.name, n.id AS connection_id, n.backend_type, n.customer_safe
+  FROM woow_ai_contact c JOIN woow_ai_connection n ON n.id = c.connection_id
   LEFT JOIN woow_ai_contact_res_groups_rel g ON g.contact_id = c.id
   LEFT JOIN woow_ai_contact_shared_user_rel s ON s.contact_id = c.id
- WHERE c.active AND (g.group_id = (SELECT res_id FROM ir_model_data WHERE module = 'base' AND name = 'group_portal')
+ WHERE c.active AND c.discuss_direct_chat AND n.backend_type = 'n8n' AND NOT COALESCE(n.customer_safe, FALSE)
+   AND (g.group_id = (SELECT res_id FROM ir_model_data WHERE module = 'base' AND name = 'group_portal')
        OR s.user_id IN (SELECT u.id FROM res_users u JOIN res_groups_users_rel r ON r.uid = u.id
                          WHERE u.active AND r.gid = (SELECT res_id FROM ir_model_data
                                                       WHERE module = 'base' AND name = 'group_portal')));
+SELECT DISTINCT c.id, c.name, c.backend_type
+  FROM woow_ai_contact c
+  LEFT JOIN woow_ai_contact_res_groups_rel g ON g.contact_id = c.id
+  LEFT JOIN woow_ai_contact_shared_user_rel s ON s.contact_id = c.id
+ WHERE c.active AND c.backend_type = 'n8n'
+   AND (g.group_id = (SELECT res_id FROM ir_model_data WHERE module = 'base' AND name = 'group_portal')
+       OR s.user_id IN (SELECT u.id FROM res_users u JOIN res_groups_users_rel r ON r.uid = u.id
+                         WHERE u.active AND r.gid = (SELECT res_id FROM ir_model_data
+                                                      WHERE module = 'base' AND name = 'group_portal')));
+                                                                                         -- 18.0.1.8.1
 ```
 
 Fill in the model (LiteLLM picks the deployment by its name) or the key, or
@@ -234,14 +246,17 @@ What changes:
   18.0.2.0.0 boxes *Looks Up Data or Calls Tools* and *Keeps Memory or
   Transcripts* decide nothing any more; they are hidden and kept one version
   (their columns) for a rollback.
-- **Portal customers** (owner answer N3): they get answers and pushes only
-  through a connection safe for customers. A portal customer who writes to an
-  assistant on an n8n connection that is not ticked gets one notice
-  (「這個 AI 助理目前沒有開放給客戶使用。」) and no answer; a push to them answers
-  403 `not_customer_safe`. So that nothing in use stops, the upgrade ticks the
-  n8n connections of the active assistants already shared with portal customers
-  (direct chats on) and logs their ids: check those workflows (no company data,
-  no tools, no memory across conversations).
+- **Portal customers**: they get answers and pushes only through a connection
+  safe for customers. A portal customer (their active account is a portal
+  user) who writes to an assistant on an n8n connection that is not ticked
+  gets one notice (「這個 AI 助理目前沒有開放給客戶使用。」) and no answer, also
+  when the connection is unticked while the reply waits or runs; a push to them
+  answers 403 `not_customer_safe`. So that nothing in use stops, the upgrade
+  ticks the n8n connections of the active assistants already shared with
+  portal customers (direct chats on) and logs their ids; each such connection
+  says "ticked by the 18.0.2.2.0 upgrade" on its form (list filter *Ticked by
+  the Upgrade*) until an administrator checks the workflow (no company data,
+  no tools, no memory across conversations) and confirms or unticks it.
 - **Readiness gate**: an assistant whose connection is not ready gets no reply
   job and no backend call; the person gets one notice per blocked period (a
   notification, never read as history), cleared when the AI answers again.

@@ -11,6 +11,7 @@
                 <field name="api_key_set" string="Key Set"/>
                 <field name="model" optional="show"/>
                 <field name="customer_safe" optional="show"/>
+                <field name="customer_safe_by_upgrade" optional="hide"/>
                 <field name="readiness"/>
                 <field name="contact_count" string="Assistants" optional="show"/>
                 <field name="active" column_invisible="True"/>
@@ -90,6 +91,15 @@
                             </group>
                         </page>
                         <page string="Capabilities" name="capabilities">
+                            <div class="alert alert-info" role="alert" invisible="not customer_safe or not customer_safe_by_upgrade">
+                                Safe for Customers was ticked by the 18.0.2.2.0 upgrade, not by an administrator:
+                                AI assistants shared with portal customers used this connection, so it was ticked to
+                                keep them answering. Check the workflow (no company data, no tools, no memory across
+                                conversations), then confirm it or untick it.
+                                <button name="action_confirm_customer_safe" type="object" string="Confirm"
+                                        class="btn-link p-0 ms-1" groups="base.group_system"/>
+                            </div>
+                            <field name="customer_safe_by_upgrade" invisible="1"/>
                             <div class="alert alert-warning" role="alert" invisible="customer_safe or not portal_contact_ids">
                                 These AI assistants are shared with portal customers, but this connection is not marked safe for customers, so they do not answer portal customers:
                                 <field name="portal_contact_ids" widget="many2many_tags" readonly="1" nolabel="1" class="d-inline"/>
@@ -163,6 +173,8 @@
                 <filter name="ready" string="Ready" domain="[('readiness', '=', 'ok')]"/>
                 <filter name="blocked" string="Blocked" domain="[('readiness', '=', 'blocked')]"/>
                 <filter name="customer_safe" string="Safe for Customers" domain="[('customer_safe', '=', True)]"/>
+                <filter name="customer_safe_by_upgrade" string="Ticked by the Upgrade"
+                        domain="[('customer_safe', '=', True), ('customer_safe_by_upgrade', '=', True)]"/>
                 <separator/>
                 <filter name="archived" string="Archived" domain="[('active', '=', False)]"/>
                 <group expand="0" string="Group By">

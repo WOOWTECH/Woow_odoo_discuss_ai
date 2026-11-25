@@ -87,16 +87,28 @@ SELECT id, name, backend_type FROM woow_ai_contact
 SELECT id, name, timeout_seconds FROM woow_ai_contact
  WHERE backend_type = 'n8n' AND timeout_seconds > 90;                                    -- 18.0.1.8.1
 SELECT id, name, timeout_seconds FROM woow_ai_connection WHERE backend_type = 'n8n' AND timeout_seconds > 90;
--- 3. portal 客戶在用（允許「網站入口」群組，或分享給 portal 用戶）、接 n8n 連線的助理：升級會把這些連線
---    勾成可給客戶使用，讓它們照常回覆；請檢查流程（18.0.1.8.1 還沒有連線：直接列出這些助理）
-SELECT DISTINCT c.id, c.name
-  FROM woow_ai_contact c
+-- 3. 正是升級會勾選的：開放私訊、portal 客戶在用（允許「網站入口」群組，或分享給有效的 portal 用戶）、
+--    接著還沒勾「可給客戶使用」的 n8n 連線的有效助理。升級會把這些連線勾起來讓它們照常回覆；請檢查流程。
+--    18.0.1.8.1（還沒有連線，升級後每個助理都開放私訊）：跑第二個查詢。
+SELECT DISTINCT c.id, c.name, n.id AS connection_id, n.backend_type, n.customer_safe
+  FROM woow_ai_contact c JOIN woow_ai_connection n ON n.id = c.connection_id
   LEFT JOIN woow_ai_contact_res_groups_rel g ON g.contact_id = c.id
   LEFT JOIN woow_ai_contact_shared_user_rel s ON s.contact_id = c.id
- WHERE c.active AND (g.group_id = (SELECT res_id FROM ir_model_data WHERE module = 'base' AND name = 'group_portal')
+ WHERE c.active AND c.discuss_direct_chat AND n.backend_type = 'n8n' AND NOT COALESCE(n.customer_safe, FALSE)
+   AND (g.group_id = (SELECT res_id FROM ir_model_data WHERE module = 'base' AND name = 'group_portal')
        OR s.user_id IN (SELECT u.id FROM res_users u JOIN res_groups_users_rel r ON r.uid = u.id
                          WHERE u.active AND r.gid = (SELECT res_id FROM ir_model_data
                                                       WHERE module = 'base' AND name = 'group_portal')));
+SELECT DISTINCT c.id, c.name, c.backend_type
+  FROM woow_ai_contact c
+  LEFT JOIN woow_ai_contact_res_groups_rel g ON g.contact_id = c.id
+  LEFT JOIN woow_ai_contact_shared_user_rel s ON s.contact_id = c.id
+ WHERE c.active AND c.backend_type = 'n8n'
+   AND (g.group_id = (SELECT res_id FROM ir_model_data WHERE module = 'base' AND name = 'group_portal')
+       OR s.user_id IN (SELECT u.id FROM res_users u JOIN res_groups_users_rel r ON r.uid = u.id
+                         WHERE u.active AND r.gid = (SELECT res_id FROM ir_model_data
+                                                      WHERE module = 'base' AND name = 'group_portal')));
+                                                                                         -- 18.0.1.8.1
 ```
 
 升級前請補上模型（LiteLLM 依名稱選部署）或金鑰，或者封存這些助理。
@@ -106,7 +118,7 @@ SELECT DISTINCT c.id, c.name
 會變的地方：
 
 - **可給客戶使用**（合約 F4）：LiteLLM 連線一律可以；n8n 要系統管理員勾選，改網址或後端類型時自動取消。18.0.2.0.0 的「會查資料或呼叫工具」「會記憶或保存對話紀錄」不再決定任何事，隱藏起來、保留一版（欄位還在）方便回滾。
-- **portal 客戶**（負責人第 N3 題）：只能透過可給客戶使用的連線得到回覆與推送。portal 客戶傳訊息給接著沒勾選的 n8n 連線的助理，只會收到一次通知「這個 AI 助理目前沒有開放給客戶使用。」、不會有回覆；推送給他們會回 403 `not_customer_safe`。為了不讓正在用的停下來，升級會先把已分享給 portal 客戶（開放私訊）的有效助理所用的 n8n 連線勾成可給客戶使用，並在 log 列出編號：請檢查這些流程（不查公司資料、不呼叫工具、不跨對話保留記憶）。
+- **portal 客戶**：只能透過可給客戶使用的連線得到回覆與推送。portal 客戶（有效的帳號是 portal 用戶）傳訊息給接著沒勾選的 n8n 連線的助理，只會收到一次通知「這個 AI 助理目前沒有開放給客戶使用。」、不會有回覆，回覆排隊或執行中才取消勾選也一樣；推送給他們會回 403 `not_customer_safe`。為了不讓正在用的停下來，升級會先把已分享給 portal 客戶（開放私訊）的有效助理所用的 n8n 連線勾成可給客戶使用，並在 log 列出編號；這些連線的表單會註明「由 18.0.2.2.0 升級勾選」（清單篩選「由升級勾選」），直到系統管理員檢查流程（不查公司資料、不呼叫工具、不跨對話保留記憶）後確認或取消勾選。
 - **上線檢查會擋**：連線未就緒的助理不建立回覆工作、不呼叫後端，每段無法回覆的期間只通知對方一次（通知訊息，不算進歷史），AI 再回覆後重新計算。18.0.2.1.0 照樣呼叫後端，每次都回錯誤訊息。助理已封存的提示也改成通知訊息。
 - 排隊中的回覆在執行時、以及貼出回答前會再檢查一次：系統管理員在這期間改了連線或助理、AI 無法回覆時，對方收到通知（不呼叫後端、不貼回答）；已經不能使用這個助理的人不會收到回答。
 - 等了超過 30 分鐘的回覆會放棄並送出錯誤訊息（以前是默默丟掉），除非已有較新的訊息接手。

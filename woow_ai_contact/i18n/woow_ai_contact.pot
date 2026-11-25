@@ -284,6 +284,11 @@ msgid "Completion Tokens"
 msgstr ""
 
 #. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+msgid "Confirm"
+msgstr ""
+
+#. module: woow_ai_contact
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "Connection OK (HTTP %s)."
@@ -1218,6 +1223,24 @@ msgid "Safe for Customers"
 msgstr ""
 
 #. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+msgid ""
+"Safe for Customers was ticked by the 18.0.2.2.0 upgrade, not by an administrator:\n"
+"                                AI assistants shared with portal customers used this connection, so it was ticked to\n"
+"                                keep them answering. Check the workflow (no company data, no tools, no memory across\n"
+"                                conversations), then confirm it or untick it."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__customer_safe_by_upgrade
+msgid ""
+"Safe for Customers was ticked by the 18.0.2.2.0 upgrade, not by an "
+"administrator: AI assistants shared with portal customers used this "
+"connection, so it was ticked to keep them answering. Cleared when an "
+"administrator confirms the tick or changes Safe for Customers."
+msgstr ""
+
+#. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__scope_name
 msgid "Scope"
 msgstr ""
@@ -1482,6 +1505,12 @@ msgid ""
 "This AI assistant is shared with portal customers, but its AI connection is "
 "not marked safe for customers: it does not answer portal customers (n8n: an "
 "administrator ticks it on the connection after checking the workflow)."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__customer_safe_by_upgrade
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_search
+msgid "Ticked by the Upgrade"
 msgstr ""
 
 #. module: woow_ai_contact

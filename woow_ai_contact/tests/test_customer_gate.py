@@ -8,9 +8,12 @@ import json
 from unittest.mock import patch
 
 from odoo import Command
+from odoo.exceptions import AccessError
 from odoo.tests.common import HttpCase, new_test_user, tagged
 
-from .common import BACKEND_POST, TEST_KEY, AiContactCase, make_contact
+from odoo.addons.woow_ai_contact.hooks import UPGRADE_2_2_0_PARAM
+
+from .common import BACKEND_POST, TEST_KEY, AiContactCase, http_response, make_contact
 from .test_upgrade_split import load_post_migrate
 
 
@@ -75,6 +78,115 @@ class TestCustomerGate(AiContactCase):
                               (internal, False)):
             self.assertEqual(contact.connection_id.customer_safe, safe, contact.name)
         self.assertEqual(script.tick_portal_shared_n8n(self.env), [], 'a second run changes nothing')
+        self.assertTrue(by_user.connection_id.customer_safe_by_upgrade, 'marked as ticked by the upgrade')
+
+    # --- checked again when the reply runs, and before the answer is posted ---
+
+    def queued_portal_job(self):
+        self.n8n_connection.customer_safe = True
+        chat = self.chat(self.portal, self.n8n)
+        self.post(chat, self.portal, '請問價格')
+        job = self.jobs(chat)
+        self.assertEqual(len(job), 1)
+        return chat, job
+
+    def notices(self, chat):
+        return self.bot_messages(chat, self.n8n).filtered(lambda message: message.message_type == 'notification')
+
+    def test_unticked_before_the_job_runs(self):
+        chat, job = self.queued_portal_job()
+        self.n8n_connection.customer_safe = False  # an administrator found the workflow reads company data
+        with patch(BACKEND_POST) as post:
+            job._run_job(commit=False)
+        post.assert_not_called()
+        self.assertEqual((job.state, job.error), ('skipped', 'the AI cannot answer now (not_customer_safe)'))
+        self.assertEqual(len(self.notices(chat)), 1)
+        self.assertIn('not available to customers', self.notices(chat).body)
+
+    def test_url_changed_before_the_job_runs(self):
+        chat, job = self.queued_portal_job()
+        self.n8n_connection.endpoint_url = 'https://n8n.example.com/webhook/other'  # clears the tick
+        self.assertFalse(self.n8n_connection.customer_safe)
+        with patch(BACKEND_POST) as post:
+            job._run_job(commit=False)
+        post.assert_not_called()
+        self.assertEqual(job.state, 'skipped')
+        self.assertEqual(len(self.notices(chat)), 1)
+
+    def test_unticked_while_the_workflow_answers(self):
+        chat, job = self.queued_portal_job()
+
+        def answer(*args, **kwargs):
+            self.n8n_connection.customer_safe = False
+            return http_response(200, {'output': '價格是 100 元'})
+
+        with patch(BACKEND_POST, side_effect=answer):
+            job._run_job(commit=False)
+        self.assertEqual(job.state, 'skipped')
+        self.assertFalse(self.bot_messages(chat, self.n8n).filtered(lambda message: '價格是' in (message.body or '')),
+                         'the workflow\'s answer is not posted to the customer')
+        self.assertEqual(len(self.notices(chat)), 1)
+
+    def test_employee_job_runs_on_an_unticked_connection(self):
+        chat = self.chat(self.internal, self.n8n)
+        self.post(chat, self.internal, '內部問題')
+        job = self.jobs(chat)
+        with patch(BACKEND_POST, return_value=http_response(200, {'output': '好'})) as post:
+            job._run_job(commit=False)
+        post.assert_called_once()
+        self.assertEqual(job.state, 'done', job.error)
+
+    # --- who is a customer: the active accounts decide ---
+
+    def test_customer_decided_by_active_accounts(self):
+        for archived_groups, active_groups, blocked in (('base.group_user', 'base.group_portal', True),
+                                                        ('base.group_portal', 'base.group_user', False)):
+            with self.subTest(archived=archived_groups):
+                partner = self.env['res.partner'].create({'name': 'Two Accounts %s' % blocked})
+                # the archived account sorts first (same name, login order): it must not decide
+                archived = new_test_user(self.env, 'a_gate_%s' % blocked, groups=archived_groups,
+                                         partner_id=partner.id)
+                active = new_test_user(self.env, 'b_gate_%s' % blocked, groups=active_groups, partner_id=partner.id)
+                archived.active = False
+                chat = self.chat(active, self.n8n)
+                with patch(BACKEND_POST):
+                    self.post(chat, active, '你好')
+                self.assertEqual(bool(self.notices(chat)), blocked)
+                self.assertEqual(len(self.jobs(chat)), 0 if blocked else 1)
+
+    # --- the upgrade's tick is marked until an administrator checks the workflow ---
+
+    def test_upgrade_tick_is_marked_until_confirmed(self):
+        script = load_post_migrate('18.0.2.2.0')
+        self.assertEqual(script.tick_portal_shared_n8n(self.env), self.n8n_connection.ids)
+        connection = self.n8n_connection
+        self.assertTrue(connection.customer_safe and connection.customer_safe_by_upgrade)
+        Connection = self.env['woow.ai.connection']
+        self.assertEqual(Connection.search([('customer_safe', '=', True), ('customer_safe_by_upgrade', '=', True)]),
+                         connection, 'the list filter "Ticked by the Upgrade"')
+        with self.assertRaises(AccessError):
+            connection.with_user(self.internal).action_confirm_customer_safe()
+        connection.action_confirm_customer_safe()
+        self.assertEqual((connection.customer_safe, connection.customer_safe_by_upgrade), (True, False))
+        # unticking (or a new URL, which unticks) also ends the note
+        connection.write({'customer_safe_by_upgrade': True})
+        connection.customer_safe = False
+        self.assertFalse(connection.customer_safe_by_upgrade)
+
+    def test_upgrade_again_keeps_an_untick(self):
+        script = load_post_migrate('18.0.2.2.0')
+        portal = self.env.ref('base.group_portal')
+        self.assertTrue(self.env['ir.config_parameter'].sudo().get_param(UPGRADE_2_2_0_PARAM))
+        # connections of before this upgrade (a test runs in one transaction: date them back)
+        self.env.flush_all()
+        self.env.cr.execute("UPDATE woow_ai_connection SET create_date = create_date - interval '1 day'")
+        self.assertEqual(script.tick_portal_shared_n8n(self.env), [], 'an administrator\'s untick stays')
+        self.assertFalse(self.n8n_connection.customer_safe)
+        # a connection this upgrade creates (from 18.0.1.x) is ticked as on the first upgrade
+        new = make_contact(self.env, name='New Shared Flow', backend_type='n8n',
+                           endpoint_url='https://n8n.example.com/webhook/new', allowed_group_ids=[Command.set([portal.id])])
+        self.env.flush_all()
+        self.assertEqual(script.tick_portal_shared_n8n(self.env), new.connection_id.ids)
 
 
 @tagged('post_install', '-at_install', 'woow_ai_contact')

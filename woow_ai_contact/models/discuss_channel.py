@@ -310,24 +310,25 @@ class DiscussChannel(models.Model):
         if reason:
             self._woow_ai_blocked_notice(message, contact, reason)
             return False
-        # owner answer N3 (A): portal customers get answers only through a connection safe for customers
-        if not contact.sudo().connection_id.customer_safe and self._woow_ai_author_is_portal(message):
-            self._woow_ai_blocked_notice(message, contact, 'not_customer_safe')
-            return False
         if self.woow_ai_inactive_notice_sent:
             self.woow_ai_inactive_notice_sent = False  # answering again: a later blocked period gets its notice
         return self.env['woow.ai.job']._create_for_message(self, contact, message, kind=kind)
 
     def _woow_ai_blocked_reason(self, contact, message):
         """Why the AI must not answer ``message`` now, or None (contract v1):
-        'not_ready' while the assistant's connection is not ready. One place
-        for the conditions, checked when the message is posted (no job), when
-        its job runs (no call) and when the answer arrives (no answer): an
-        administrator may change the connection or the assistant meanwhile."""
+        'not_ready' while the assistant's connection is not ready;
+        'not_customer_safe' when its author is a portal customer and the
+        connection is not safe for customers (portal customers get answers
+        only through such connections). One place for the conditions, checked
+        when the message is posted (no job), when its job runs (no call) and
+        when the answer arrives (no answer): an administrator may change the
+        connection or the assistant meanwhile."""
         self.ensure_one()
         connection = contact.sudo().connection_id
         if connection.readiness != 'ok':
             return 'not_ready'
+        if not connection.customer_safe and self._woow_ai_author_is_portal(message):
+            return 'not_customer_safe'
         return None
 
     def _woow_ai_inactive_note(self, message):
@@ -350,9 +351,12 @@ class DiscussChannel(models.Model):
 
     @staticmethod
     def _woow_ai_author_is_portal(message):
-        """True when the author of `message` is a portal user (the identity's rule: its first user)."""
-        users = message.sudo().author_id.with_context(active_test=False).user_ids
-        return bool(users and users[:1]._is_portal())
+        """True when the author of `message` is a portal customer: their
+        account (``account_user``: the active users of the partner, an
+        internal one first) is a portal user. The identity sent to the
+        backend uses the same account, so both agree."""
+        user = account_user(message.sudo().author_id)
+        return bool(user) and user._is_portal()
 
     def _woow_ai_blocked_notice(self, message, contact, reason):
         """The AI cannot answer `message`: one fixed notice per blocked period

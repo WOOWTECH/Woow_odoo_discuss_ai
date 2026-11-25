@@ -288,6 +288,11 @@ msgid "Completion Tokens"
 msgstr "回覆 Token 數"
 
 #. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+msgid "Confirm"
+msgstr "確認"
+
+#. module: woow_ai_contact
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "Connection OK (HTTP %s)."
@@ -1256,6 +1261,28 @@ msgid "Safe for Customers"
 msgstr "可給客戶使用"
 
 #. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+msgid ""
+"Safe for Customers was ticked by the 18.0.2.2.0 upgrade, not by an administrator:\n"
+"                                AI assistants shared with portal customers used this connection, so it was ticked to\n"
+"                                keep them answering. Check the workflow (no company data, no tools, no memory across\n"
+"                                conversations), then confirm it or untick it."
+msgstr ""
+"「可給客戶使用」是 18.0.2.2.0 升級時自動勾選的，不是系統管理員勾的：分享給 portal 客戶的 AI "
+"助理用著這條連線，為了讓它們照常回覆而勾選。請檢查流程（不查公司資料、不呼叫工具、不跨對話保留記憶），再確認或取消勾選。"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__customer_safe_by_upgrade
+msgid ""
+"Safe for Customers was ticked by the 18.0.2.2.0 upgrade, not by an "
+"administrator: AI assistants shared with portal customers used this "
+"connection, so it was ticked to keep them answering. Cleared when an "
+"administrator confirms the tick or changes Safe for Customers."
+msgstr ""
+"「可給客戶使用」是 18.0.2.2.0 升級時自動勾選的，不是系統管理員勾的：分享給 portal 客戶的 AI "
+"助理用著這條連線，為了讓它們照常回覆而勾選。系統管理員確認勾選，或變更「可給客戶使用」時清除。"
+
+#. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__scope_name
 msgid "Scope"
 msgstr "範圍"
@@ -1529,6 +1556,12 @@ msgid ""
 msgstr ""
 "這個 AI 助理已分享給 portal 客戶，但它的 AI 連線沒有勾選「可給客戶使用」：它不會回覆 portal "
 "客戶（n8n：系統管理員確認流程後，在連線上勾選）。"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__customer_safe_by_upgrade
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_search
+msgid "Ticked by the Upgrade"
+msgstr "由升級勾選"
 
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_call_log_form

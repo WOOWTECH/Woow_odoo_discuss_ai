@@ -136,6 +136,11 @@ class WoowAiConnection(models.Model):
              'connections are chat-only (Odoo sends the conversation, never a tool): always safe. n8n: tick it '
              'only after checking that the workflow looks up no company data, calls no tools and keeps no memory '
              'across conversations; it is cleared when the endpoint URL or the backend type changes.')
+    customer_safe_by_upgrade = fields.Boolean(
+        string='Ticked by the Upgrade', readonly=True, copy=False,
+        help='Safe for Customers was ticked by the 18.0.2.2.0 upgrade, not by an administrator: AI assistants '
+             'shared with portal customers used this connection, so it was ticked to keep them answering. '
+             'Cleared when an administrator confirms the tick or changes Safe for Customers.')
     readiness = fields.Selection(
         [(READINESS_OK, 'Ready'), (READINESS_BLOCKED, 'Blocked')], string='Readiness',
         compute='_compute_readiness', search='_search_readiness',
@@ -211,6 +216,13 @@ class WoowAiConnection(models.Model):
         self._check_admin()
         for connection in self:
             connection._set_api_key(False)
+        return True
+
+    def action_confirm_customer_safe(self):
+        """An administrator checked the workflow of a connection the upgrade ticked: keep the tick, drop the
+        note (customer_safe_by_upgrade)."""
+        self._check_admin()
+        self.write({'customer_safe_by_upgrade': False})
         return True
 
     def _check_admin(self):
@@ -342,6 +354,8 @@ class WoowAiConnection(models.Model):
         vals = dict(vals)
         if vals.get('backend_type') == BACKEND_LITELLM:
             vals['customer_safe'] = True
+        if 'customer_safe' in vals and 'customer_safe_by_upgrade' not in vals:
+            vals['customer_safe_by_upgrade'] = False  # decided again (by an administrator or a URL change)
         drop_key = unsafe = self.browse()
         if {'endpoint_url', 'backend_type'} & set(vals):
             keys = self._get_api_keys()
