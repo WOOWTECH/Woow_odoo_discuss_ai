@@ -19,3 +19,4 @@ from . import test_upgrade_split
 from . import test_upgrade_hermes
 from . import test_alignment
 from . import test_contract
+from . import test_customer_gate

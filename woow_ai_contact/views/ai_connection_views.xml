@@ -91,7 +91,7 @@
                         </page>
                         <page string="Capabilities" name="capabilities">
                             <div class="alert alert-warning" role="alert" invisible="customer_safe or not portal_contact_ids">
-                                These AI assistants are shared with portal customers, but this connection is not marked safe for customers:
+                                These AI assistants are shared with portal customers, but this connection is not marked safe for customers, so they do not answer portal customers:
                                 <field name="portal_contact_ids" widget="many2many_tags" readonly="1" nolabel="1" class="d-inline"/>
                             </div>
                             <group>
@@ -104,7 +104,7 @@
                                 so they are always safe for customers. Limits and budgets are set on the LiteLLM key.
                             </div>
                             <div class="text-muted" invisible="backend_type != 'n8n'">
-                                Chats with portal customers are meant to use connections safe for customers only.
+                                Portal customers get no answer through a connection that is not safe for customers.
                                 Tick it only after checking that this n8n workflow looks up no company data, calls
                                 no tools and keeps no memory across conversations. It is cleared when the endpoint
                                 URL or the backend type changes.

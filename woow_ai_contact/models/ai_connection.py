@@ -131,10 +131,10 @@ class WoowAiConnection(models.Model):
     # --- Customer chats ---
     customer_safe = fields.Boolean(
         string='Safe for Customers', copy=False,
-        help='Chats with customers (portal users) may use this connection. LiteLLM connections are chat-only '
-             '(Odoo sends the conversation, never a tool): always safe. n8n: tick it only after checking that '
-             'the workflow looks up no company data, calls no tools and keeps no memory across conversations; '
-             'it is cleared when the endpoint URL or the backend type changes.')
+        help='Portal customers get answers (and pushes) only through connections safe for customers. LiteLLM '
+             'connections are chat-only (Odoo sends the conversation, never a tool): always safe. n8n: tick it '
+             'only after checking that the workflow looks up no company data, calls no tools and keeps no memory '
+             'across conversations; it is cleared when the endpoint URL or the backend type changes.')
     readiness = fields.Selection(
         [(READINESS_OK, 'Ready'), (READINESS_BLOCKED, 'Blocked')], string='Readiness',
         compute='_compute_readiness', search='_search_readiness',

@@ -288,6 +288,10 @@ class DiscussChannel(models.Model):
         if contact.sudo().connection_id.readiness != 'ok':
             self._woow_ai_blocked_notice(message, contact, 'not_ready')
             return False
+        # owner answer N3 (A): portal customers get answers only through a connection safe for customers
+        if not contact.sudo().connection_id.customer_safe and self._woow_ai_author_is_portal(message):
+            self._woow_ai_blocked_notice(message, contact, 'not_customer_safe')
+            return False
         if self.woow_ai_inactive_notice_sent:
             self.woow_ai_inactive_notice_sent = False  # answering again: a later blocked period gets its notice
         return self.env['woow.ai.job']._create_for_message(self, contact, message, kind=kind)
@@ -310,6 +314,12 @@ class DiscussChannel(models.Model):
             return
         self._woow_ai_blocked_notice(message, contact, 'no_direct_chat' if contact.active else 'archived')
 
+    @staticmethod
+    def _woow_ai_author_is_portal(message):
+        """True when the author of `message` is a portal user (the identity's rule: its first user)."""
+        users = message.sudo().author_id.with_context(active_test=False).user_ids
+        return bool(users and users[:1]._is_portal())
+
     def _woow_ai_blocked_notice(self, message, contact, reason):
         """The AI cannot answer `message`: one fixed notice per blocked period
         (contract v1), posted as a notification message, which the history
@@ -326,6 +336,7 @@ class DiscussChannel(models.Model):
             'archived': env._('This AI assistant is no longer available.'),
             'no_direct_chat': env._('This AI assistant is not available in direct chats.'),
             'not_ready': env._('This AI assistant cannot answer right now. Please try again later.'),
+            'not_customer_safe': env._('This AI assistant is not available to customers.'),
         }
         channel.woow_ai_inactive_notice_sent = True
         _logger.info("AI assistant %s: no reply in channel %s (%s), the person was told", contact.id, channel.id,

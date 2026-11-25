@@ -148,7 +148,9 @@ class TestAiConnection(AiContactCase):
         n8n.write({'backend_type': 'openai'})
         self.assertTrue(n8n.customer_safe)
         mine = [('id', 'in', (connection | n8n | self.connection | self.n8n_connection).ids)]
-        self.assertEqual(Connection.search(mine + [('customer_safe', '=', True)]), connection | n8n | self.connection)
+        # (the shared n8n fixture is ticked: it answers portal users too, owner answer N3)
+        self.assertEqual(Connection.search(mine + [('customer_safe', '=', True)]),
+                         connection | n8n | self.connection | self.n8n_connection)
 
     def test_two_backends_no_hermes(self):
         # 18.0.2.1.0: n8n and LiteLLM only; the stored key of LiteLLM stays 'openai'

@@ -49,7 +49,7 @@ Odoo 18 的 **discuss AI** 模組：讓內部用戶與 portal 用戶在 Discuss 
 - **重試次數**（0–2，預設 1）：只對連線失敗、HTTP 429、503；讀取逾時與 502／504／524 不重送（後端可能已在執行工具）。
 - **使用者傳送的文件**（LiteLLM，「檔案」分頁）：`把檔案送給模型`（預設：PDF、Word、Excel、csv 等原檔以 file 送出，Odoo 不轉換）｜`只給下載連結`（給不收檔案內容、回 HTTP 400 的模型；模型只收到一行檔名、類型、大小與連結的文字，打不開連結）。圖片兩種都內嵌。上限見 [docs/PROTOCOL.md](docs/PROTOCOL.md#documents)。
 - **下載網域白名單**（每行一個，可用 `*.example.com`）與**檔案大小上限**（預設 20 MB）：AI 回覆裡的檔案只從這些主機下載成附件。
-- **可給客戶使用**：LiteLLM 一律可以（Odoo 只送對話內容，從不送工具）。n8n：確認流程不查公司資料、不呼叫工具、不跨對話保留記憶後，由系統管理員勾選；改了網址或後端類型會自動取消。還沒勾選時，連線表單會列出已分享給 portal 客戶的助理，助理表單也會警告。
+- **可給客戶使用**：LiteLLM 一律可以（Odoo 只送對話內容，從不送工具）。n8n：確認流程不查公司資料、不呼叫工具、不跨對話保留記憶後，由系統管理員勾選；改了網址或後端類型會自動取消。**portal 客戶只能透過可給客戶使用的連線得到回覆與推送**；內部同事可以用任何「可以使用」的連線。還沒勾選時，連線表單會列出已分享給 portal 客戶的助理，助理表單也會警告。
 - **上線檢查**：「可以使用」或「未就緒」，並列出原因：已封存、沒有網址、沒有金鑰或沒有模型（LiteLLM）。表單上顯示、可以搜尋。連線「未就緒」時，它的助理不建立回覆工作、不呼叫後端，只通知對方一次。
 - **測試連線**按鈕（連線與助理表單都有）：LiteLLM 送 `GET /models`；n8n 送 `{"event": "ping", ..., "action": "loadPreviousSession", "sessionId": "woow-ai-ping-<id>"}`（有密鑰才簽章），Chat Trigger 不會因此執行 agent。只顯示 HTTP 狀態，不會真的跑 AI。
 - **除錯**：「記錄請求內容」平常請關閉。
@@ -84,6 +84,16 @@ SELECT id, name, backend_type FROM woow_ai_contact
            AND (COALESCE(api_key_secret, '') = '' OR COALESCE(btrim(model), '') = '')));   -- 18.0.1.8.1
 -- 2. 逾時超過 90 秒的 n8n 連線（會改成 90 秒：18.0.2.1.0 以前本來就最多等 90 秒）
 SELECT id, name, timeout_seconds FROM woow_ai_connection WHERE backend_type = 'n8n' AND timeout_seconds > 90;
+-- 3. portal 客戶在用（允許「網站入口」群組，或分享給 portal 用戶）、接 n8n 連線的助理：升級會把這些連線
+--    勾成可給客戶使用，讓它們照常回覆；請檢查流程（18.0.1.8.1 還沒有連線：直接列出這些助理）
+SELECT DISTINCT c.id, c.name
+  FROM woow_ai_contact c
+  LEFT JOIN woow_ai_contact_res_groups_rel g ON g.contact_id = c.id
+  LEFT JOIN woow_ai_contact_shared_user_rel s ON s.contact_id = c.id
+ WHERE c.active AND (g.group_id = (SELECT res_id FROM ir_model_data WHERE module = 'base' AND name = 'group_portal')
+       OR s.user_id IN (SELECT u.id FROM res_users u JOIN res_groups_users_rel r ON r.uid = u.id
+                         WHERE u.active AND r.gid = (SELECT res_id FROM ir_model_data
+                                                      WHERE module = 'base' AND name = 'group_portal')));
 ```
 
 升級前請補上模型（LiteLLM 依名稱選部署）或金鑰，或者封存這些助理。
@@ -93,6 +103,7 @@ SELECT id, name, timeout_seconds FROM woow_ai_connection WHERE backend_type = 'n
 會變的地方：
 
 - **可給客戶使用**（合約 F4）：LiteLLM 連線一律可以；n8n 要系統管理員勾選，改網址或後端類型時自動取消。18.0.2.0.0 的「會查資料或呼叫工具」「會記憶或保存對話紀錄」不再決定任何事，隱藏起來、保留一版（欄位還在）方便回滾。
+- **portal 客戶**（負責人第 N3 題）：只能透過可給客戶使用的連線得到回覆與推送。portal 客戶傳訊息給接著沒勾選的 n8n 連線的助理，只會收到一次通知「這個 AI 助理目前沒有開放給客戶使用。」、不會有回覆；推送給他們會回 403 `not_customer_safe`。為了不讓正在用的停下來，升級會先把已分享給 portal 客戶（開放私訊）的有效助理所用的 n8n 連線勾成可給客戶使用，並在 log 列出編號：請檢查這些流程（不查公司資料、不呼叫工具、不跨對話保留記憶）。
 - **上線檢查會擋**：連線未就緒的助理不建立回覆工作、不呼叫後端，每段無法回覆的期間只通知對方一次（通知訊息，不算進歷史），AI 再回覆後重新計算。18.0.2.1.0 照樣呼叫後端，每次都回錯誤訊息。助理已封存的提示也改成通知訊息。
 - 等了超過 30 分鐘的回覆會放棄並送出錯誤訊息（以前是默默丟掉），除非已有較新的訊息接手。
 - n8n：新連線等 120 秒，最多 300 秒（以前固定最多 90 秒）；已存的值超過 90 秒的改成 90 秒，實際等待時間不變。
@@ -187,7 +198,7 @@ n8n 的請求與回覆格式照合約 v1，和專案 AI、Live Chat AI 相同，
 - LiteLLM 收不到 email（metadata 與 system 訊息都沒有）。名字以整理過的一行放在身分區塊：換行合併、方括號改成圓括號、最多 80 字，每個人都能自己改名字，所以名字不能被當成指令。
 - 金鑰、標頭、後端的回應內容與例外內容，都不會出現在呼叫紀錄、工作錯誤、通知或伺服器 log 裡（合約 v1，由 `test_contract` 檢查）。
 - 後端回覆一律視為不可信：HTML 會跳脫，連結只接受 http／https／mailto，檔案只從白名單主機下載並有大小上限，檔案類型依內容判斷（HTML、SVG、XML、腳本一律改成 `application/octet-stream`）。
-- 和 portal 客戶的對話，應該只用「可給客戶使用」的連線：分享給客戶的助理用了沒勾選的連線時，表單會警告。
+- portal 客戶只能透過「可給客戶使用」的連線得到回覆與推送（LiteLLM 一律可以；n8n 要管理員確認流程後勾選）：會查公司資料、呼叫工具或保留記憶的 n8n 流程，不會因為設定疏忽而回覆客戶。分享給客戶的助理用了沒勾選的連線時，表單會警告。
 
 ## 協定
 

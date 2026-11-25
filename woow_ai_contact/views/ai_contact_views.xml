@@ -88,7 +88,7 @@
                         </page>
                         <page string="Access" name="access">
                             <div class="alert alert-warning" role="alert" invisible="not portal_shared or connection_customer_safe or not discuss_direct_chat">
-                                This AI assistant is shared with portal customers, but its AI connection is not marked safe for customers (n8n: an administrator ticks it on the connection after checking the workflow).
+                                This AI assistant is shared with portal customers, but its AI connection is not marked safe for customers: it does not answer portal customers (n8n: an administrator ticks it on the connection after checking the workflow).
                             </div>
                             <field name="portal_shared" invisible="1"/>
                             <field name="connection_customer_safe" invisible="1"/>

@@ -13,6 +13,12 @@ What the upgrade changes in the data, each step logged (INFO, ids and counts onl
   Stored values above 90 become 90, so no effective wait changes. The longest
   timeout of the active connections (the dispatcher's time budget follows it)
   is logged before and after.
+- Portal customers get answers only through connections safe for customers
+  (owner answer N3 A). So that nothing in use stops, the n8n connections of
+  active AI assistants shared with portal customers (the Portal group is
+  allowed, or a portal user is under Shared With, with direct chats on) are
+  ticked safe for customers first; their ids are logged for an administrator
+  to check the workflows.
 - Monthly usage: ``total_tokens`` becomes a stored column; the rows of before
   get prompt + completion tokens.
 - Active AI assistants whose connection is not ready (archived, no endpoint
@@ -48,6 +54,16 @@ def set_litellm_customer_safe(cr):
     return sorted(row[0] for row in cr.fetchall())
 
 
+def tick_portal_shared_n8n(env):
+    """Tick "Safe for Customers" on the n8n connections of the active AI assistants that portal customers
+    chat with today (owner answer N3 A: nothing in use stops). Returns the connection ids ticked."""
+    contacts = env['woow.ai.contact'].search([('discuss_direct_chat', '=', True)]).filtered('portal_shared')
+    connections = contacts.connection_id.filtered(lambda c: c.backend_type == 'n8n' and not c.customer_safe)
+    if connections:
+        connections.write({'customer_safe': True})
+    return sorted(connections.ids)
+
+
 def clamp_n8n_timeouts(cr):
     """n8n timeouts above 90 s become 90 s (the effective cap until 18.0.2.1.0). Returns the ids changed."""
     cr.execute("""UPDATE woow_ai_connection SET timeout_seconds = 90
@@ -77,6 +93,12 @@ def migrate(cr, version):
     safe = set_litellm_customer_safe(cr)
     _logger.info("woow_ai_contact 18.0.2.2.0: %s LiteLLM connection(s) marked safe for customers (always, contract "
                  "v1): %s", len(safe), safe)
+    env.invalidate_all()
+    ticked = tick_portal_shared_n8n(env)
+    _logger.info("woow_ai_contact 18.0.2.2.0: portal customers now get answers only through connections safe for "
+                 "customers; %s n8n connection(s) used by assistants shared with portal customers were ticked safe "
+                 "for customers so they keep answering. Check these workflows (no company data, no tools, no memory "
+                 "across conversations): %s", len(ticked), ticked)
     clamped = clamp_n8n_timeouts(cr)
     _logger.info("woow_ai_contact 18.0.2.2.0: %s n8n connection(s) had a timeout above 90 s, set to 90 s (the "
                  "effective wait until now): %s; longest timeout of the active connections: %s s before, %s s "

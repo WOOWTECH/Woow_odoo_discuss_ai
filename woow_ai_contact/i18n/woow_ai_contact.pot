@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 18.0-20250807\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-25 02:34+0000\n"
-"PO-Revision-Date: 2026-11-25 02:34+0000\n"
+"POT-Creation-Date: 2026-11-25 02:44+0000\n"
+"PO-Revision-Date: 2026-11-25 02:44+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -275,26 +275,6 @@ msgstr ""
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.portal_my_home_ai_contacts
 msgid "Chat with our AI assistants"
-msgstr ""
-
-#. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__customer_safe
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__connection_customer_safe
-msgid ""
-"Chats with customers (portal users) may use this connection. LiteLLM "
-"connections are chat-only (Odoo sends the conversation, never a tool): "
-"always safe. n8n: tick it only after checking that the workflow looks up no "
-"company data, calls no tools and keeps no memory across conversations; it is"
-" cleared when the endpoint URL or the backend type changes."
-msgstr ""
-
-#. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
-msgid ""
-"Chats with portal customers are meant to use connections safe for customers only.\n"
-"                                Tick it only after checking that this n8n workflow looks up no company data, calls\n"
-"                                no tools and keeps no memory across conversations. It is cleared when the endpoint\n"
-"                                URL or the backend type changes."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -978,6 +958,27 @@ msgid "Portal Open To All"
 msgstr ""
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__customer_safe
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__connection_customer_safe
+msgid ""
+"Portal customers get answers (and pushes) only through connections safe for "
+"customers. LiteLLM connections are chat-only (Odoo sends the conversation, "
+"never a tool): always safe. n8n: tick it only after checking that the "
+"workflow looks up no company data, calls no tools and keeps no memory across"
+" conversations; it is cleared when the endpoint URL or the backend type "
+"changes."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+msgid ""
+"Portal customers get no answer through a connection that is not safe for customers.\n"
+"                                Tick it only after checking that this n8n workflow looks up no company data, calls\n"
+"                                no tools and keeps no memory across conversations. It is cleared when the endpoint\n"
+"                                URL or the backend type changes."
+msgstr ""
+
+#. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__portal_shared
 msgid ""
 "Portal customers may chat with this AI assistant in direct chats: the Portal"
@@ -1434,7 +1435,7 @@ msgstr ""
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid ""
 "These AI assistants are shared with portal customers, but this connection is"
-" not marked safe for customers:"
+" not marked safe for customers, so they do not answer portal customers:"
 msgstr ""
 
 #. module: woow_ai_contact
@@ -1456,11 +1457,17 @@ msgid "This AI assistant is not available in direct chats."
 msgstr ""
 
 #. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/discuss_channel.py:0
+msgid "This AI assistant is not available to customers."
+msgstr ""
+
+#. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
 msgid ""
 "This AI assistant is shared with portal customers, but its AI connection is "
-"not marked safe for customers (n8n: an administrator ticks it on the "
-"connection after checking the workflow)."
+"not marked safe for customers: it does not answer portal customers (n8n: an "
+"administrator ticks it on the connection after checking the workflow)."
 msgstr ""
 
 #. module: woow_ai_contact

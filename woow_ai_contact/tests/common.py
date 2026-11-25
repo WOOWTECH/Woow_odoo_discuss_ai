@@ -245,6 +245,8 @@ class AiContactCase(TransactionCase):
             endpoint_url='https://n8n.example.com/webhook/abc',
             api_key=TEST_KEY,
             download_domains='files.example.com',
+            # it answers portal users too: an administrator checked the workflow (18.0.2.2.0, owner answer N3)
+            customer_safe=True,
         )
         cls.n8n_connection = cls.n8n.connection_id
         cls.Job = cls.env['woow.ai.job']

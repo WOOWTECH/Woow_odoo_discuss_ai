@@ -242,7 +242,7 @@ class TestAlignment(AiContactCase):
 
     def test_assistants_shared_with_customers_are_listed(self):
         n8n = self.n8n_connection
-        self.assertFalse(n8n.customer_safe)
+        n8n.customer_safe = False
         # Workflow Bot allows the Portal group: shared with customers
         self.assertTrue(self.n8n.portal_shared)
         self.assertEqual(n8n.portal_contact_ids, self.n8n)
@@ -296,7 +296,9 @@ class TestAlignment(AiContactCase):
         cr.execute("UPDATE woow_ai_connection SET customer_safe = FALSE WHERE id IN %s",
                    (tuple((self.connection | blocked.connection_id).ids),))
         cr.execute("UPDATE woow_ai_usage_month SET total_tokens = NULL WHERE surface_type = 'before'")
-        self.n8n_connection.timeout_seconds = 60
+        self.n8n_connection.write({'timeout_seconds': 60, 'customer_safe': False})
+        internal_n8n = make_contact(self.env, name='Internal Flow', backend_type='n8n',
+                                    endpoint_url='https://n8n.example.com/webhook/internal', timeout_seconds=60)
         self.env.flush_all()
         self.env.invalidate_all()
         with self.assertLogs('odoo.addons.woow_ai_contact', logging.INFO) as logs:
@@ -304,13 +306,18 @@ class TestAlignment(AiContactCase):
         self.env.invalidate_all()
         self.assertTrue(self.connection.customer_safe)
         self.assertTrue(blocked.connection_id.customer_safe)
-        self.assertFalse(self.n8n_connection.customer_safe, 'n8n keeps its stored value')
+        # owner answer N3: the n8n connection of an assistant shared with portal customers is ticked, so it
+        # keeps answering them; an internal-only one keeps its stored value
+        self.assertTrue(self.n8n_connection.customer_safe)
+        self.assertFalse(internal_n8n.connection_id.customer_safe)
         self.assertEqual((long_n8n.connection_id.timeout_seconds, self.n8n_connection.timeout_seconds), (90, 60))
         row = self.env['woow.ai.usage.month'].search([('surface_type', '=', 'before')])
         self.assertEqual(row.total_tokens, 7)
         output = '\n'.join(logs.output)
         self.assertIn('n8n connection(s) had a timeout above 90 s, set to 90 s', output)
         self.assertIn('[%s]' % long_n8n.connection_id.id, output)
+        self.assertIn('were ticked safe for customers so they keep answering. Check these workflows (no company data, '
+                      'no tools, no memory across conversations): [%s]' % self.n8n_connection.id, output)
         self.assertIn('(%s, %s)' % (blocked.id, blocked.connection_id.id), output, 'the blocked assistant is logged')
         self.assertIn('translations of this module reloaded over the old ones (zh_TW)', output)
         self.assertIsNone(load_post_migrate('18.0.2.2.0').migrate(cr, None), 'a new install changes nothing')

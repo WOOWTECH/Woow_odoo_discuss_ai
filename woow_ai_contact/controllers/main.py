@@ -95,6 +95,9 @@ class WoowAiContactController(http.Controller):
             return fail(403, 'direct_chat_disabled')
         if not contact._user_allowed(user):
             return fail(403, 'not_allowed')
+        if user._is_portal() and not contact.connection_id.customer_safe:
+            # owner answer N3 (A): a portal customer gets no message through a connection not safe for customers
+            return fail(403, 'not_customer_safe')
         # rendered with the default rules (the chat may not exist yet)
         prepared = contact._prepare_reply({'text': text, 'attachments': attachments})
         if not str(prepared['html']).strip() and not prepared['files']:

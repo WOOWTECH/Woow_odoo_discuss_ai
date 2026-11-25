@@ -153,7 +153,7 @@ Discuss → Configuration (system administrators only): **AI Connections**,
 | Retries | 0–2 (default 1), connection failures and HTTP 429/503 only |
 | Documents Users Send | LiteLLM only: `file` (default) or `link` (for a model that refuses file parts) |
 | Download Domains / Max File Size | hosts whose files in replies are attached (one per line, `*.example.com` allowed) / default 20 MB |
-| Safe for Customers | LiteLLM: always (Odoo sends the conversation, never a tool). n8n: tick it after checking that the workflow looks up no company data, calls no tools and keeps no memory across conversations; it is cleared when the URL or the backend type changes. The connection form lists the assistants shared with portal customers while it is not ticked, and the assistant form warns |
+| Safe for Customers | LiteLLM: always (Odoo sends the conversation, never a tool). n8n: tick it after checking that the workflow looks up no company data, calls no tools and keeps no memory across conversations; it is cleared when the URL or the backend type changes. **Portal customers get answers and pushes only through a connection safe for customers**; employees use any ready connection. The connection form lists the assistants shared with portal customers while it is not ticked, and the assistant form warns |
 | Readiness | *Ready* or *Blocked* with the reason: archived, no URL, no key or no model (LiteLLM). Shown on the form and searchable. While a connection is *Blocked*, its assistants create no reply job and call no backend: the person gets one notice |
 | Debug | *Log Request Content* — keep off except while debugging |
 
@@ -197,6 +197,17 @@ SELECT id, name, backend_type FROM woow_ai_contact
            AND (COALESCE(api_key_secret, '') = '' OR COALESCE(btrim(model), '') = '')));   -- 18.0.1.8.1
 -- 2. n8n timeouts above 90 s (they become 90 s: the wait 18.0.2.1.0 and older applied anyway)
 SELECT id, name, timeout_seconds FROM woow_ai_connection WHERE backend_type = 'n8n' AND timeout_seconds > 90;
+-- 3. Assistants portal customers chat with (Portal group allowed, or a portal user shared) on an n8n
+--    connection: the upgrade ticks those connections safe for customers so they keep answering; check the
+--    workflows (on 18.0.1.8.1 there are no connections yet: every such assistant is listed by its own id)
+SELECT DISTINCT c.id, c.name
+  FROM woow_ai_contact c
+  LEFT JOIN woow_ai_contact_res_groups_rel g ON g.contact_id = c.id
+  LEFT JOIN woow_ai_contact_shared_user_rel s ON s.contact_id = c.id
+ WHERE c.active AND (g.group_id = (SELECT res_id FROM ir_model_data WHERE module = 'base' AND name = 'group_portal')
+       OR s.user_id IN (SELECT u.id FROM res_users u JOIN res_groups_users_rel r ON r.uid = u.id
+                         WHERE u.active AND r.gid = (SELECT res_id FROM ir_model_data
+                                                      WHERE module = 'base' AND name = 'group_portal')));
 ```
 
 Fill in the model (LiteLLM picks the deployment by its name) or the key, or
@@ -219,6 +230,14 @@ What changes:
   18.0.2.0.0 boxes *Looks Up Data or Calls Tools* and *Keeps Memory or
   Transcripts* decide nothing any more; they are hidden and kept one version
   (their columns) for a rollback.
+- **Portal customers** (owner answer N3): they get answers and pushes only
+  through a connection safe for customers. A portal customer who writes to an
+  assistant on an n8n connection that is not ticked gets one notice
+  (「這個 AI 助理目前沒有開放給客戶使用。」) and no answer; a push to them answers
+  403 `not_customer_safe`. So that nothing in use stops, the upgrade ticks the
+  n8n connections of the active assistants already shared with portal customers
+  (direct chats on) and logs their ids: check those workflows (no company data,
+  no tools, no memory across conversations).
 - **Readiness gate**: an assistant whose connection is not ready gets no reply
   job and no backend call; the person gets one notice per blocked period (a
   notification, never read as history), cleared when the AI answers again.
@@ -504,9 +523,11 @@ Design notes (Traditional Chinese): [docs/DESIGN.md](docs/DESIGN.md).
 - Keys, headers, upstream answers and exception texts never appear in call
   logs, job errors, notifications or the server log (contract v1, checked by
   `test_contract`).
-- Chats with portal customers are meant to use connections *Safe for
-  Customers*: the forms warn while an assistant shared with them uses one that
-  is not.
+- Portal customers get answers and pushes only through connections *Safe for
+  Customers* (LiteLLM always; n8n once an administrator checked the workflow):
+  an n8n workflow that looks up company data, calls tools or keeps memory never
+  answers a customer by mistake. The forms warn while an assistant shared with
+  them uses a connection that is not ticked.
 
 ## License
 

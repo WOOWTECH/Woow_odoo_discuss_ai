@@ -181,7 +181,10 @@ channels have several people (another module's) uses three hooks of
   connection is not ready (archived, no endpoint URL, LiteLLM without key or
   model), no reply job is created and no backend is called: the conversation
   gets one notice per blocked period (a notification message, never part of the
-  history), and the AI answers again once the connection is ready.
+  history), and the AI answers again once the connection is ready. The same
+  holds for a portal customer when the connection is not *Safe for Customers*
+  (an n8n connection an administrator has not ticked): Odoo never sends a
+  customer's message to such a workflow.
 
 While the backend works the bot shows "typing…".
 
@@ -640,6 +643,7 @@ refuses pushes.
 | 401 | `{"ok": false, "error": "invalid_key"}` | missing / wrong key, or the AI assistant is archived |
 | 403 | `{"ok": false, "error": "direct_chat_disabled"}` | the AI assistant has *Direct Chats in Discuss* off (it then answers nowhere) |
 | 403 | `{"ok": false, "error": "not_allowed"}` | the user is not in the AI assistant's allowed groups nor shared with |
+| 403 | `{"ok": false, "error": "not_customer_safe"}` | the user is a portal customer and the assistant's AI connection is not *Safe for Customers* (an n8n workflow an administrator has not ticked) |
 | 404 | `{"ok": false, "error": "user_not_found"}` | no active user matches `to` (a partner without user included) |
 
 The route uses `auth='none'`: the database must be resolvable from the host
