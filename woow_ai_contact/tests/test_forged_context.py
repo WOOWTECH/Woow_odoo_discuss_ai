@@ -12,6 +12,7 @@ module's cleaning; a caller already in superuser mode keeps them. The tests cove
 import base64
 import json
 
+from odoo import SUPERUSER_ID
 from odoo.tests.common import HttpCase, new_test_user, tagged
 
 from .common import TINY_PNG, AiContactCase
@@ -51,14 +52,24 @@ class TestForgedContext(AiContactCase):
         self.assert_clean_job(self.jobs(chat))
 
     def test_chat_created_with_forged_defaults(self):
-        # documents the behaviour: the module's clean_context in _get_or_create_chat is defence in depth (the
-        # sudo() after with_user() already drops the keys in Odoo 18), so this test passes without it too
+        # a normal user over channel_get: the sudo() after with_user() already drops the keys in Odoo 18, so
+        # this one documents the behaviour; the next test fails without the module's clean_context
         user = new_test_user(self.env, 'forged_chat_user', groups='base.group_user', name='Forged Chat User')
         Channel = self.env['discuss.channel'].with_user(user).with_context(default_description='forged')
         chat = Channel.channel_get([self.contact.partner_id.id])
         self.assertEqual(chat.channel_type, 'chat')
         self.assertTrue(self.contact._find_chat(user.partner_id), 'created now')
         self.assertFalse(chat.sudo().description)
+
+    def test_chat_created_for_the_superuser_with_forged_defaults(self):
+        # with_user(superuser) is already in superuser mode (api.Environment), so the sudo() after it keeps the
+        # keys: only the clean_context in _get_or_create_chat drops them
+        root = self.env['res.users'].browse(SUPERUSER_ID)
+        self.assertFalse(self.contact._find_chat(root.partner_id))
+        chat, created = self.contact.with_context(default_description='forged')._get_or_create_chat(root)
+        self.assertTrue(created)
+        self.assertEqual(chat.channel_type, 'chat')
+        self.assertFalse(chat.description)
 
     def test_call_log_and_reply_files_with_forged_defaults(self):
         chat = self.chat(self.internal)

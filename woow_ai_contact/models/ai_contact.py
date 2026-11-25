@@ -549,7 +549,8 @@ class WoowAiContact(models.Model):
                 user._bus_send_store(self.env['discuss.channel'].with_user(user).browse(chat.id))
         else:
             # the caller's context minus its default_<field> keys (channel_get is reachable over RPC, and this
-            # runs with sudo). Defence in depth: in Odoo 18 the sudo() after with_user() drops them already
+            # runs with sudo). For most users the sudo() after with_user() drops them already (Odoo 18); for
+            # the superuser, with_user() is already in superuser mode and only this clean drops them
             chat = self.env['discuss.channel'].with_user(user).sudo().with_context(
                 clean_context(self.env.context), woow_ai_channel_get=True).channel_get([contact.partner_id.id], pin=True)
             # without the woow_ai_channel_get flag (it only guards this channel_get call)
