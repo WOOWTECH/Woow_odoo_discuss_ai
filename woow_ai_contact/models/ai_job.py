@@ -73,6 +73,7 @@ from psycopg2.extensions import ISOLATION_LEVEL_READ_COMMITTED
 from odoo import api, fields, models, SUPERUSER_ID
 from odoo.modules.registry import Registry
 from odoo.tools import config
+from odoo.tools.misc import clean_context
 
 from ..tools.dispatcher import BUSY, FAILED, Dispatcher
 from ..tools.logs import log_unexpected
@@ -519,7 +520,12 @@ class WoowAiJob(models.Model):
 
     @api.model
     def _create_for_message(self, channel, contact, message, kind='reply'):
-        job = self.sudo().create({
+        """Queue the reply job of `message`. It runs in the poster's request,
+        whose context the client sets (/mail/message/post applies it): every
+        field comes from these values or the field defaults, never from a
+        ``default_<field>`` key of that context (a forged state, run count or
+        start would pin or exhaust the job)."""
+        job = self.sudo().with_context(clean_context(self.env.context)).create({
             'channel_id': channel.id,
             'contact_id': contact.id,
             'message_id': message.id,

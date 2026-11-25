@@ -21,6 +21,7 @@ from urllib.parse import urlsplit
 from odoo import api, fields, models, SUPERUSER_ID
 from odoo.exceptions import AccessError, ValidationError
 from odoo.tools import sql
+from odoo.tools.misc import clean_context
 
 from ..tools import media
 
@@ -547,8 +548,10 @@ class WoowAiContact(models.Model):
                 # shown again in the user's open chat lists (as discuss.channel.channel_pin does)
                 user._bus_send_store(self.env['discuss.channel'].with_user(user).browse(chat.id))
         else:
+            # the caller's context minus its default_<field> keys (channel_get is reachable over RPC,
+            # and this runs with sudo): the chat gets channel_get's values and the field defaults only
             chat = self.env['discuss.channel'].with_user(user).sudo().with_context(
-                woow_ai_channel_get=True).channel_get([contact.partner_id.id], pin=True)
+                clean_context(self.env.context), woow_ai_channel_get=True).channel_get([contact.partner_id.id], pin=True)
             # without the woow_ai_channel_get flag (it only guards this channel_get call)
             chat = contact.env['discuss.channel'].browse(chat.ids).with_user(SUPERUSER_ID).sudo()
             created = True

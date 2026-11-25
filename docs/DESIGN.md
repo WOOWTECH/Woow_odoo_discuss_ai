@@ -53,6 +53,7 @@ Odoo 18 的 discuss AI。讓內部用戶與 portal 用戶在 Discuss 裡和「AI
 - **排程**：cron 時間預算裡 n8n 連線以 `LEAST(timeout, 300)` 計算（實際最多等 300 秒）；助理表單的警告會算 AI 排程數，建議 `max_cron_threads` ＝排程數＋1。
 - **穩健性（從專案 AI 移植）**：Markdown 引用與清單超過 8 層攤平；含反斜線或 userinfo 的 http(s) 連結不成為連結，下載白名單 `url_allowed` 也一樣；下載有截止時間（逾時把 socket 關掉），任何失敗都變成 `DownloadRefused`；同一個回答的所有檔案共用 45 秒與 100 MB；Markdown 轉換失敗時以跳脫後的純文字貼出。
 - **用量**：`total_tokens` 改成 stored，由 upsert 一起寫（升級補值），清單底部也加總；推送在提交後另開 READ COMMITTED cursor 計入。
+- **只用明確的值建立資料**：`/mail/message/post` 會把用戶端的 context 套到請求上，`create` 沒給的欄位會讀 `default_<欄位>`（sudo 也一樣）。回覆工作（`_create_for_message`）、呼叫紀錄、回覆檔案與 AI 私訊（`_get_or_create_chat` 的 `channel_get`）都先用 `clean_context` 拿掉這些鍵。Odoo 18 的 `sudo()` 只在從一般模式切進超級使用者模式時清掉它們，已經在該模式的呼叫者會保留，所以模組自己清。`tests/test_forged_context.py` 從一般與超級使用者模式偽造，也走真的 `/mail/message/post`。
 - **升級只做一次**：post-migrate 第一次跑完記下系統參數 `woow_ai_contact.upgrade_18_0_2_2_0`；回滾後再升級時，只處理這次升級自己建立的連線（`create_date` 等於這個交易開始的時間：從 18.0.1.x 升時 18.0.2.0.0 那一步建的新連線），回滾到 18.0.2.1.0 時留下的連線維持系統管理員的決定（n8n 逾時、取消勾選）。
 - **neutralize.sql**：另外重設 `customer_safe = (backend_type = 'openai')`、清掉推送金鑰，每個敘述都包在 `to_regclass`／`information_schema` 檢查裡；「可以在 Discuss 私訊」保持原樣。
 - **用詞與選單**：後端網址、`<strong>未就緒：</strong>`、歡迎訊息；選單順序 AI 連線、AI 助理、回覆工作、呼叫紀錄、AI 用量。升級照 2.1.0 的做法重新載入本模組翻譯。

@@ -18,6 +18,7 @@ import time
 from markupsafe import Markup
 
 from odoo import models
+from odoo.tools.misc import clean_context
 
 from ..tools import media
 from ..tools.logs import log_unexpected
@@ -231,7 +232,8 @@ class WoowAiContactReply(models.Model):
         files = prepared.get('files') or []
         if not str(html).strip() and not files:
             return self.env['mail.message']
-        attachments = self.env['ir.attachment'].sudo().create([{
+        # explicit values only: never a default_<field> of the caller's context
+        attachments = self.env['ir.attachment'].sudo().with_context(clean_context(self.env.context)).create([{
             'name': file['name'],
             'raw': file['raw'],
             'mimetype': file['mimetype'],

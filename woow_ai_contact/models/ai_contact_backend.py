@@ -31,6 +31,7 @@ import requests
 from urllib3.exceptions import MaxRetryError, NewConnectionError, ReadTimeoutError
 
 from odoo import api, models
+from odoo.tools.misc import clean_context
 
 from ..tools import media
 from ..tools.logs import log_unexpected
@@ -1012,7 +1013,8 @@ class WoowAiContactBackend(models.Model):
                 vals['response_payload'] = _json_dumps(self._redact_response(log['response']))[:MAX_LOG_PAYLOAD]
         try:
             with self.env.cr.savepoint():
-                return self.env['woow.ai.call.log'].sudo().create(vals)
+                # explicit values only: never a default_<field> of the caller's context
+                return self.env['woow.ai.call.log'].sudo().with_context(clean_context(self.env.context)).create(vals)
         except Exception as e:  # noqa: BLE001 - a log must never break the reply
             log_unexpected(_logger, "AI assistant %s: could not create the call log", (contact.id,), e)
             return self.env['woow.ai.call.log']

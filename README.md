@@ -570,6 +570,10 @@ Design notes (Traditional Chinese): [docs/DESIGN.md](docs/DESIGN.md).
   resolves to: list exact hosts you trust, and a wildcard only on a domain
   where nobody else can create host names.
 - The n8n signing secret never leaves Odoo; the push key is stored hashed.
+- Rows the module creates with sudo while it handles a post or a route (the
+  reply job, call logs, reply files, the AI chat) take explicit values only: a
+  client's `default_<field>` context keys (which `/mail/message/post` applies)
+  are dropped first, so nobody can forge a job's state, runs or start.
 - LiteLLM never receives the email (neither in the metadata nor in the system
   message), not even as a name: a name with an `@` counts as no name. The
   person's name reaches the model as one cleaned line, last in the identity
