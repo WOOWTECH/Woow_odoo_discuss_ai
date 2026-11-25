@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Contract v1.1 (docs/CONTRACT.md): the shared checks of tests/contract/harness.py, run against this
+"""Contract v1.2 (docs/CONTRACT.md): the shared checks of tests/contract/harness.py, run against this
 module's own code. tests/contract/ is copied byte for byte from the contract package: never edit it here.
 """
 
@@ -169,6 +169,13 @@ class TestContract(ContractChecks, AiContactCase):
             job._run_job(commit=False)
         self.env.invalidate_all()
 
+    def contract_post_with_context(self, spec, context):
+        _connection, _contact, user, channel = self._contract_setup(spec)
+        channel.with_user(user).sudo().with_context(**context).message_post(
+            body=spec['text'], author_id=user.partner_id.id, message_type='comment',
+            subtype_xmlid='mail.mt_comment')
+        return self.env['woow.ai.job'].search([('channel_id', '=', channel.id)])
+
     def contract_gate_state(self, handle):
         channel = handle['channel']
         notices = self.env['mail.message'].search([
@@ -177,7 +184,7 @@ class TestContract(ContractChecks, AiContactCase):
         return {'jobs': self.env['woow.ai.job'].search_count([('channel_id', '=', channel.id)]),
                 'notices': notices.mapped('message_type')}
 
-    # --- the thirteen checks (Odoo collects only the test methods a class defines itself) ---
+    # --- the fourteen checks (Odoo collects only the test methods a class defines itself) ---
 
     def test_contract_01_answers(self):
         self.contract_check_01_answers()
@@ -217,3 +224,6 @@ class TestContract(ContractChecks, AiContactCase):
 
     def test_contract_13_connections(self):
         self.contract_check_13_connections()
+
+    def test_contract_14_job_rows(self):
+        self.contract_check_14_job_rows()
