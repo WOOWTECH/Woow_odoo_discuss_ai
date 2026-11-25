@@ -14,7 +14,7 @@
                 <field name="replies_failed" sum="Total" optional="show"/>
                 <field name="prompt_tokens" sum="Total" optional="hide"/>
                 <field name="completion_tokens" sum="Total" optional="hide"/>
-                <field name="total_tokens" optional="show"/>
+                <field name="total_tokens" sum="Total" optional="show"/>
             </list>
         </field>
     </record>

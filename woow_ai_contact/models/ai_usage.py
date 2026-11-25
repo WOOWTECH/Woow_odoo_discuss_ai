@@ -18,6 +18,8 @@ import logging
 from odoo import SUPERUSER_ID, api, fields, models
 from odoo.tools import sql
 
+from ..tools.logs import log_unexpected
+
 _logger = logging.getLogger(__name__)
 
 KEY_INDEX = 'woow_ai_usage_month_key_uniq'
@@ -124,8 +126,8 @@ class WoowAiUsageMonth(models.Model):
                 with _job_cursor(db_name) as cr:
                     env = api.Environment(cr, SUPERUSER_ID, {})
                     env['woow.ai.usage.month']._add_for_channel(*ids)
-            except Exception:  # noqa: BLE001 - the pushed message stays
-                _logger.exception("AI assistant %s: could not record the usage of a push", ids[1])
+            except Exception as e:  # noqa: BLE001 - the pushed message stays
+                log_unexpected(_logger, "AI assistant %s: could not record the usage of a push", (ids[1],), e)
 
         count_push.woow_ai_usage = ids
         self.env.cr.postcommit.add(count_push)

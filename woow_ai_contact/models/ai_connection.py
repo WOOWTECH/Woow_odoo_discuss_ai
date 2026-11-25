@@ -110,8 +110,9 @@ class WoowAiConnection(models.Model):
              'inline. Size limits: docs/PROTOCOL.md.')
     download_domains = fields.Text(
         string='Download Domains',
-        help='Files linked in AI replies are downloaded and attached only from these hosts. '
-             'One per line: an exact host name or *.example.com.',
+        help='Files linked in AI replies are downloaded by the server and attached only from these hosts. '
+             'One per line: an exact host name or *.example.com. Only the host name is checked, not the address '
+             'it resolves to: never use a wildcard on a domain where others can create host names.',
     )
     max_download_mb = fields.Integer(string='Max File Size (MB)', default=DEFAULT_MAX_DOWNLOAD_MB)
     log_payload = fields.Boolean(

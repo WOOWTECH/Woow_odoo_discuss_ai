@@ -156,7 +156,8 @@ channels have several people (another module's) uses three hooks of
 - `openai` with *Stream Replies* on (the default): the call fails when **no
   byte** arrives for 30 s (SSE comments such as `: keepalive` count), and when
   the whole answer takes longer than the AI connection's *Timeout* (default 300 s).
-- `openai` without streaming: the answer must arrive within *Timeout*.
+- `openai` without streaming: the answer must arrive within *Timeout* (it is
+  read whole; the limit applies between two reads of its body).
 - `n8n`: the answer must arrive within *Timeout*: 120 s for a new n8n
   connection, **at most 300 s** (18.0.2.2.0; it was 90 s). A public n8n behind
   Cloudflare may still be cut after about 100 s without data: long workflows use
@@ -177,6 +178,10 @@ channels have several people (another module's) uses three hooks of
   unexpected exception only its type, never its text).
 - A reply that waited more than 30 minutes is given up with the error message,
   unless a newer message already took over.
+- A queued reply checks the conditions below again when it runs and once more
+  before it posts the answer, so a change made meanwhile (the connection no
+  longer ready, the assistant moved to another connection, the person no
+  longer allowed) stops it: no call, or no answer.
 - **No call while the AI cannot answer.** When the assistant is archived or its
   connection is not ready (archived, no endpoint URL, LiteLLM without key or
   model), no reply job is created and no backend is called: the conversation
@@ -428,7 +433,10 @@ keys follow `session_id`; their order carries no meaning.)
 
 `assistant` is the AI assistant (its id and name), the key of contract v1
 that project AI and Live Chat AI send too; `contact` holds the same value and
-is kept for existing workflows. `message` is the newest user message (the one being
+is kept for existing workflows. `assistant` exists from 18.0.2.2.0 and
+`surface` from 18.0.2.0.0 (18.0.1.8.1 sends only `contact`): while a rollback
+to an older version is possible, read `assistant` and fall back to `contact`,
+and work without `surface`. `message` is the newest user message (the one being
 answered); `history` holds the earlier context, unchanged (the welcome message
 and pushes included).
 Several quick messages in a row get **one** call, with all of them in the
@@ -576,9 +584,16 @@ external library; everything is escaped first, then sanitized):
 - paragraphs and line breaks, `**bold**`, `*italic*`, `~~strike~~`, `` `code` ``,
   fenced code blocks, headings (`#`…`######` → h3–h5), bullet / numbered lists
   (nested by indentation), `>` quotes, `---` rules
+- quotes and lists nested deeper than 8 levels render flat (their text); a
+  bold, italic or struck-through span longer than 500 characters, and an
+  inline code span longer than 1,000 characters (or with more than 8
+  backticks), is left as written; a reply longer than 100,000 characters is
+  cut (with a marker). Rendering takes time linear in the reply's length.
 - GFM tables → `<table class="table table-sm table-bordered">`
-- links: only `http`, `https` and `mailto`; bare URLs are linked. A bridge may
-  restrict clickable links to some hosts (against prompt-injected phishing
+- links: only `http`, `https` and `mailto`; bare URLs are linked. An `http(s)`
+  link with a backslash or with userinfo (`https://user@host/…`) stays plain
+  text (the browser and the host check would not agree on its host). A bridge
+  may restrict clickable links to some hosts (against prompt-injected phishing
   links); other links then show as plain text
 - HTML in the reply is shown as text, never interpreted
 
@@ -600,7 +615,14 @@ Files in replies:
   longer replaced by a note: that filter was for Hermes).
 - `attachments[].data_base64` (n8n) is decoded with the same size limit;
   `attachments[].url` follows the allowlist rule (else it is listed as a link).
-- At most 10 files per reply.
+- At most 10 files per reply. All the files of one answer share one budget:
+  45 s and 100 MB together. Every download has a deadline (a host that
+  trickles its headers or body is cut), and a file that is refused, too big,
+  late or fails for any reason stays a link in the text: the answer is always
+  posted.
+- *Download Domains* are host names: the name is checked, not the address it
+  resolves to. List hosts you trust; a wildcard only on a domain where nobody
+  else can create host names.
 - The mimetype is detected from the content, never taken from the backend.
   Active types are stored as `application/octet-stream`: `text/html`,
   `application/xhtml+xml`, `image/svg+xml`, `text/xml`, `application/xml`,

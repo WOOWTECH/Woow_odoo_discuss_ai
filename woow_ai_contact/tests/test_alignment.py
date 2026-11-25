@@ -5,6 +5,7 @@ deadline and one budget per answer, the renderer's fallback, pushes counted afte
 tokens, the forms' customer warnings, the menus, and the 18.0.2.2.0 upgrade."""
 
 import itertools
+import json
 import logging
 import time
 from contextlib import nullcontext
@@ -14,12 +15,14 @@ from urllib.parse import urlsplit
 
 from odoo import Command
 from odoo.tests import Form
-from odoo.tests.common import BaseCase, _super_send, tagged
+from odoo.tests.common import BaseCase, _super_send, new_test_user, tagged
 from odoo.tools import config, mute_logger
 
 from odoo.addons.woow_ai_contact.models import ai_contact_reply as reply_module
+from odoo.addons.woow_ai_contact.hooks import UPGRADE_2_2_0_PARAM, post_init_hook
 from odoo.addons.woow_ai_contact.models import ai_job
 from odoo.addons.woow_ai_contact.models.ai_job import JOB_MAX_AGE_MINUTES
+from odoo.addons.woow_ai_contact.models.discuss_channel import account_user, one_line_name
 from odoo.addons.woow_ai_contact.tools import media
 
 from .common import (BACKEND_POST, MEDIA_GET, TEST_KEY, TINY_PNG, AiContactCase, LocalServer, http_response,
@@ -95,10 +98,12 @@ class TestAlignment(AiContactCase):
     def test_ai_dispatchers_share_the_cron_threads(self):
         Job = self.Job
         info = dict(CRON_INFO, max_timeout=300)
-        self.assertEqual(ai_job._active_dispatchers(self.env.cr), 1, 'this module\'s (project AI not installed)')
+        # this module's, and project AI's when it is installed (the coexistence database)
+        before = ai_job._active_dispatchers(self.env.cr)
+        self.assertEqual(before, 2 if 'woow.project.ai.job' in self.env else 1)
         cron = self.env.ref(ai_job.DISPATCH_CRON_XMLID)
         cron.copy({'name': 'Another AI dispatcher'})
-        self.assertEqual(ai_job._active_dispatchers(self.env.cr), 2)
+        self.assertEqual(ai_job._active_dispatchers(self.env.cr), before + 1)
         options = {'db_name': self.env.cr.dbname, 'max_cron_threads': 2, 'workers': 2, 'limit_time_real': 120,
                    'limit_time_real_cron': 0}
         with patch.dict(config.options, options), patch.object(ai_job, '_pool_free_connections', return_value=60):
@@ -341,6 +346,116 @@ class TestAlignment(AiContactCase):
         self.assertIn('(%s, %s)' % (blocked.id, blocked.connection_id.id), output, 'the blocked assistant is logged')
         self.assertIn('translations of this module reloaded over the old ones (zh_TW)', output)
         self.assertIsNone(load_post_migrate('18.0.2.2.0').migrate(cr, None), 'a new install changes nothing')
+
+    def test_post_migrate_again_keeps_administrators_decisions(self):
+        """Upgrading again after a rollback below 18.0.2.2.0 settles only the connections that upgrade
+        creates itself (the 18.0.2.0.0 step, from 18.0.1.x): administrators' decisions on the kept
+        connections stay (here an n8n timeout raised to 200 s)."""
+        cr = self.env.cr
+        script = load_post_migrate('18.0.2.2.0')
+        ICP = self.env['ir.config_parameter'].sudo()
+        self.assertTrue(ICP.get_param(UPGRADE_2_2_0_PARAM), 'a new install (or the first upgrade) records it')
+        ICP.search([('key', '=', UPGRADE_2_2_0_PARAM)]).unlink()
+        post_init_hook(self.env)
+        self.assertEqual(ICP.get_param(UPGRADE_2_2_0_PARAM), 'installed')
+        ICP.search([('key', '=', UPGRADE_2_2_0_PARAM)]).unlink()  # a database of before 18.0.2.2.0
+        long_flow = make_contact(self.env, name='Long Flow', backend_type='n8n',
+                                 endpoint_url='https://n8n.example.com/webhook/long', timeout_seconds=300)
+        self.env.flush_all()
+        self.assertIsNone(script.connections_to_settle(cr), 'the first run settles every connection')
+        script.migrate(cr, '18.0.2.1.0')
+        self.env.invalidate_all()
+        self.assertEqual(long_flow.connection_id.timeout_seconds, 90)
+        self.assertTrue(ICP.get_param(UPGRADE_2_2_0_PARAM), 'the first run is recorded')
+        # an administrator allows 200 s; after a rollback to 18.0.2.1.0 the same connections are upgraded again
+        long_flow.connection_id.timeout_seconds = 200
+        self.env.flush_all()
+        # (a test runs in one transaction: the connections of before get an earlier creation time)
+        cr.execute("UPDATE woow_ai_connection SET create_date = create_date - interval '1 day'")
+        self.assertEqual(script.connections_to_settle(cr), [])
+        # from 18.0.1.x the 18.0.2.0.0 step of that upgrade creates new connections, in its own transaction
+        new_flow = make_contact(self.env, name='New Flow', backend_type='n8n',
+                                endpoint_url='https://n8n.example.com/webhook/new', timeout_seconds=300)
+        self.env.flush_all()
+        self.assertEqual(script.connections_to_settle(cr), new_flow.connection_id.ids)
+        script.migrate(cr, '18.0.2.1.0')
+        self.env.invalidate_all()
+        self.assertEqual(long_flow.connection_id.timeout_seconds, 200, 'the administrator\'s value stays')
+        self.assertEqual(new_flow.connection_id.timeout_seconds, 90, 'set up as on the first upgrade')
+
+    # --- names and the identity block ---
+
+    def test_a_name_with_an_at_sign_is_no_name(self):
+        self.assertEqual(one_line_name('pat@example.com'), '')
+        self.assertEqual(one_line_name(' Pat \n Lee '), 'Pat Lee')
+        self.portal.partner_id.name = 'pat@example.com'  # a partner named after an incoming email
+        for contact in (self.contact, self.n8n):
+            chat = self.chat(self.portal, contact)
+            self.post(chat, self.portal, '你好')
+            with patch(BACKEND_POST, return_value=http_response(200, {'output': 'ok'}) if contact == self.n8n
+                       else openai_ok()) as post:
+                run(self.jobs(chat))
+            body = post.call_args.kwargs['data']
+            if contact == self.contact:
+                # LiteLLM: neither the identity block nor the metadata carries the address
+                self.assertNotIn(b'pat@example.com', body)
+                self.assertNotIn(b'example.com', body)
+            else:
+                payload = json.loads(body)
+                self.assertEqual(payload['user']['name'], '', 'n8n: the name is empty, the email stays its own key')
+        message = self.env['mail.message'].create({'model': 'res.partner', 'res_id': self.portal.partner_id.id,
+                                                   'author_id': self.portal.partner_id.id, 'body': 'x'})
+        self.assertEqual(self.env['discuss.channel']._woow_ai_author_name(message), '', 'the history prefix too')
+
+    def test_identity_block_kind_first_name_last(self):
+        identity = self.contact._identity(self.portal.partner_id)
+        lines = self.contact._identity_system_text(identity).splitlines()[1:]
+        self.assertTrue(lines[0].startswith('- account: portal user (customer)'), lines)
+        self.assertEqual(lines[-1], '- name: Portal Pat')
+        labels = [line.split(':')[0] for line in lines]
+        order = ['- account', '- user_id', '- partner_id', '- language', '- timezone', '- name']
+        self.assertEqual(labels, [label for label in order if label in labels])
+
+    def test_identity_uses_active_accounts(self):
+        partner = self.env['res.partner'].create({'name': 'Two Accounts', 'email': 'two@example.com'})
+        employee = new_test_user(self.env, 'two_employee', groups='base.group_user', partner_id=partner.id)
+        customer = new_test_user(self.env, 'two_customer', groups='base.group_portal', partner_id=partner.id)
+        self.assertEqual(account_user(partner), employee, 'an internal account first')
+        employee.active = False
+        self.assertEqual(account_user(partner), customer, 'archived accounts never decide')
+        self.assertTrue(self.contact._identity(partner)['is_portal'])
+        customer.active = False
+        self.assertFalse(account_user(partner))
+        self.assertIsNone(self.contact._identity(partner)['user_id'])
+
+    # --- the runner: dispatcher-aware warning, n8n counted as applied ---
+
+    def test_runner_warning_counts_the_dispatchers(self):
+        def info_text(**info):
+            with patch.object(type(self.Job), '_job_runner', return_value=dict(CRON_INFO, shared=True, **info)):
+                self.contact.invalidate_recordset(['job_runner_info', 'job_runner_warning'])
+                return self.contact.job_runner_info
+
+        text = info_text(cron_threads=2, dbs=1, dispatchers=2)  # project AI next to this module
+        self.assertIn('2 cron thread(s) for 1 database(s) and 2 AI reply dispatcher(s)', text)
+        self.assertIn('Set max_cron_threads to 3 or more.', text)
+        self.assertIn('Set max_cron_threads to 2 or more.', info_text(cron_threads=1, dbs=1, dispatchers=1))
+        text = info_text(cron_threads=3, dbs=2, dispatchers=2)
+        self.assertNotIn('Set max_cron_threads', text, 'never a value the server already has')
+        self.assertIn('One cron process per database with AI assistants is recommended.', text)
+
+    def test_runner_budget_counts_n8n_as_applied(self):
+        self.connection.timeout_seconds = 60
+        self.n8n_connection.timeout_seconds = 3600  # accepted, but an n8n answer waits at most 300 s
+        self.env.flush_all()
+        self.assertEqual(self.Job._compute_job_runner()['max_timeout'], 300)
+        self.n8n_connection.timeout_seconds = 120
+        self.env.flush_all()
+        self.assertEqual(self.Job._compute_job_runner()['max_timeout'], 120)
+
+    def test_usage_list_sums_total_tokens(self):
+        arch = self.env.ref('woow_ai_contact.view_woow_ai_usage_month_list').arch
+        self.assertIn('name="total_tokens" sum="Total"', arch)
 
 
 @tagged('post_install', '-at_install', 'woow_ai_contact')

@@ -622,11 +622,18 @@ class WoowAiContact(models.Model):
             lines.append(env._('Cron time limit: %(limit)s s (%(server)s server); longest timeout: %(timeout)s s.',
                                limit=limit, server=info['server'], timeout=info['max_timeout']))
         if info['mode'] == 'cron' and info.get('shared'):
-            lines.append(env._('Warning: the cron runner has %(threads)s cron thread(s) for %(dbs)s database(s), so '
-                               'other scheduled actions (and databases) wait while replies run; each pass therefore '
-                               'starts new replies for at most 60 seconds. max_cron_threads = 2 or more, and one '
-                               'cron process per database with AI assistants, is recommended.',
-                               threads=info.get('cron_threads'), dbs=info.get('dbs')))
+            threads, dbs = info.get('cron_threads') or 0, info.get('dbs') or 1
+            # every AI reply dispatcher (this module's, project AI's) keeps a cron thread for a pass:
+            # one more thread than dispatchers leaves room for the other scheduled actions
+            needed = max(info.get('dispatchers') or 1, 1) + 1
+            lines.append(env._('Warning: the cron runner has %(threads)s cron thread(s) for %(dbs)s database(s) and '
+                               '%(dispatchers)s AI reply dispatcher(s), so other scheduled actions (and databases) '
+                               'wait while replies run; each pass therefore starts new replies for at most 60 '
+                               'seconds.', threads=threads, dbs=dbs, dispatchers=info.get('dispatchers') or 1))
+            if threads < needed:
+                lines.append(env._('Set max_cron_threads to %(needed)s or more.', needed=needed))
+            if dbs > 1:
+                lines.append(env._('One cron process per database with AI assistants is recommended.'))
         text = '\n'.join(lines)
         warning = info['reason'] in ('no_cron_runner', 'cron_limit_too_low', 'forced_cron_limit_too_low')
         for contact in self:

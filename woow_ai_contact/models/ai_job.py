@@ -75,8 +75,9 @@ from odoo.modules.registry import Registry
 from odoo.tools import config
 
 from ..tools.dispatcher import BUSY, FAILED, Dispatcher
-from .ai_contact_backend import log_unexpected
-from .discuss_channel import SUPERSEDE_AUTHOR
+from ..tools.logs import log_unexpected
+from .ai_contact_backend import N8N_MAX_TIMEOUT
+from .discuss_channel import AUTHOR_DENIED, SUPERSEDE_AUTHOR
 
 _logger = logging.getLogger(__name__)
 
@@ -266,8 +267,8 @@ def _report_runner_state(cr):
                         statement_timestamp() AT TIME ZONE 'UTC')
                 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, write_date = EXCLUDED.write_date
             """, (STATE_PARAM, json.dumps(_local_runner_view(), sort_keys=True), SUPERUSER_ID, SUPERUSER_ID))
-    except Exception:  # noqa: BLE001
-        _logger.warning("AI assistants: could not report the cron runner state", exc_info=True)
+    except Exception as e:  # noqa: BLE001
+        log_unexpected(_logger, "AI assistants: could not report the cron runner state", (), e, level=logging.WARNING)
         return
     _state_written[cr.dbname] = time.monotonic()
 
@@ -359,8 +360,8 @@ def _job_worker(db_name, job_id, wait=True):
             if not next_id or (next_id == job_id and not deferred):
                 return
             job_id, first, wait = next_id, False, True
-    except Exception:  # noqa: BLE001 - a background thread must never die loudly
-        _logger.exception("AI assistant job worker failed (job %s)", job_id)
+    except Exception as e:  # noqa: BLE001 - a background thread must never die loudly
+        log_unexpected(_logger, "AI assistant job worker failed (job %s)", (job_id,), e)
 
 
 def _recovery_worker(db_name, job_ids):
@@ -467,8 +468,9 @@ class _TypingHub:
                         member = Member.search([('channel_id', '=', key[1]), ('partner_id', '=', key[2])], limit=1)
                         if member:
                             member._notify_typing(True)
-            except Exception:  # noqa: BLE001 - typing is cosmetic
-                _logger.warning("AI assistant: typing refresh failed (%s)", db_name, exc_info=True)
+            except Exception as e:  # noqa: BLE001 - typing is cosmetic
+                log_unexpected(_logger, "AI assistant: typing refresh failed (%s)", (db_name,), e,
+                               level=logging.WARNING)
             with self._lock:
                 for key in db_keys:
                     if key in self._entries:
@@ -557,8 +559,8 @@ class WoowAiJob(models.Model):
                 try:
                     threading.Thread(target=_job_worker, args=(db_name, job_id),
                                      name='woow_ai_contact.job.%s' % job_id, daemon=False).start()
-                except Exception:  # noqa: BLE001 - the cron recovers the job
-                    _logger.exception("Could not start AI assistant job %s", job_id)
+                except Exception as e:  # noqa: BLE001 - the cron recovers the job
+                    log_unexpected(_logger, "Could not start AI assistant job %s", (job_id,), e)
 
         start_ai_job_threads.woow_ai_job_ids = job_ids
         self.env.cr.postcommit.add(start_ai_job_threads)
@@ -617,11 +619,14 @@ class WoowAiJob(models.Model):
         forced = (self.env['ir.config_parameter'].sudo().get_param(RUNNER_PARAM) or 'auto').strip().lower()
         if forced not in ('cron', 'thread'):
             forced = 'auto'
-        # the longest timeout of the AI connections the active assistants use
+        # the longest timeout of the AI connections the active assistants use, as applied: an n8n
+        # answer waits at most N8N_MAX_TIMEOUT whatever is stored
         cr.execute("""
-            SELECT max(n.timeout_seconds) FROM woow_ai_connection n
+            SELECT max(CASE WHEN n.backend_type = 'n8n' THEN LEAST(n.timeout_seconds, %s)
+                            ELSE n.timeout_seconds END)
+              FROM woow_ai_connection n
              WHERE n.active AND EXISTS (SELECT 1 FROM woow_ai_contact c WHERE c.connection_id = n.id AND c.active)
-        """)
+        """, (N8N_MAX_TIMEOUT,))
         max_timeout = (cr.fetchone() or [None])[0] or 300
         local = (config.get('max_cron_threads') or 0) > 0 and not config.get('stop_after_init') \
             and not getattr(odoo_module, 'current_test', False)
@@ -795,8 +800,8 @@ class WoowAiJob(models.Model):
                 self._unlock_channel(channel_id)
                 if commit:
                     cr.commit()
-            except Exception:  # noqa: BLE001 - never return a pooled connection holding the lock
-                _logger.exception("AI job %s: could not release the channel lock", self.id)
+            except Exception as e:  # noqa: BLE001 - never return a pooled connection holding the lock
+                log_unexpected(_logger, "AI job %s: could not release the channel lock", (self.id,), e)
                 cr.rollback()
                 cr.execute("SELECT pg_advisory_unlock_all()")
         return channel_id, True
@@ -877,6 +882,10 @@ class WoowAiJob(models.Model):
             self._finish('skipped', 'AI turned off or contact changed while the backend answered')
             commit_step()
             return
+        if self._stopped_for_message(channel, contact):
+            # blocked while the backend answered (e.g. an administrator unticked the connection): no answer
+            commit_step()
+            return
         if channel._woow_ai_is_paused():
             self._finish('skipped', 'the AI was paused while the backend answered')
             self._supersede_older()
@@ -912,16 +921,23 @@ class WoowAiJob(models.Model):
             ], limit=1)
             if member:
                 member._notify_typing(is_typing)
-        except Exception:  # noqa: BLE001 - typing is cosmetic
-            _logger.warning("AI job %s: could not send typing=%s", self.id, is_typing, exc_info=True)
+        except Exception as e:  # noqa: BLE001 - typing is cosmetic
+            log_unexpected(_logger, "AI job %s: could not send typing=%s", (self.id, is_typing), e,
+                           level=logging.WARNING)
 
     def _skip_reply(self, commit_step):
-        """Finish a reply job without calling the backend when it must not answer."""
+        """Finish a reply job without calling the backend when it must not
+        answer: the assistant was archived or no longer answers the channel,
+        the AI cannot answer now or the person who asked may no longer use the
+        assistant (``_stopped_for_message``), a newer message waits, the
+        message was already answered, or the AI is paused."""
         contact = self.contact_id.sudo()
         if not contact.active:
             self._finish('skipped', 'AI assistant archived')
         elif not self._contact_still_answers():
             self._finish('skipped', 'AI turned off or contact changed')
+        elif self._stopped_for_message(self.channel_id.sudo(), contact):
+            pass  # finished there
         elif self._has_newer_job():
             self._finish('skipped', 'a newer message arrived; the newest job answers')
         elif self._already_answered():
@@ -934,6 +950,26 @@ class WoowAiJob(models.Model):
             return False
         commit_step()
         return True
+
+    def _stopped_for_message(self, channel, contact):
+        """Contract v1 when the job runs, checked before the backend call and
+        again before the answer is posted (an administrator may change the
+        connection, the assistant or the sharing after the message was
+        queued): the AI cannot answer the job's message now
+        (``discuss.channel._woow_ai_blocked_reason``; the person gets the
+        blocked notice once), or the person who asked may no longer use the
+        assistant (no notice). Finishes the job 'skipped'; True when it did."""
+        self.ensure_one()
+        message = self.message_id.sudo()
+        reason = channel._woow_ai_blocked_reason(contact, message)
+        if reason:
+            channel._woow_ai_blocked_notice(message, contact, reason)
+            self._finish('skipped', 'the AI cannot answer now (%s)' % reason)
+            return True
+        if message and channel._woow_ai_check_author(contact, message) == AUTHOR_DENIED:
+            self._finish('skipped', 'the person who asked may no longer use this AI assistant')
+            return True
+        return False
 
     def _contact_still_answers(self):
         """True while the job's AI contact is still the one answering its channel."""
@@ -980,8 +1016,9 @@ class WoowAiJob(models.Model):
             return contact.error_message.strip()
         try:
             lang = self.channel_id.sudo()._woow_ai_identity(contact, self.message_id).get('lang')
-        except Exception:  # noqa: BLE001 - the error message must always be posted
-            _logger.warning("AI job %s: no identity language for the error message", self.id, exc_info=True)
+        except Exception as e:  # noqa: BLE001 - the error message must always be posted
+            log_unexpected(_logger, "AI job %s: no identity language for the error message", (self.id,), e,
+                           level=logging.WARNING)
             lang = None
         return self.with_context(lang=contact._installed_lang(lang)).env._(
             'Sorry, I cannot answer right now. Please try again later.')
@@ -1015,8 +1052,8 @@ class WoowAiJob(models.Model):
                     scope_model=scope_model, scope_res_id=scope_res_id, ok=ok,
                     prompt_tokens=call_log.prompt_tokens if call_log else 0,
                     completion_tokens=call_log.completion_tokens if call_log else 0)
-        except Exception:  # noqa: BLE001
-            _logger.exception("AI job %s: could not record the monthly usage", self.id)
+        except Exception as e:  # noqa: BLE001
+            log_unexpected(_logger, "AI job %s: could not record the monthly usage", (self.id,), e)
 
     def _notify_failure(self, reason, visitor_told=True):
         """Hook for bridges (e.g. alert people). Core: log only.

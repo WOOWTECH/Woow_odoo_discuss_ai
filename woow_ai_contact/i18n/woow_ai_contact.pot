@@ -514,8 +514,10 @@ msgstr ""
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__download_domains
 msgid ""
-"Files linked in AI replies are downloaded and attached only from these "
-"hosts. One per line: an exact host name or *.example.com."
+"Files linked in AI replies are downloaded by the server and attached only "
+"from these hosts. One per line: an exact host name or *.example.com. Only "
+"the host name is checked, not the address it resolves to: never use a "
+"wildcard on a domain where others can create host names."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -896,6 +898,12 @@ msgstr ""
 #. module: woow_ai_contact
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_contact.py:0
+msgid "One cron process per database with AI assistants is recommended."
+msgstr ""
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_contact.py:0
 msgid "Only system administrators can change AI assistants."
 msgstr ""
 
@@ -1238,6 +1246,12 @@ msgstr ""
 
 #. module: woow_ai_contact
 #. odoo-python
+#: code:addons/woow_ai_contact/models/ai_contact.py:0
+msgid "Set max_cron_threads to %(needed)s or more."
+msgstr ""
+
+#. module: woow_ai_contact
+#. odoo-python
 #: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "Set the API key: LiteLLM connections need one."
 msgstr ""
@@ -1563,10 +1577,9 @@ msgstr ""
 #: code:addons/woow_ai_contact/models/ai_contact.py:0
 msgid ""
 "Warning: the cron runner has %(threads)s cron thread(s) for %(dbs)s "
-"database(s), so other scheduled actions (and databases) wait while replies "
-"run; each pass therefore starts new replies for at most 60 seconds. "
-"max_cron_threads = 2 or more, and one cron process per database with AI "
-"assistants, is recommended."
+"database(s) and %(dispatchers)s AI reply dispatcher(s), so other scheduled "
+"actions (and databases) wait while replies run; each pass therefore starts "
+"new replies for at most 60 seconds."
 msgstr ""
 
 #. module: woow_ai_contact

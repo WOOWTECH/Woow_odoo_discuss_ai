@@ -24,7 +24,6 @@ import re
 import socket
 import threading
 import time
-import traceback
 from datetime import datetime, timezone
 
 import pytz
@@ -34,7 +33,8 @@ from urllib3.exceptions import MaxRetryError, NewConnectionError, ReadTimeoutErr
 from odoo import api, models
 
 from ..tools import media
-from .discuss_channel import one_line_name
+from ..tools.logs import log_unexpected
+from .discuss_channel import account_user, one_line_name
 
 _logger = logging.getLogger(__name__)
 
@@ -62,7 +62,8 @@ METADATA_MAX_VALUE = 512
 SSE_CHUNK_SIZE = 1024
 EARLIER_ASSISTANT_PREFIX = '[Messages you (the assistant) sent before this user message]\n'
 
-_THINK_RE = re.compile(r'<(think|thinking)>.*?</\1\s*>', re.DOTALL | re.IGNORECASE)
+_THINK_TAG_RE = re.compile(r'<(think|thinking)>', re.IGNORECASE)
+_THINK_END_RE = {name: re.compile(r'</%s\s*>' % name, re.IGNORECASE) for name in ('think', 'thinking')}
 _THINK_OPEN_RE = re.compile(r'<(?:think|thinking)>.*$', re.DOTALL | re.IGNORECASE)
 # reasoning without its opening tag: "...</think>answer"
 _THINK_CLOSE_RE = re.compile(r'^.*?</(?:think|thinking)\s*>', re.DOTALL | re.IGNORECASE)
@@ -80,12 +81,37 @@ class BackendError(Exception):
         self.http_status = http_status
 
 
+def _drop_think_blocks(text):
+    """Remove every closed ``<think>...</think>`` (or ``thinking``) block:
+    from an opening tag to the first closing tag of the same name (white
+    space allowed before its ``>``, any case). Linear in the length of the
+    text: a regex with a lazy ``.*?`` between the tags rescans the rest of the
+    text from every opening tag that has no closing tag, and the reply is the
+    backend's text."""
+    parts, position, search, unclosed = [], 0, 0, set()
+    while True:
+        opening = _THINK_TAG_RE.search(text, search)
+        if not opening:
+            break
+        name = opening.group(1).lower()
+        closing = None if name in unclosed else _THINK_END_RE[name].search(text, opening.end())
+        if not closing:
+            # no closing tag after this opening tag, so none after a later one either
+            unclosed.add(name)
+            search = opening.start() + 1
+            continue
+        parts.append(text[position:opening.start()])
+        position = search = closing.end()
+    parts.append(text[position:])
+    return ''.join(parts)
+
+
 def strip_think(text):
     """Remove reasoning blocks (<think>, <thinking>, also unclosed) and special tokens."""
     if not text:
         return ''
     text = _SPECIAL_TOKEN_RE.sub('', text)
-    text = _THINK_RE.sub('', text)
+    text = _drop_think_blocks(text)
     text = _THINK_OPEN_RE.sub('', text)
     text = _THINK_CLOSE_RE.sub('', text)
     return text.strip()
@@ -224,8 +250,8 @@ class _StreamWatchdog:
                 sock.shutdown(socket.SHUT_RDWR)  # wakes a blocked recv()
             else:
                 self.response.close()
-        except Exception:  # noqa: BLE001 - best effort; the reader still sees `fired`
-            _logger.debug("could not cut a streamed answer at its deadline", exc_info=True)
+        except Exception as e:  # noqa: BLE001 - best effort; the reader still sees `fired`
+            log_unexpected(_logger, "could not cut a streamed answer at its deadline", (), e, level=logging.DEBUG)
 
 
 def attachment_raw(attachment):
@@ -233,14 +259,6 @@ def attachment_raw(attachment):
     shared prefetch set it would load the files of every attachment in the
     context, so it is read with a prefetch set of this record only."""
     return attachment.with_prefetch(attachment._ids).raw or b''
-
-
-def log_unexpected(logger, message, args, error):
-    """Log an unexpected failure with its type and where it happened, never its
-    text: an exception's text may carry a key, a header or an upstream answer
-    (contract v1 "Secrets"). The frames show the code lines, not the values."""
-    frames = ''.join(traceback.format_tb(error.__traceback__)).rstrip()
-    logger.error(message + ' (%s)\n%s', *args, type(error).__name__, frames)
 
 
 def _int_or_zero(value):
@@ -281,13 +299,17 @@ class WoowAiContactBackend(models.Model):
 
     @api.model
     def _identity(self, partner):
-        """Basic identity of the person the AI talks to (no login is delegated)."""
+        """Basic identity of the person the AI talks to (no login is delegated).
+        The user is ``discuss_channel.account_user`` (active users, an internal
+        one first); a name with an ``@`` counts as no name (contract v1: an
+        address is never sent as a name)."""
         partner = partner.sudo()
-        user = partner.with_context(active_test=False).user_ids[:1] if partner else self.env['res.users']
+        user = account_user(partner) if partner else self.env['res.users']
+        name = partner.name or ''
         return {
             'user_id': user.id or None,
             'partner_id': partner.id or None,
-            'name': partner.name or '',
+            'name': '' if '@' in name else name,
             'email': partner.email or '',
             'lang': (user.lang if user else partner.lang) or '',
             'tz': (user.tz if user else partner.tz) or '',
@@ -299,9 +321,10 @@ class WoowAiContactBackend(models.Model):
     def _identity_system_text(self, identity):
         """Identity block of the openai system message. Never the email (owner
         decision 27): what the model sees may stay in provider logs. Everybody
-        may choose their own name, so it is printed as one line, brackets
-        replaced, at most 80 characters (contract v1, the history's rule:
-        discuss_channel.one_line_name)."""
+        may choose their own name, so it is printed last (after the facts the
+        system knows: the kind of account first), as one line, brackets
+        replaced, at most 80 characters, none when it holds an ``@`` (contract
+        v1, the history's rule: discuss_channel.one_line_name)."""
         if identity.get('is_guest'):
             account = 'website visitor (guest)'
         elif identity.get('is_portal'):
@@ -311,9 +334,9 @@ class WoowAiContactBackend(models.Model):
         else:
             account = 'contact without user account'
         lines = ['You are chatting in Odoo with this person (information only, no login is delegated):']
-        for label, value in (('name', one_line_name(identity.get('name'))), ('language', identity.get('lang')),
-                             ('timezone', identity.get('tz')), ('account', account),
-                             ('user_id', identity.get('user_id')), ('partner_id', identity.get('partner_id'))):
+        for label, value in (('account', account), ('user_id', identity.get('user_id')),
+                             ('partner_id', identity.get('partner_id')), ('language', identity.get('lang')),
+                             ('timezone', identity.get('tz')), ('name', one_line_name(identity.get('name')))):
             if value not in (None, '', False):
                 lines.append('- %s: %s' % (label, value))
         return '\n'.join(lines)
@@ -963,8 +986,8 @@ class WoowAiContactBackend(models.Model):
             try:
                 surface = channel._woow_ai_surface_info() or {}
                 scope_model, scope_res_id = channel._woow_ai_usage_scope() or (False, False)
-            except Exception:  # noqa: BLE001 - a log must never break the reply
-                _logger.exception("AI assistant %s: no surface for the call log", contact.id)
+            except Exception as e:  # noqa: BLE001 - a log must never break the reply
+                log_unexpected(_logger, "AI assistant %s: no surface for the call log", (contact.id,), e)
         vals = {
             'contact_id': contact.id,
             'connection_id': connection.id or False,

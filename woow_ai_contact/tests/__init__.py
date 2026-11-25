@@ -18,5 +18,8 @@ from . import test_upgrade_cleanup
 from . import test_upgrade_split
 from . import test_upgrade_hermes
 from . import test_alignment
+from . import test_run_checks
+from . import test_linear_text
+from . import test_logs
 from . import test_contract
 from . import test_customer_gate

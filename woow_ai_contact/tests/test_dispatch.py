@@ -22,6 +22,12 @@ from odoo.addons.woow_ai_contact.tools.dispatcher import BUSY, FAILED, Dispatche
 
 from .common import BACKEND_POST, AiContactCase, make_contact, openai_ok, refused
 
+
+def one_dispatcher():
+    """This module's dispatcher only: a database with project AI (woow_ai_task) installed counts its
+    dispatcher too (ai_job._active_dispatchers; the count itself is tested in test_alignment.py)."""
+    return patch.object(ai_job, '_active_dispatchers', new=lambda cr: 1)
+
 CRON_INFO = {'mode': 'cron', 'reason': 'cron_runner', 'forced': False, 'server': 'prefork', 'cron_limit': 900,
              'required': 430, 'max_timeout': 300, 'cron_runner': 'local'}
 THREAD_INFO = dict(CRON_INFO, mode='thread', reason='no_cron_runner', cron_runner='none')
@@ -286,6 +292,7 @@ class TestDispatchModel(AiContactCase):
         triggers = self.dispatcher_triggers() - before
         self.assertGreater(triggers.call_at, job.run_after)
 
+    @one_dispatcher()
     def test_runner_mode(self):
         Job = self.Job
         cron = self.env.ref('woow_ai_contact.ir_cron_run_ai_jobs')
@@ -348,6 +355,7 @@ class TestDispatchModel(AiContactCase):
         self.env.cr.execute("""UPDATE ir_config_parameter SET write_date = (now() AT TIME ZONE 'UTC') - %s
                                WHERE key = %s""", (age, ai_job.STATE_PARAM))
 
+    @one_dispatcher()
     def test_web_process_follows_the_cron_process(self):
         """Review: with the platform topology (web pod prefork without cron
         threads, cron pod threaded), the web pod judged the mode from its own
@@ -659,6 +667,7 @@ class TestDispatchModel(AiContactCase):
 
     # --- the cron entry ---
 
+    @one_dispatcher()
     def test_settings(self):
         Job = self.Job
         self.connection.timeout_seconds = 300

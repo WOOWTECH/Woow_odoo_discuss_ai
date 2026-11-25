@@ -519,9 +519,13 @@ msgstr "AI 回覆中的檔案"
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__download_domains
 msgid ""
-"Files linked in AI replies are downloaded and attached only from these "
-"hosts. One per line: an exact host name or *.example.com."
-msgstr "AI 回覆中連結的檔案只有來自這些主機才會下載並附加。每行一個：完整主機名稱或 *.example.com。"
+"Files linked in AI replies are downloaded by the server and attached only "
+"from these hosts. One per line: an exact host name or *.example.com. Only "
+"the host name is checked, not the address it resolves to: never use a "
+"wildcard on a domain where others can create host names."
+msgstr ""
+"AI 回覆中連結的檔案由伺服器下載，只有來自這些主機才會下載並附加。每行一個：完整主機名稱或 "
+"*.example.com。只檢查主機名稱，不檢查它解析到的位址：別人能自己建立主機名稱的網域，絕對不要用萬用字元。"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_job__finished_at
@@ -921,6 +925,12 @@ msgstr "已建立私訊的使用者"
 #. module: woow_ai_contact
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_contact.py:0
+msgid "One cron process per database with AI assistants is recommended."
+msgstr "建議每個有 AI 助理的資料庫各有自己的 cron 程序。"
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_contact.py:0
 msgid "Only system administrators can change AI assistants."
 msgstr "只有系統管理員可以變更 AI 助理。"
 
@@ -1274,6 +1284,12 @@ msgstr "排序"
 
 #. module: woow_ai_contact
 #. odoo-python
+#: code:addons/woow_ai_contact/models/ai_contact.py:0
+msgid "Set max_cron_threads to %(needed)s or more."
+msgstr "請把 max_cron_threads 設為 %(needed)s 以上。"
+
+#. module: woow_ai_contact
+#. odoo-python
 #: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "Set the API key: LiteLLM connections need one."
 msgstr "請設定 API 金鑰：LiteLLM 連線需要金鑰。"
@@ -1612,14 +1628,12 @@ msgstr ""
 #: code:addons/woow_ai_contact/models/ai_contact.py:0
 msgid ""
 "Warning: the cron runner has %(threads)s cron thread(s) for %(dbs)s "
-"database(s), so other scheduled actions (and databases) wait while replies "
-"run; each pass therefore starts new replies for at most 60 seconds. "
-"max_cron_threads = 2 or more, and one cron process per database with AI "
-"assistants, is recommended."
+"database(s) and %(dispatchers)s AI reply dispatcher(s), so other scheduled "
+"actions (and databases) wait while replies run; each pass therefore starts "
+"new replies for at most 60 seconds."
 msgstr ""
-"警告：cron 執行者只有 %(threads)s 個 cron thread、服務 %(dbs)s "
-"個資料庫，回覆處理期間其他排程（和其他資料庫）要等，所以每一趟最多只花 60 秒接新的回覆。建議 max_cron_threads 設 2 "
-"以上，並且每個有 AI 助理的資料庫各有自己的 cron 程序。"
+"警告：cron 執行者只有 %(threads)s 個 cron thread、服務 %(dbs)s 個資料庫，並有 %(dispatchers)s 個"
+" AI 回覆排程，回覆處理期間其他排程（和其他資料庫）要等，所以每一趟最多只花 60 秒接新的回覆。"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__welcome_message

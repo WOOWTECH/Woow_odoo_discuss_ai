@@ -28,13 +28,41 @@ What the upgrade changes in the data, each step logged (INFO, ids and counts onl
   before the upgrade.
 - This module's translations are reloaded over the old ones (the 18.0.2.1.0
   rule): labels changed (後端網址, 未就緒, 歡迎訊息...).
+
+The first run is recorded (system parameter FIRST_RUN_PARAM; a new install
+records it too). The script runs again only when the module is upgraded after
+a rollback below 18.0.2.2.0; such a run settles only the connections that
+upgrade itself creates (the 18.0.2.0.0 step, from 18.0.1.x), so what
+administrators decided since the first run stays (a connection they unticked,
+a longer n8n timeout).
 """
 
 import logging
 
 from odoo import SUPERUSER_ID, api
 
+from odoo.addons.woow_ai_contact.hooks import UPGRADE_2_2_0_PARAM as FIRST_RUN_PARAM
+
 _logger = logging.getLogger(__name__)
+
+
+def connections_to_settle(cr):
+    """The connections whose n8n timeout (and customer tick) this run may set: None (all of them) on the
+    first run; afterwards the ids of the connections created in this transaction, i.e. by this upgrade's
+    18.0.2.0.0 step after a rollback to 18.0.1.x (a rollback to 18.0.2.1.0 keeps the connections and so
+    what administrators decided on them). Odoo stamps create_date with the transaction's start time."""
+    cr.execute("SELECT 1 FROM ir_config_parameter WHERE key = %s", (FIRST_RUN_PARAM,))
+    if not cr.fetchone():
+        return None
+    cr.execute("SELECT id FROM woow_ai_connection WHERE create_date >= (now() AT TIME ZONE 'UTC') ORDER BY id")
+    return [row[0] for row in cr.fetchall()]
+
+
+def record_first_run(env):
+    """Record the first run (FIRST_RUN_PARAM: its time, UTC), once."""
+    ICP = env['ir.config_parameter'].sudo()
+    if not ICP.get_param(FIRST_RUN_PARAM):
+        ICP.set_param(FIRST_RUN_PARAM, str(env.cr.now().replace(microsecond=0)))
 
 
 def longest_timeout(cr):
@@ -69,9 +97,12 @@ def tick_portal_shared_n8n(env):
 
 
 def clamp_n8n_timeouts(cr):
-    """n8n timeouts above 90 s become 90 s (the effective cap until 18.0.2.1.0). Returns the ids changed."""
+    """n8n timeouts above 90 s become 90 s (the effective cap until 18.0.2.1.0), on the connections this run
+    settles (connections_to_settle). Returns the ids changed."""
+    scope = connections_to_settle(cr)
     cr.execute("""UPDATE woow_ai_connection SET timeout_seconds = 90
-                   WHERE backend_type = 'n8n' AND timeout_seconds > 90 RETURNING id""")
+                   WHERE backend_type = 'n8n' AND timeout_seconds > 90 AND (%s OR id = ANY(%s)) RETURNING id""",
+               (scope is None, scope or []))
     return sorted(row[0] for row in cr.fetchall())
 
 
@@ -120,3 +151,4 @@ def migrate(cr, version):
     if langs:
         _logger.info("woow_ai_contact 18.0.2.2.0: translations of this module reloaded over the old ones (%s)",
                      ', '.join(langs))
+    record_first_run(env)

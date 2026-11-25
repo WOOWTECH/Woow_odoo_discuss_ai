@@ -20,6 +20,7 @@ from markupsafe import Markup
 from odoo import models
 
 from ..tools import media
+from ..tools.logs import log_unexpected
 from ..tools.markdown import markdown_to_html
 from .ai_contact_backend import strip_think
 
@@ -171,8 +172,9 @@ class WoowAiContactReply(models.Model):
             except media.DownloadRefused as e:
                 _logger.info("AI assistant %s: file not attached (%s)", self.id, e)
                 return match.group(0)
-            except Exception:  # noqa: BLE001 - a file never costs the reply: it stays a link
-                _logger.warning("AI assistant %s: file not attached (unexpected error)", self.id, exc_info=True)
+            except Exception as e:  # noqa: BLE001 - a file never costs the reply: it stays a link
+                log_unexpected(_logger, "AI assistant %s: file not attached (unexpected error)", (self.id,), e,
+                               level=logging.WARNING)
                 return match.group(0)
             files.append(file)
             return file['name']
@@ -205,17 +207,17 @@ class WoowAiContactReply(models.Model):
                     if isinstance(e, media.DownloadRefused):
                         _logger.info("AI assistant %s: attachment kept as a link (%s)", self.id, e)
                     else:
-                        _logger.warning("AI assistant %s: attachment kept as a link (unexpected error)", self.id,
-                                        exc_info=True)
+                        log_unexpected(_logger, "AI assistant %s: attachment kept as a link (unexpected error)",
+                                       (self.id,), e, level=logging.WARNING)
                     extra_links.append('[%s](%s)' % ((name or media.filename_from_url(url)).replace(']', ''), url))
         if extra_links:
             text = (text + '\n\n' + '\n'.join('- %s' % link for link in extra_links)).strip()
         link_hosts = channel._woow_ai_link_hosts(self) if channel else None
         try:
             html = markdown_to_html(text, link_hosts=link_hosts)
-        except Exception:  # noqa: BLE001 - the renderer never loses a reply: escaped plain text
-            _logger.warning("AI assistant %s: reply shown as plain text (Markdown rendering failed)", self.id,
-                            exc_info=True)
+        except Exception as e:  # noqa: BLE001 - the renderer never loses a reply: escaped plain text
+            log_unexpected(_logger, "AI assistant %s: reply shown as plain text (Markdown rendering failed)",
+                           (self.id,), e, level=logging.WARNING)
             html = Markup('<p>%s</p>') % text
             warnings.append('reply shown as plain text')
         return {'html': html, 'files': files, 'warnings': warnings}
