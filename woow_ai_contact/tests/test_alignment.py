@@ -215,6 +215,26 @@ class TestAlignment(AiContactCase):
         self.assertEqual((row.replies_ok, row.total_tokens), (2, 2), 'a row of before the upgrade counts on')
         self.assertTrue(Usage._fields['total_tokens'].store)
 
+    def test_post_migrate_recomputes_totals_and_flags(self):
+        cr = self.env.cr
+        script = load_post_migrate('18.0.2.2.0')
+        Usage = self.env['woow.ai.usage.month']
+        Usage._add(self.contact, self.connection, surface_type='stale', prompt_tokens=4, completion_tokens=1)
+        self.env.flush_all()
+        # counted on by 18.0.2.1.0 after a rollback: that code does not keep the stored total
+        cr.execute("UPDATE woow_ai_usage_month SET prompt_tokens = 9 WHERE surface_type = 'stale'")
+        self.assertEqual(script.fill_total_tokens(cr), 1)
+        Usage.invalidate_model()
+        self.assertEqual(Usage.search([('surface_type', '=', 'stale')]).total_tokens, 10)
+        # an n8n connection created without a value (the 18.0.2.0.0 step on the path from 18.0.1.x)
+        flow = self.env['woow.ai.connection'].create({'name': 'Flow', 'backend_type': 'n8n'})
+        cr.execute("SELECT customer_safe FROM woow_ai_connection WHERE id = %s", (flow.id,))
+        self.assertIs(cr.fetchone()[0], False, 'stored as False, never NULL')
+        cr.execute("UPDATE woow_ai_connection SET customer_safe = NULL WHERE id = %s", (flow.id,))
+        script.set_litellm_customer_safe(cr)
+        cr.execute("SELECT customer_safe FROM woow_ai_connection WHERE id = %s", (flow.id,))
+        self.assertIs(cr.fetchone()[0], False)
+
     def test_push_counted_after_commit(self):
         chat = self.chat(self.internal)
         Usage = self.env['woow.ai.usage.month']

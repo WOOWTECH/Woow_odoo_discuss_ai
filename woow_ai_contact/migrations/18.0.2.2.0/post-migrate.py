@@ -20,7 +20,7 @@ What the upgrade changes in the data, each step logged (INFO, ids and counts onl
   ticked safe for customers first; their ids are logged for an administrator
   to check the workflows.
 - Monthly usage: ``total_tokens`` becomes a stored column; the rows of before
-  get prompt + completion tokens.
+  (and rows a rollback to 18.0.2.1.0 counted on) get prompt + completion tokens.
 - Active AI assistants whose connection is not ready (archived, no endpoint
   URL, or LiteLLM without key or model) are logged. From 18.0.2.2.0 they
   answer with one notice and no backend call; 18.0.2.1.0 called the backend
@@ -48,7 +48,11 @@ def longest_timeout(cr):
 
 
 def set_litellm_customer_safe(cr):
-    """LiteLLM connections are always safe for customers. Returns the ids changed."""
+    """LiteLLM connections are always safe for customers. A connection without a value (on the path from
+    18.0.1.x, the 18.0.2.0.0 step of this upgrade creates the n8n ones without it) is not. Returns the
+    LiteLLM ids changed."""
+    cr.execute("UPDATE woow_ai_connection SET customer_safe = FALSE WHERE customer_safe IS NULL "
+               "AND backend_type <> 'openai'")
     cr.execute("""UPDATE woow_ai_connection SET customer_safe = TRUE
                    WHERE backend_type = 'openai' AND customer_safe IS NOT TRUE RETURNING id""")
     return sorted(row[0] for row in cr.fetchall())
@@ -72,9 +76,11 @@ def clamp_n8n_timeouts(cr):
 
 
 def fill_total_tokens(cr):
+    """Stored totals = prompt + completion: the rows of before (NULL), and rows a rollback to 18.0.2.1.0
+    counted on meanwhile (that code does not keep the column)."""
     cr.execute("""UPDATE woow_ai_usage_month
                      SET total_tokens = COALESCE(prompt_tokens, 0) + COALESCE(completion_tokens, 0)
-                   WHERE total_tokens IS NULL""")
+                   WHERE total_tokens IS DISTINCT FROM COALESCE(prompt_tokens, 0) + COALESCE(completion_tokens, 0)""")
     return cr.rowcount
 
 

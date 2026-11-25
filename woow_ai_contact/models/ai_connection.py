@@ -331,7 +331,9 @@ class WoowAiConnection(models.Model):
             backend_type = vals.get('backend_type', BACKEND_LITELLM)
             if backend_type == BACKEND_LITELLM:
                 vals['customer_safe'] = True
-            elif backend_type == BACKEND_N8N and 'timeout_seconds' not in vals:
+            else:
+                vals.setdefault('customer_safe', False)  # stored as False, never NULL
+            if backend_type == BACKEND_N8N and 'timeout_seconds' not in vals:
                 vals['timeout_seconds'] = N8N_DEFAULT_TIMEOUT
         return super().create(vals_list)
 
