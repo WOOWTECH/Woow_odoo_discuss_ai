@@ -7,11 +7,12 @@ AI connection (``contact.connection_id``, sudo). See docs/PROTOCOL.md for the
 wire format. No transaction is open during the HTTP call: the caller passes
 ``before_call`` (the job commits there).
 
-The n8n request and answers are the same as im_livechat_ai 18.0.1.2.0, so one
-n8n workflow serves both modules: the body also carries the n8n Chat Trigger
-fields (``action``, ``sessionId``, ``chatInput``), the answer may be the AI
-Agent's ``output``, the signing secret is optional (empty: nothing is signed,
-e.g. for a public Chat Trigger) and a call waits at most 90 s.
+The requests and answers follow the cross-product contract v1
+(docs/CONTRACT.md), so one n8n workflow serves the three AI products: the body
+also carries the n8n Chat Trigger fields (``action``, ``sessionId``,
+``chatInput``), the answer may be the AI Agent's ``output``, the signing
+secret is optional (empty: nothing is signed, e.g. for a public Chat Trigger)
+and an n8n answer waits at most 300 s.
 """
 
 import base64
@@ -23,6 +24,7 @@ import re
 import socket
 import threading
 import time
+import traceback
 from datetime import datetime, timezone
 
 import pytz
@@ -32,6 +34,7 @@ from urllib3.exceptions import MaxRetryError, NewConnectionError, ReadTimeoutErr
 from odoo import api, models
 
 from ..tools import media
+from .discuss_channel import one_line_name
 
 _logger = logging.getLogger(__name__)
 
@@ -48,7 +51,7 @@ CONNECT_TIMEOUT = 10
 STREAM_IDLE_TIMEOUT = 30  # seconds without any byte from a streamed answer
 RETRY_WAITS = (3, 10)  # seconds before the 1st / 2nd retry
 RETRY_HTTP_STATUSES = (429, 503)
-N8N_MAX_TIMEOUT = 90  # seconds per n8n call, as im_livechat_ai 18.0.1.2.0 (Cloudflare cuts at about 100 s)
+N8N_MAX_TIMEOUT = 300  # seconds for one n8n answer (contract v1; a new n8n connection defaults to 120)
 TEST_TIMEOUT = 15
 MAX_LOG_PAYLOAD = 200000  # characters
 MAX_ERROR_LENGTH = 300
@@ -232,6 +235,14 @@ def attachment_raw(attachment):
     return attachment.with_prefetch(attachment._ids).raw or b''
 
 
+def log_unexpected(logger, message, args, error):
+    """Log an unexpected failure with its type and where it happened, never its
+    text: an exception's text may carry a key, a header or an upstream answer
+    (contract v1 "Secrets"). The frames show the code lines, not the values."""
+    frames = ''.join(traceback.format_tb(error.__traceback__)).rstrip()
+    logger.error(message + ' (%s)\n%s', *args, type(error).__name__, frames)
+
+
 def _int_or_zero(value):
     return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
 
@@ -287,7 +298,10 @@ class WoowAiContactBackend(models.Model):
     @api.model
     def _identity_system_text(self, identity):
         """Identity block of the openai system message. Never the email (owner
-        decision 27): what the model sees may stay in provider logs."""
+        decision 27): what the model sees may stay in provider logs. Everybody
+        may choose their own name, so it is printed as one line, brackets
+        replaced, at most 80 characters (contract v1, the history's rule:
+        discuss_channel.one_line_name)."""
         if identity.get('is_guest'):
             account = 'website visitor (guest)'
         elif identity.get('is_portal'):
@@ -297,7 +311,7 @@ class WoowAiContactBackend(models.Model):
         else:
             account = 'contact without user account'
         lines = ['You are chatting in Odoo with this person (information only, no login is delegated):']
-        for label, value in (('name', identity.get('name')), ('language', identity.get('lang')),
+        for label, value in (('name', one_line_name(identity.get('name'))), ('language', identity.get('lang')),
                              ('timezone', identity.get('tz')), ('account', account),
                              ('user_id', identity.get('user_id')), ('partner_id', identity.get('partner_id'))):
             if value not in (None, '', False):
@@ -338,12 +352,15 @@ class WoowAiContactBackend(models.Model):
         LiteLLM does not pass it to the model. The surface
         (``discuss.channel._woow_ai_surface_info``) comes first, flat, as
         ``surface_<key>`` (e.g. ``surface_type``), then the identity as
-        ``odoo_<key>``; keys over the limit are left out."""
+        ``odoo_<key>``; keys over the limit are left out. Never the email
+        (contract v1): LiteLLM keeps the metadata in its spend logs."""
         metadata = {'session_id': session_id}
         for prefix, values in (('surface', surface or {}), ('odoo', identity)):
             for key, value in values.items():
                 if len(metadata) >= METADATA_MAX_KEYS:
                     return metadata
+                if 'email' in key.lower():
+                    continue
                 if value in (None, '') or isinstance(value, (dict, list, tuple)):
                     continue
                 if isinstance(value, bool):
@@ -568,10 +585,10 @@ class WoowAiContactBackend(models.Model):
         return url, headers, body, payload
 
     def _n8n_payload(self, channel, history, identity, session_id, base_url, trigger_message=None):
-        """n8n webhook body (docs/PROTOCOL.md), plus the fields an n8n Chat
-        Trigger reads (``action``, ``sessionId``, ``chatInput``: same names
-        and values as im_livechat_ai 18.0.1.2.0); a Webhook-node workflow
-        ignores them."""
+        """n8n webhook body (docs/PROTOCOL.md, contract v1), plus the fields an
+        n8n Chat Trigger reads (``action``, ``sessionId``, ``chatInput``); a
+        Webhook-node workflow ignores them. ``assistant`` is the contract key;
+        ``contact`` (the same value) stays for the workflows written before."""
         self.ensure_one()
         contact = self.sudo()
 
@@ -599,6 +616,7 @@ class WoowAiContactBackend(models.Model):
             'action': 'sendMessage',
             'sessionId': session_id,
             'chatInput': message['text'],
+            'assistant': {'id': contact.id, 'name': contact.name},
             'contact': {'id': contact.id, 'name': contact.name},
             'user': identity,
             'channel': channel._woow_ai_channel_info(contact),
@@ -915,8 +933,9 @@ class WoowAiContactBackend(models.Model):
                 log['http_status'] = e.http_status
             result['error'] = str(e)
         except Exception as e:  # noqa: BLE001 - every failure becomes an error reply
-            _logger.exception("AI assistant %s: backend call failed", contact.id)
-            log['status'], log['error'] = 'error', '%s: %s' % (type(e).__name__, e)
+            # the type only: an exception's text may carry a key, a header or the upstream answer
+            log_unexpected(_logger, "AI assistant %s: backend call failed", (contact.id,), e)
+            log['status'], log['error'] = 'error', type(e).__name__
             result['error'] = log['error']
         duration_ms = int((time.time() - started) * 1000)
         result['call_log'] = contact._create_call_log(channel, job, log, duration_ms)
@@ -971,6 +990,6 @@ class WoowAiContactBackend(models.Model):
         try:
             with self.env.cr.savepoint():
                 return self.env['woow.ai.call.log'].sudo().create(vals)
-        except Exception:  # noqa: BLE001 - a log must never break the reply
-            _logger.exception("AI assistant %s: could not create the call log", contact.id)
+        except Exception as e:  # noqa: BLE001 - a log must never break the reply
+            log_unexpected(_logger, "AI assistant %s: could not create the call log", (contact.id,), e)
             return self.env['woow.ai.call.log']

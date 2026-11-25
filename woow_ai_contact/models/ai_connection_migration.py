@@ -15,10 +15,11 @@ any more, is unlinked by ``ir.model.data._process_end`` and
 kept out of that cleanup (``noupdate``). A later version drops them on purpose.
 """
 
+import json
 import logging
 
 from odoo import api, models
-from odoo.tools import sql
+from odoo.tools import SQL, sql
 
 from .ai_connection import (DEFAULT_MAX_DOWNLOAD_MB, DEFAULT_MAX_RETRIES, DEFAULT_TIMEOUT, MAX_DOWNLOAD_MB,
                             MAX_MAX_RETRIES, MAX_TIMEOUT)
@@ -182,3 +183,50 @@ class WoowAiConnectionMigration(models.Model):
                 target.name = new
             renamed += 1
         return renamed
+
+    # --- Translations (18.0.2.1.0 rule, reused by later upgrades) ---
+
+    @api.model
+    def _shared_translations(self):
+        """Raw translated values of this module's records that other modules own too (the core models it
+        extends), as (table, column, id, value): put back after a reload."""
+        cr = self.env.cr
+        cr.execute("""SELECT DISTINCT d.model, d.res_id FROM ir_model_data d
+                        JOIN ir_model_data o ON o.model = d.model AND o.res_id = d.res_id AND o.module <> d.module
+                       WHERE d.module = 'woow_ai_contact' ORDER BY d.model, d.res_id""")
+        kept = []
+        for model_name, res_id in cr.fetchall():
+            if model_name not in self.env:
+                continue
+            model = self.env[model_name]
+            for name, field in model._fields.items():
+                if not (field.translate and field.store and field.column_type):
+                    continue
+                cr.execute(SQL('SELECT %s FROM %s WHERE id = %s', SQL.identifier(name),
+                               SQL.identifier(model._table), res_id))
+                row = cr.fetchone()
+                if row:
+                    kept.append((model._table, name, res_id, row[0]))
+        return kept
+
+    @api.model
+    def _reload_module_translations(self):
+        """Load woow_ai_contact's .po files over the existing translations of this module's own records, for
+        the installed languages other than English: Odoo 18 keeps the old translation of a label, help or
+        view text whose English changed, and loads the .po without overwriting. Records other modules own
+        too get their translations back; noupdate records are not overwritten by Odoo. Returns the
+        language codes."""
+        env = self.env
+        cr = env.cr
+        langs = [code for code, _name in env['res.lang'].get_installed() if code != 'en_US']
+        if not langs:
+            return langs
+        kept = self._shared_translations()
+        env.flush_all()
+        env['ir.module.module'].search([('name', '=', 'woow_ai_contact')])._update_translations(
+            filter_lang=langs, overwrite=True)
+        for table, column, res_id, value in kept:
+            cr.execute(SQL('UPDATE %s SET %s = %s WHERE id = %s', SQL.identifier(table), SQL.identifier(column),
+                           None if value is None else json.dumps(value), res_id))
+        env.invalidate_all()
+        return langs

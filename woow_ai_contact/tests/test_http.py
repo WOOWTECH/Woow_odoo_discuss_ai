@@ -29,6 +29,7 @@ class TestAiContactHttp(HttpCase):
             backend_type='openai',
             endpoint_url='https://llm.example.com/v1',
             api_key=TEST_KEY,
+            model='test-model',
             welcome_message='歡迎使用',
             allowed_group_ids=[Command.set([cls.env.ref('base.group_user').id, cls.env.ref('base.group_portal').id])],
             download_domains='files.example.com',

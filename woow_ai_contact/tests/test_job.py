@@ -15,8 +15,7 @@ from odoo.addons.woow_ai_contact.models.ai_job import JOB_MAX_AGE_MINUTES, MAX_J
 from odoo.addons.woow_ai_contact.tools import media
 
 from .test_media import ooxml
-from .common import (BACKEND_POST, BACKEND_SLEEP, MEDIA_GET, TEST_KEY, TINY_PDF, TINY_PNG, AiContactCase,
-                     http_response, openai_ok, refused)
+from .common import (BACKEND_POST, BACKEND_SLEEP, MEDIA_GET, TEST_KEY, TINY_PDF, TINY_PNG, AiContactCase, http_response, make_contact, openai_ok, refused)
 
 
 def run(job):
@@ -68,12 +67,13 @@ class TestOpenAiJob(AiContactCase):
         uuid = self.env['ir.config_parameter'].sudo().get_param('database.uuid').replace('-', '')[:8]
         self.assertEqual(session_id, 'woow-ai-%s-%s' % (uuid, chat.id))
         self.assertNotIn(':', session_id)
-        # metadata: flat, string values only (OpenAI API rule); email kept there
+        # metadata: flat, string values only (OpenAI API rule); never the email (contract v1)
         metadata = body['metadata']
         self.assertTrue(all(isinstance(k, str) and isinstance(v, str) for k, v in metadata.items()))
         self.assertEqual(metadata['session_id'], session_id)
         self.assertEqual(metadata['odoo_user_id'], str(self.internal.id))
-        self.assertEqual(metadata['odoo_email'], 'iris@example.com')
+        self.assertFalse([key for key in metadata if 'email' in key])
+        self.assertNotIn('iris@example.com', kwargs['data'].decode())
         self.assertEqual(metadata['odoo_is_portal'], 'false')
         # system: the prompt, then the identity block the model can see (no email)
         system = body['messages'][0]
@@ -91,15 +91,15 @@ class TestOpenAiJob(AiContactCase):
         self.assertFalse(log.request_payload)
         self.assertFalse(log.response_payload)
 
-    def test_optional_model_and_prompt(self):
-        self.connection.model = False
+    def test_optional_prompt(self):
+        # (18.0.2.2.0: a LiteLLM connection needs its model, else it is not ready: see test_not_configured)
         self.contact.system_prompt = False
         chat = self.chat(self.portal)
         self.post(chat, self.portal, 'hi')
         with patch(BACKEND_POST, return_value=openai_ok()) as post:
             run(self.jobs(chat))
         body = json.loads(post.call_args.kwargs['data'])
-        self.assertNotIn('model', body)
+        self.assertEqual(body['model'], 'test-model')
         # no prompt: the system message only carries the identity block
         self.assertEqual([m['role'] for m in body['messages']], ['system', 'user'])
         self.assertTrue(body['messages'][0]['content'].startswith('You are chatting in Odoo'))
@@ -284,15 +284,29 @@ class TestOpenAiJob(AiContactCase):
         self.assertEqual(job.state, 'done')
 
     def test_not_configured(self):
-        self.connection.action_clear_api_key()
-        chat = self.chat(self.internal)
-        self.post(chat, self.internal, 'x')
-        job = self.jobs(chat)
-        with patch(BACKEND_POST) as post:
-            run(job)
-        post.assert_not_called()
-        self.assertEqual(job.state, 'failed')
-        self.assertTrue(job.reply_message_id)
+        # 18.0.2.2.0 (contract v1): not ready (no key, no model): no job, no call, one notice per blocked period
+        for blocked in ({'model': False}, {'api_key': None}):
+            with self.subTest(blocked=blocked):
+                connection = self.connection.copy({'name': 'Blocked %s' % list(blocked)[0]})
+                connection.write({'api_key': TEST_KEY, 'model': 'test-model', 'endpoint_url': 'https://llm.example.com/v1'})
+                if 'api_key' in blocked:
+                    connection.action_clear_api_key()
+                else:
+                    connection.write(blocked)
+                self.assertEqual(connection.readiness, 'blocked')
+                contact = make_contact(self.env, connection=connection, name='Blocked %s' % list(blocked)[0])
+                chat = self.chat(self.internal, contact)
+                with patch(BACKEND_POST) as post:
+                    self.post(chat, self.internal, 'x')
+                    self.post(chat, self.internal, 'y')
+                post.assert_not_called()
+                self.assertFalse(self.jobs(chat))
+                self.assertEqual(self.bot_messages(chat, contact).mapped('message_type'), ['notification'])
+                # ready again: the next message is answered, and a later blocked period gets its notice
+                connection.write({'api_key': TEST_KEY, 'model': 'test-model'})
+                self.post(chat, self.internal, 'z')
+                self.assertEqual(len(self.jobs(chat)), 1)
+                self.assertFalse(chat.woow_ai_inactive_notice_sent)
 
     def test_recovery_cron(self):
         chat = self.chat(self.internal)
@@ -397,8 +411,8 @@ class TestN8nJob(AiContactCase):
         self.assertNotIn(TEST_KEY, json.dumps(headers))
         self.assertNotIn(TEST_KEY.encode(), kwargs['data'])
         self.assertFalse(kwargs['stream'])
-        # n8n: at most 90 s per call (im_livechat_ai 18.0.1.2.0; Cloudflare cuts at about 100 s)
-        self.assertEqual(kwargs['timeout'], (10, 90))
+        # n8n: a new connection waits 120 s for an answer (18.0.2.2.0, contract v1; at most 300 s)
+        self.assertEqual(kwargs['timeout'], (10, 120))
         expected = hmac.new(TEST_KEY.encode(), headers['X-Woow-Timestamp'].encode() + b'.' + kwargs['data'],
                             hashlib.sha256).hexdigest()
         self.assertEqual(headers['X-Woow-Signature'], 'sha256=%s' % expected)
@@ -431,22 +445,26 @@ class TestN8nJob(AiContactCase):
         with patch(BACKEND_POST, return_value=http_response(200, {'output': 'a2'})) as post:
             run(self.jobs(chat)[-1])
         body = json.loads(post.call_args.kwargs['data'])
-        # 18.0.2.0.0 adds "surface" (additive: existing workflows ignore it)
-        self.assertEqual(set(body), {'event', 'session_id', 'action', 'sessionId', 'chatInput', 'contact', 'user',
-                                     'channel', 'surface', 'system_prompt', 'message', 'history', 'events'})
+        # 18.0.2.0.0 adds "surface", 18.0.2.2.0 "assistant" (contract v1; "contact" stays for the workflows
+        # written before): additive, existing workflows ignore them
+        self.assertEqual(set(body), {'event', 'session_id', 'action', 'sessionId', 'chatInput', 'assistant',
+                                     'contact', 'user', 'channel', 'surface', 'system_prompt', 'message',
+                                     'history', 'events'})
+        self.assertEqual(body['assistant'], body['contact'])
         self.assertEqual(body['surface'], {'type': 'discuss'})
         self.assertEqual((body['action'], body['sessionId'], body['chatInput']),
                          ('sendMessage', self.env['woow.ai.contact']._session_id(chat), '客廳想做燈光自動化，預算 3 萬'))
         self.assertEqual(body['chatInput'], body['message']['text'])
         self.assertEqual([(h['role'], h['text']) for h in body['history']], [('user', 'q1'), ('assistant', 'a1')])
 
-    def test_timeout_capped_at_90_seconds(self):
+    def test_timeout_capped_at_300_seconds(self):
+        # 18.0.2.2.0 (contract v1): an n8n answer waits at most 300 s (was 90 s)
         self.n8n_connection.timeout_seconds = 30
         _chat, _job, post = self.run_n8n({'reply': 'ok'})
         self.assertEqual(post.call_args.kwargs['timeout'], (10, 30))
         self.n8n_connection.timeout_seconds = 600
         _chat, _job, post = self.run_n8n({'reply': 'ok'}, user=self.internal)
-        self.assertEqual(post.call_args.kwargs['timeout'], (10, 90))
+        self.assertEqual(post.call_args.kwargs['timeout'], (10, 300))
 
     def test_unsigned_without_signing_secret(self):
         # a public n8n Chat Trigger checks no signature: no secret, no X-Woow-* headers

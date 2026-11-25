@@ -90,17 +90,24 @@
                             </group>
                         </page>
                         <page string="Capabilities" name="capabilities">
+                            <div class="alert alert-warning" role="alert" invisible="customer_safe or not portal_contact_ids">
+                                These AI assistants are shared with portal customers, but this connection is not marked safe for customers:
+                                <field name="portal_contact_ids" widget="many2many_tags" readonly="1" nolabel="1" class="d-inline"/>
+                            </div>
                             <group>
                                 <group>
-                                    <field name="has_data_tools"/>
-                                    <field name="has_memory"/>
-                                    <field name="customer_safe"/>
+                                    <field name="customer_safe" readonly="backend_type == 'openai'"/>
                                 </group>
                             </group>
-                            <div class="text-muted">
-                                Declare what the backend can do. A connection is safe for customers only without data
-                                tools and without memory; chats with customers (portal users) are meant to use such
-                                connections only.
+                            <div class="text-muted" invisible="backend_type != 'openai'">
+                                LiteLLM connections are chat-only: Odoo sends the conversation and never any tool,
+                                so they are always safe for customers. Limits and budgets are set on the LiteLLM key.
+                            </div>
+                            <div class="text-muted" invisible="backend_type != 'n8n'">
+                                Chats with portal customers are meant to use connections safe for customers only.
+                                Tick it only after checking that this n8n workflow looks up no company data, calls
+                                no tools and keeps no memory across conversations. It is cleared when the endpoint
+                                URL or the backend type changes.
                             </div>
                         </page>
                         <page string="Files" name="files">

@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 18.0-20250807\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-24 08:42+0000\n"
-"PO-Revision-Date: 2026-11-24 08:42+0000\n"
+"POT-Creation-Date: 2026-11-25 02:34+0000\n"
+"PO-Revision-Date: 2026-11-25 02:34+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -169,6 +169,13 @@ msgid "Active"
 msgstr ""
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__portal_contact_ids
+msgid ""
+"Active AI assistants of this connection that portal customers may chat with "
+"(the Portal group is allowed, or a portal user is under Shared With)."
+msgstr ""
+
+#. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__allowed_group_ids
 msgid "Allowed Groups"
 msgstr ""
@@ -268,6 +275,26 @@ msgstr ""
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.portal_my_home_ai_contacts
 msgid "Chat with our AI assistants"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__customer_safe
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__connection_customer_safe
+msgid ""
+"Chats with customers (portal users) may use this connection. LiteLLM "
+"connections are chat-only (Odoo sends the conversation, never a tool): "
+"always safe. n8n: tick it only after checking that the workflow looks up no "
+"company data, calls no tools and keeps no memory across conversations; it is"
+" cleared when the endpoint URL or the backend type changes."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+msgid ""
+"Chats with portal customers are meant to use connections safe for customers only.\n"
+"                                Tick it only after checking that this n8n workflow looks up no company data, calls\n"
+"                                no tools and keeps no memory across conversations. It is cleared when the endpoint\n"
+"                                URL or the backend type changes."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -378,14 +405,6 @@ msgstr ""
 msgid ""
 "Debugging only: store the request and response content in the call logs. "
 "They contain private conversations. Turning it off erases stored content."
-msgstr ""
-
-#. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
-msgid ""
-"Declare what the backend can do. A connection is safe for customers only without data\n"
-"                                tools and without memory; chats with customers (portal users) are meant to use such\n"
-"                                connections only."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -735,6 +754,19 @@ msgstr ""
 
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+msgid ""
+"LiteLLM connections are chat-only: Odoo sends the conversation and never any tool,\n"
+"                                so they are always safe for customers. Limits and budgets are set on the LiteLLM key."
+msgstr ""
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
+msgid "LiteLLM connections are chat-only: they are always safe for customers."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid "LiteLLM model name"
 msgstr ""
 
@@ -848,13 +880,6 @@ msgid ""
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__customer_safe
-msgid ""
-"No data tools and no memory. Only such connections are meant for chats with "
-"customers."
-msgstr ""
-
-#. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
 msgid ""
 "No direct chats: this AI assistant is not offered in Discuss nor on the "
@@ -868,6 +893,14 @@ msgid ""
 "No signing secret: requests to n8n are not signed (fine for a public n8n "
 "Chat Trigger, which checks no signature). Set one when the workflow verifies"
 " X-Woow-Signature."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__has_data_tools
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__has_memory
+msgid ""
+"Not used since 18.0.2.2.0 (see Safe for Customers); kept for a rollback to "
+"18.0.2.1.0."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -942,6 +975,13 @@ msgstr ""
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__portal_open_to_all
 msgid "Portal Open To All"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__portal_shared
+msgid ""
+"Portal customers may chat with this AI assistant in direct chats: the Portal"
+" group is allowed, or a portal user is under Shared With."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -1163,6 +1203,7 @@ msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__customer_safe
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__connection_customer_safe
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_search
 msgid "Safe for Customers"
 msgstr ""
@@ -1233,6 +1274,12 @@ msgstr ""
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__shared_user_ids
 msgid "Shared With"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__portal_contact_ids
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__portal_shared
+msgid "Shared with Customers"
 msgstr ""
 
 #. module: woow_ai_contact
@@ -1316,25 +1363,9 @@ msgid "The backend answered HTTP %s."
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__has_data_tools
-msgid ""
-"The backend can look up company data or call tools (for example an n8n "
-"workflow with database, HTTP or MCP nodes). Leave it ticked unless you "
-"checked that it has none."
-msgstr ""
-
-#. module: woow_ai_contact
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "The backend did not answer within %s seconds."
-msgstr ""
-
-#. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__has_memory
-msgid ""
-"The backend keeps memory across conversations or stores the transcripts (for"
-" example an n8n agent with memory, or saved n8n executions). Leave it ticked"
-" unless you checked that it does neither."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -1386,16 +1417,30 @@ msgid "The maximum file size must be between 1 and 100 MB."
 msgstr ""
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_discuss_channel__woow_ai_inactive_notice_sent
+msgid ""
+"The person in this conversation was told once that its AI assistant cannot "
+"answer (archived, no direct chats, or its AI connection not ready). Cleared "
+"when the AI answers again, so a later blocked period gets its own notice."
+msgstr ""
+
+#. module: woow_ai_contact
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "The timeout must be between 5 and 3600 seconds."
 msgstr ""
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_discuss_channel__woow_ai_inactive_notice_sent
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid ""
-"The user of this direct chat was told once that its AI assistant is archived"
-" or not available in direct chats."
+"These AI assistants are shared with portal customers, but this connection is"
+" not marked safe for customers:"
+msgstr ""
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/discuss_channel.py:0
+msgid "This AI assistant cannot answer right now. Please try again later."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -1408,6 +1453,14 @@ msgstr ""
 #. odoo-python
 #: code:addons/woow_ai_contact/models/discuss_channel.py:0
 msgid "This AI assistant is not available in direct chats."
+msgstr ""
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+msgid ""
+"This AI assistant is shared with portal customers, but its AI connection is "
+"not marked safe for customers (n8n: an administrator ticks it on the "
+"connection after checking the workflow)."
 msgstr ""
 
 #. module: woow_ai_contact
@@ -1440,9 +1493,11 @@ msgstr ""
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__timeout_seconds
 msgid ""
-"Total time allowed for one answer (5-3600 seconds). n8n: at most 90 seconds "
-"per call (Cloudflare cuts at about 100 seconds; long workflows answer "
-"{\"skip\": true} and push the reply later)."
+"Total time allowed for one answer, retries included (5-3600 seconds). n8n: "
+"at most 300 seconds, 120 for a new n8n connection. A proxy such as "
+"Cloudflare may cut a request that sends no data for about 100 seconds: a "
+"long n8n workflow uses an in-cluster URL, or answers {\"skip\": true} at "
+"once and pushes the reply later."
 msgstr ""
 
 #. module: woow_ai_contact

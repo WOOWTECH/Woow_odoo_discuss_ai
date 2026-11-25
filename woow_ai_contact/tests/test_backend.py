@@ -506,8 +506,10 @@ class TestJobHooks(AiContactCase):
         with patch.object(Job, '_notify_failure', autospec=True) as notify, patch(BACKEND_POST) as post:
             run(old)
         post.assert_not_called()
-        self.assertEqual(notify.call_args.kwargs.get('visitor_told'), False)
-        self.assertFalse(old.reply_message_id)
+        # 18.0.2.2.0 (contract v1): a job given up as too old tells the person (the error message)
+        self.assertEqual(notify.call_args.kwargs.get('visitor_told'), True)
+        self.assertEqual(old.state, 'failed')
+        self.assertTrue(old.reply_message_id)
 
 
 @tagged('woow_ai_contact')

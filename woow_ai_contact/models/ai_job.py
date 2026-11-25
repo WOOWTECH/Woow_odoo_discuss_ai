@@ -75,6 +75,7 @@ from odoo.modules.registry import Registry
 from odoo.tools import config
 
 from ..tools.dispatcher import BUSY, FAILED, Dispatcher
+from .ai_contact_backend import log_unexpected
 from .discuss_channel import SUPERSEDE_AUTHOR
 
 _logger = logging.getLogger(__name__)
@@ -233,6 +234,25 @@ def _local_runner_view():
     threaded = not config.get('workers')
     return {'server': 'threaded' if threaded else 'prefork', 'cron_limit': _cron_limit(threaded),
             'cron_threads': int(config.get('max_cron_threads') or 0), 'dbs': _served_db_count()}
+
+
+# the AI reply dispatchers of one database, each a priority-1 cron that keeps
+# its cron worker for a whole pass: this module's and project AI's
+# (woow_ai_task, model woow.project.ai.job). With at least as many of them as
+# cron threads, each pass is short (as on a shared worker), so the other crons
+# of the database still get a turn between passes. Live Chat AI runs its
+# replies in web threads (its cron only recovers jobs): not a dispatcher.
+AI_DISPATCHER_MODELS = ('woow.ai.job', 'woow.project.ai.job')
+
+
+def _active_dispatchers(cr):
+    """Number of active AI reply dispatcher crons in this database."""
+    cr.execute("""
+        SELECT count(*) FROM ir_cron c
+          JOIN ir_act_server a ON a.id = c.ir_actions_server_id
+          JOIN ir_model m ON m.id = a.model_id
+         WHERE c.active AND m.model IN %s AND a.code LIKE %s""", (AI_DISPATCHER_MODELS, '%_cron_run_jobs%'))
+    return (cr.fetchone() or [0])[0] or 0
 
 
 def _report_runner_state(cr):
@@ -620,12 +640,17 @@ class WoowAiJob(models.Model):
         limit = view['cron_limit']
         reserve = 0 if view['server'] == 'threaded' else PREFORK_PASS_RESERVE_SECONDS
         required = max_timeout + WORKER_LIMIT_MARGIN_SECONDS + reserve
+        dispatchers = _active_dispatchers(cr)
+        if view['cron_threads'] <= 1 and dispatchers > 1:
+            # one cron thread for both AI dispatchers (project AI's runs in the same process_work): its
+            # pass (a shared window, a reply as long as ours, the margin) may come first
+            required += SHARED_DISPATCH_SECONDS + max_timeout + WORKER_LIMIT_MARGIN_SECONDS
         fits = not limit or limit >= required
         info = {'forced': forced != 'auto', 'server': view['server'],
                 'cron_limit': limit, 'required': required, 'max_timeout': max_timeout,
                 'cron_runner': 'local' if local else ('other process' if remote else 'none'),
-                'cron_threads': view['cron_threads'], 'dbs': view['dbs'],
-                'shared': view['cron_threads'] <= 1 or view['dbs'] > 1}
+                'cron_threads': view['cron_threads'], 'dbs': view['dbs'], 'dispatchers': dispatchers,
+                'shared': view['cron_threads'] <= 1 or view['dbs'] > 1 or dispatchers >= view['cron_threads']}
         if forced == 'thread':
             info.update(mode='thread', reason='forced_thread')
         elif forced == 'cron':
@@ -750,12 +775,13 @@ class WoowAiJob(models.Model):
         except Exception as e:
             if not commit:
                 raise
-            _logger.exception("AI job %s failed unexpectedly; the cron will retry it", self.id)
+            # the type only (log and job): an exception's text may carry a key or an upstream answer
+            log_unexpected(_logger, "AI job %s failed unexpectedly; the cron will retry it", (self.id,), e)
             cr.rollback()
             self.env.invalidate_all()
             try:
                 if self.exists() and self.state in ('pending', 'running'):
-                    vals = {'error': ('%s: %s' % (type(e).__name__, e))[:MAX_JOB_ERROR_LENGTH]}
+                    vals = {'error': ('unexpected error: %s' % type(e).__name__)[:MAX_JOB_ERROR_LENGTH]}
                     if self.state == 'pending':
                         # not claimed yet: do not pick it again at once (a 'running'
                         # one waits STALE_RUNNING_SECONDS anyway)
@@ -782,8 +808,10 @@ class WoowAiJob(models.Model):
             return
         now = fields.Datetime.now()
         if self.create_date and self.create_date < now - timedelta(minutes=JOB_MAX_AGE_MINUTES):
-            self._finish('failed', 'not processed within %s minutes, given up' % JOB_MAX_AGE_MINUTES)
-            self._notify_failure('job too old', visitor_told=False)
+            # unless it no longer needs an answer, the person is told (contract v1: the error message)
+            if self._skip_reply(commit_step):
+                return
+            self._give_up('not processed within %s minutes, given up' % JOB_MAX_AGE_MINUTES)
             commit_step()
             return
         if self.run_count >= MAX_JOB_RUNS:
@@ -825,8 +853,10 @@ class WoowAiJob(models.Model):
             # edit the replies); a direct chat never does
             handoff = not result['error'] and channel._woow_ai_review_answer(contact, result)
             if not result['error'] and (not result['skip'] or handoff):
-                # downloads happen here: no row lock held, nothing written yet
-                prepared = [contact._prepare_reply(reply, channel=channel, message=self.message_id)
+                # downloads happen here: no row lock held, nothing written yet; all the files of the
+                # answer share one budget (time and bytes)
+                budget = contact._reply_budget()
+                prepared = [contact._prepare_reply(reply, channel=channel, message=self.message_id, budget=budget)
                             for reply in result['replies']]
         finally:
             if typing:
@@ -1189,7 +1219,10 @@ class WoowAiJob(models.Model):
         else:
             used = _prefork_pass_used()
         view = _local_runner_view()
-        shared = view['cron_threads'] <= 1 or view['dbs'] > 1
+        # as many AI dispatchers (this one, project AI's) as cron threads: each pass short, so that the
+        # other crons of the database are not kept waiting for whole passes
+        shared = view['cron_threads'] <= 1 or view['dbs'] > 1 \
+            or _active_dispatchers(self.env.cr) >= view['cron_threads']
         window = SHARED_DISPATCH_SECONDS if shared else MAX_DISPATCH_SECONDS
         if limit:
             budget = limit - used - runner['max_timeout'] - WORKER_LIMIT_MARGIN_SECONDS

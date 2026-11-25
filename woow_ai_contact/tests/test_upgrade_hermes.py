@@ -179,7 +179,8 @@ class TestUpgradeHermes(AiContactCase):
         # and loads the .po without overwriting it: the script loads this module's shipped translations over them
         self.env['res.lang']._activate_lang('zh_TW')
         selection = self.env.ref('woow_ai_contact.selection__woow_ai_connection__backend_type__openai')
-        field = self.env['ir.model.fields']._get('woow.ai.connection', 'has_data_tools')
+        # (a help that names n8n in this version: has_data_tools' help no longer does since 18.0.2.2.0)
+        field = self.env['ir.model.fields']._get('woow.ai.connection', 'customer_safe')
         selection.update_field_translations('name', {'zh_TW': 'OpenAI 相容（Hermes、LiteLLM）'})
         field.update_field_translations('help', {'zh_TW': '例如接了 Odoo MCP 的 Hermes'})
         view = self.env.ref('woow_ai_contact.view_woow_ai_connection_form')

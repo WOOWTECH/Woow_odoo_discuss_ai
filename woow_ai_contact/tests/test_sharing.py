@@ -8,7 +8,7 @@ from odoo import Command
 from odoo.exceptions import AccessError
 from odoo.tests.common import HttpCase, new_test_user, tagged
 
-from .common import make_contact
+from .common import TEST_KEY, make_contact
 
 
 @tagged('post_install', '-at_install', 'woow_ai_contact')
@@ -20,7 +20,8 @@ class TestAiContactSharing(HttpCase):
         cls.alice = new_test_user(cls.env, 'aish_alice', groups='base.group_portal', name='Portal Alice')
         cls.bob = new_test_user(cls.env, 'aish_bob', groups='base.group_portal', name='Portal Bob')
         cls.contact = make_contact(cls.env, name='Shared Advisor', backend_type='openai',
-                                   endpoint_url='https://llm.example.com/v1', welcome_message='歡迎')
+                                   endpoint_url='https://llm.example.com/v1', api_key=TEST_KEY, model='test-model',
+                                   welcome_message='歡迎')
         cls.Job = cls.env['woow.ai.job']
 
     def setUp(self):

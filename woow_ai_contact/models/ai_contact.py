@@ -112,6 +112,11 @@ class WoowAiContact(models.Model):
     portal_open_to_all = fields.Boolean(
         compute='_compute_portal_open_to_all', groups='base.group_system',
         help='The Portal group is allowed: every portal user can chat with this AI assistant.')
+    portal_shared = fields.Boolean(
+        string='Shared with Customers', compute='_compute_portal_shared', groups='base.group_system',
+        help='Portal customers may chat with this AI assistant in direct chats: the Portal group is allowed, or '
+             'a portal user is under Shared With.')
+    connection_customer_safe = fields.Boolean(related='connection_id.customer_safe', groups='base.group_system')
 
     # --- Persona (system administrators only) ---
     system_prompt = fields.Text(string='System Prompt', groups='base.group_system',
@@ -151,6 +156,13 @@ class WoowAiContact(models.Model):
             # _origin: in a form being edited the groups are new records
             # wrapping the real ones, which never equal the real group
             contact.portal_open_to_all = bool(portal and portal.id in contact.allowed_group_ids._origin.ids)
+
+    @api.depends('allowed_group_ids', 'shared_user_ids', 'discuss_direct_chat')
+    def _compute_portal_shared(self):
+        for contact in self:
+            users = contact.shared_user_ids._origin.filtered('active')
+            contact.portal_shared = bool(contact.discuss_direct_chat and (
+                contact.portal_open_to_all or any(user._is_portal() for user in users)))
 
     @api.model
     def _default_allowed_groups(self):
