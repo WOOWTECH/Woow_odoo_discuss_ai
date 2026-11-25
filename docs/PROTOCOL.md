@@ -178,6 +178,11 @@ channels have several people (another module's) uses three hooks of
   unexpected exception only its type, never its text).
 - A reply that waited more than 30 minutes is given up with the error message,
   unless a newer message already took over.
+- When the checks run: when the message is posted, when its reply job runs,
+  right after the request is built (the endpoint and the key were just read),
+  before each retry (after the 3 s or 10 s wait), and before the answer is
+  posted. A request already on its way when an administrator saves a change may
+  still go out; its answer is then not posted.
 - A queued reply checks the conditions below again when it runs and once more
   before it posts the answer, so a change made meanwhile (the connection no
   longer ready, or for a customer no longer safe for customers, for example

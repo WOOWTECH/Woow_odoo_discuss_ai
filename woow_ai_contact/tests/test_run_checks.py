@@ -11,7 +11,7 @@ from unittest.mock import patch
 from odoo import Command
 from odoo.tests.common import tagged
 
-from .common import BACKEND_POST, TEST_KEY, AiContactCase, make_contact, openai_ok
+from .common import BACKEND_POST, BACKEND_SLEEP, TEST_KEY, AiContactCase, http_response, make_contact, openai_ok
 
 
 def run(job):
@@ -89,6 +89,35 @@ class TestRunChecks(AiContactCase):
         post.assert_called_once()
         self.assertEqual(job.state, 'skipped')
         self.assertFalse(self.answers(chat), 'the answer is not posted')
+        self.assertEqual(len(self.notices(chat)), 1)
+
+    def test_blocked_while_the_request_is_built(self):
+        chat, job = self.queued()
+        Contact = type(self.contact)
+        build = Contact._build_request
+
+        def build_then_change(contact, *args, **kwargs):
+            request = build(contact, *args, **kwargs)
+            self.connection.model = False  # saved by an administrator between the job's check and the send
+            return request
+
+        with patch.object(Contact, '_build_request', build_then_change), patch(BACKEND_POST) as post:
+            run(job)
+        post.assert_not_called()
+        self.assertEqual(job.state, 'skipped')
+        self.assertEqual(len(self.notices(chat)), 1)
+
+    def test_blocked_before_a_retry(self):
+        chat, job = self.queued()
+
+        def busy_then_change(*args, **kwargs):
+            self.connection.model = False  # saved by an administrator while the call waits for its retry
+            return http_response(503, {'error': 'busy'})
+
+        with patch(BACKEND_POST, side_effect=busy_then_change) as post, patch(BACKEND_SLEEP):
+            run(job)
+        self.assertEqual(post.call_count, 1, 'not sent again')
+        self.assertEqual(job.state, 'skipped')
         self.assertEqual(len(self.notices(chat)), 1)
 
     def test_ready_connection_still_answers(self):

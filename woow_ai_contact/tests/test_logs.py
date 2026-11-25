@@ -19,6 +19,58 @@ from .common import BACKEND_POST, AiContactCase, openai_ok
 
 SECRET = 'exception-text-must-stay-out-7f3a'  # a marker, not a real value
 MODULES = ('woow_ai_contact', 'woow_ai_contact_portal_discuss')
+# exceptions whose texts the module composes itself (a host name, a fixed sentence): they may be logged
+OWN_EXCEPTIONS = {'DownloadRefused', 'BackendError'}
+LOG_METHODS = {'debug', 'info', 'warning', 'error', 'critical', 'exception', 'log'}
+
+
+def _caught(node):
+    """Names of the exception types of an except clause (a bare except catches everything)."""
+    if node is None:
+        return {'BaseException'}
+    if isinstance(node, ast.Tuple):
+        return set().union(*(_caught(element) for element in node.elts))
+    if isinstance(node, ast.Attribute):
+        return {node.attr}
+    if isinstance(node, ast.Name):
+        return {node.id}
+    return {'?'}
+
+
+class ExceptionTextFinder(ast.NodeVisitor):
+    """Logging calls that pass a caught exception (or anything made from it: its str, repr, args, an f-string)
+    to a logger, unless the exception is one of the module's own (also after ``isinstance(e, Own)``)."""
+
+    def __init__(self):
+        self.handlers, self.narrowed, self.found = [], [], []
+
+    def visit_ExceptHandler(self, node):
+        self.handlers.append((node.name, _caught(node.type)))
+        self.generic_visit(node)
+        self.handlers.pop()
+
+    def visit_If(self, node):
+        test = node.test
+        own = test.args[0].id if (isinstance(test, ast.Call) and getattr(test.func, 'id', None) == 'isinstance'
+                                  and len(test.args) == 2 and isinstance(test.args[0], ast.Name)
+                                  and _caught(test.args[1]) <= OWN_EXCEPTIONS) else None
+        self.visit(test)
+        self.narrowed.append(own)
+        for child in node.body:
+            self.visit(child)
+        self.narrowed.pop()
+        for child in node.orelse:
+            self.visit(child)
+
+    def visit_Call(self, node):
+        func = node.func
+        if isinstance(func, ast.Attribute) and func.attr in LOG_METHODS and 'log' in ast.unparse(func.value).lower():
+            values = list(node.args) + [keyword.value for keyword in node.keywords]
+            used = {name.id for value in values for name in ast.walk(value) if isinstance(name, ast.Name)}
+            for name, caught in self.handlers:
+                if name and name in used and not caught <= OWN_EXCEPTIONS and name not in self.narrowed:
+                    self.found.append(node.lineno)
+        self.generic_visit(node)
 
 
 def formatted(logs):
@@ -46,15 +98,39 @@ class TestLogs(AiContactCase):
             for path in sorted(root.rglob('*.py')):
                 if 'tests' in path.relative_to(root).parts:
                     continue
-                for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
+                tree = ast.parse(path.read_text(encoding='utf-8'))
+                for node in ast.walk(tree):
                     if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
                         continue
                     where = '%s:%s' % (path.relative_to(root.parent), node.lineno)
-                    if node.func.attr == 'exception' or node.func.attr in ('format_exc', 'print_exc'):
+                    if node.func.attr in ('exception', 'format_exc', 'print_exc', 'format_exception',
+                                          'print_exception'):
                         offenders.append('%s %s()' % (where, node.func.attr))
                     if any(keyword.arg in ('exc_info', 'stack_info') for keyword in node.keywords):
                         offenders.append('%s exc_info/stack_info' % where)
+                finder = ExceptionTextFinder()
+                finder.visit(tree)
+                offenders += ['%s:%s an exception passed to a logger' % (path.relative_to(root.parent), line)
+                              for line in finder.found]
         self.assertFalse(offenders, 'log unexpected exceptions with tools/logs.log_unexpected')
+
+    def test_scan_finds_exception_text(self):
+        finder = ExceptionTextFinder()
+        finder.visit(ast.parse('''
+try:
+    pass
+except ValueError as e:
+    _logger.warning("failed: %s", e)
+    _logger.info("failed: %s" % str(e))
+except media.DownloadRefused as e:
+    _logger.info("kept as a link (%s)", e)
+except Exception as e:
+    if isinstance(e, media.DownloadRefused):
+        _logger.info("kept as a link (%s)", e)
+    else:
+        _logger.error(f"failed {e!r}")
+'''))
+        self.assertEqual(finder.found, [5, 6, 13], 'the two ValueError lines and the f-string; not the own types')
 
     def test_message_trigger(self):
         chat = self.chat(self.internal)

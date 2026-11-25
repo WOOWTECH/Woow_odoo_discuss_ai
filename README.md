@@ -266,7 +266,9 @@ What changes:
   again when it runs and before its answer is posted: when an administrator
   changed the connection or the assistant meanwhile and the AI cannot answer,
   the person gets the notice instead (no call, no answer); a person who may no
-  longer use the assistant gets no answer.
+  longer use the assistant gets no answer. The check runs again right before
+  the request is sent and before each retry, but a request already on its way
+  when the change is saved may still go out (its answer is then not posted).
 - A reply that waited more than 30 minutes is given up with the error message
   (it was dropped silently), unless a newer message already took over.
 - n8n: a new connection waits 120 s, at most 300 s (was a fixed 90 s cap);
@@ -290,7 +292,8 @@ What changes:
 - With project AI on the same database, each AI dispatcher counts the other
   one (see *Server requirements*); the assistant form recommends one cron
   thread per AI dispatcher plus one. The runner's time budget counts an n8n
-  connection at the 300 s an n8n answer can take, whatever is stored.
+  connection at its stored timeout, at most 300 s (the longest an n8n answer
+  can take).
 - AI Usage: total tokens are stored (sortable, summed in the list and its
   groups); pushes are counted too, once committed.
 - Menus: AI Connections now comes before AI Assistants.
@@ -323,7 +326,9 @@ Two more rollback caveats:
   the connections that upgrade creates itself (from 18.0.1.8.1 every assistant
   gets a new connection, which is set up as on the first upgrade). Connections
   kept by a rollback to 18.0.2.1.0 keep what administrators decided since (an
-  n8n timeout above 90 s, an unticked connection).
+  n8n timeout above 90 s, an unticked connection). Connections created while
+  the site was back on 18.0.2.1.0 are not settled by that later upgrade either
+  (no 90 s clamp): after such an upgrade, check their n8n timeouts by hand.
 
 ### Upgrading to 18.0.2.1.0 (n8n and LiteLLM only)
 
@@ -580,7 +585,9 @@ Design notes (Traditional Chinese): [docs/DESIGN.md](docs/DESIGN.md).
   block.
 - Keys, headers, upstream answers and exception texts never appear in call
   logs, job errors, notifications or the server log (contract v1, checked by
-  `test_logs` for every handler, and for the backend call by
+  `test_logs` for every handler: no exception is passed to a logger except
+  the module's own, whose texts are fixed sentences or host names; and for the
+  backend call by
   `test_contract`).
 - Portal customers get answers and pushes only through connections *Safe for
   Customers* (LiteLLM always; n8n once an administrator checked the workflow):

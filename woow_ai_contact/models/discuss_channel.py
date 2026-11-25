@@ -34,6 +34,7 @@ _CELL_RE = re.compile(r'<\s*/t[dh]\s*>', re.IGNORECASE)
 _TAG_RE = re.compile(r'<[^>]+>')
 
 MAX_MESSAGE_TEXT = 16000  # characters of one history message sent to a backend
+MAX_BODY_SCANNED = 1_000_000  # characters of a message body html_to_text reads (the rest is never sent anyway)
 TRUNCATED_MARKER = '\n…[truncated]'
 MAX_AUTHOR_NAME = 80  # characters of an author name in the history (_woow_ai_history_names)
 
@@ -71,8 +72,9 @@ def html_to_text(body):
     """Message HTML -> plain text, keeping line breaks. Linear in the length
     of the body: it runs on every message posted in a channel with an AI and
     on every message of a reply's history (no regex that rescans a run of
-    white space from each of its characters)."""
-    text = _BREAK_RE.sub('\n', str(body or ''))
+    white space from each of its characters), and bounded: at most
+    MAX_BODY_SCANNED characters of the body are read."""
+    text = _BREAK_RE.sub('\n', str(body or '')[:MAX_BODY_SCANNED])
     text = _CELL_RE.sub(' | ', text)
     end = text.rfind('>') + 1  # a '<' after the last '>' starts no tag (and would rescan the rest)
     text = html_lib.unescape(_TAG_RE.sub('', text[:end]) + text[end:])

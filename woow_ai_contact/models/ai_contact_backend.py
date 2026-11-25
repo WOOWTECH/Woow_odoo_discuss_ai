@@ -823,7 +823,8 @@ class WoowAiContactBackend(models.Model):
 
     # --- Call ---
 
-    def _http_post(self, url, headers, body, read_timeout, stream=False, max_retries=1, deadline=None):
+    def _http_post(self, url, headers, body, read_timeout, stream=False, max_retries=1, deadline=None,
+                   before_retry=None):
         """POST with explicit timeouts and bounded retries.
 
         Retried (at most ``max_retries`` times, after RETRY_WAITS seconds and
@@ -837,7 +838,9 @@ class WoowAiContactBackend(models.Model):
         Redirects are never followed: a 3xx is returned like any other answer
         (an http_error for the caller), so the conversation is never re-sent
         to a host or a scheme that endpoint_url_allowed did not check. Reads
-        nothing from the database (no transaction is open here).
+        nothing from the database itself (no transaction is open here);
+        ``before_retry`` (from _call_backend) is asked after each wait and
+        before the request is sent again: False stops the retries.
         """
         timeout = (CONNECT_TIMEOUT, read_timeout)
         attempt = 0
@@ -865,6 +868,8 @@ class WoowAiContactBackend(models.Model):
             _logger.info("AI assistant %s: %s, retry %s/%s in %s s", self._ids, retry_reason, attempt,
                          max_retries, wait)
             time.sleep(wait)
+            if before_retry and not before_retry():
+                raise BackendError('error', 'the AI cannot answer any more: not sent again')
 
     def _call_backend(self, channel, history, job=None, before_call=None):
         """Call the backend once (bounded retries aside) and log the call.
@@ -886,6 +891,10 @@ class WoowAiContactBackend(models.Model):
         try:
             url, headers, body, payload = contact._build_request(channel, history, trigger)
             log['request'] = payload
+            # the endpoint and the key were read just now, in this transaction: the job's check stands only if
+            # the AI may still answer this message (an administrator may have changed the connection since)
+            if trigger and channel and channel._woow_ai_blocked_reason(contact, trigger):
+                raise BackendError('error', 'the AI cannot answer any more: nothing sent')
             total_timeout = connection.timeout_seconds or 300
             backend_type = connection.backend_type
             if backend_type == 'n8n':
@@ -895,12 +904,24 @@ class WoowAiContactBackend(models.Model):
             contact_id = contact.id
             if before_call:
                 before_call()  # commits: no transaction stays open during the call
+
+            def still_allowed():
+                """Before a retry (a refused connection, HTTP 429 or 503): the same check
+                once more, then the read transaction ends again (before_call)."""
+                if not (trigger and channel):
+                    return True
+                self.env.invalidate_all()
+                blocked = channel._woow_ai_blocked_reason(contact, trigger)
+                if before_call:
+                    before_call()
+                return not blocked
             started = time.time()
             deadline = started + total_timeout
             read_timeout = min(STREAM_IDLE_TIMEOUT, total_timeout) if stream else total_timeout
             try:
                 response = contact._http_post(url, headers, body, read_timeout, stream=stream,
-                                              max_retries=max_retries, deadline=deadline)
+                                              max_retries=max_retries, deadline=deadline,
+                                              before_retry=still_allowed)
             except requests.Timeout:
                 raise BackendError('timeout', 'timeout: no answer within %s s' % read_timeout)
             except requests.RequestException as e:

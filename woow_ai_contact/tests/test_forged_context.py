@@ -51,6 +51,8 @@ class TestForgedContext(AiContactCase):
         self.assert_clean_job(self.jobs(chat))
 
     def test_chat_created_with_forged_defaults(self):
+        # documents the behaviour: the module's clean_context in _get_or_create_chat is defence in depth (the
+        # sudo() after with_user() already drops the keys in Odoo 18), so this test passes without it too
         user = new_test_user(self.env, 'forged_chat_user', groups='base.group_user', name='Forged Chat User')
         Channel = self.env['discuss.channel'].with_user(user).with_context(default_description='forged')
         chat = Channel.channel_get([self.contact.partner_id.id])
