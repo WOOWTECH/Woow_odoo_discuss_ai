@@ -7,6 +7,8 @@ ticks the n8n connections already shared with customers, so nothing in use stops
 import json
 from unittest.mock import patch
 
+from lxml import etree
+
 from odoo import Command
 from odoo.exceptions import AccessError
 from odoo.tests.common import HttpCase, new_test_user, tagged
@@ -172,6 +174,17 @@ class TestCustomerGate(AiContactCase):
         connection.write({'customer_safe_by_upgrade': True})
         connection.customer_safe = False
         self.assertFalse(connection.customer_safe_by_upgrade)
+
+    def test_upgrade_tick_is_visible(self):
+        """The note shows without opening the Capabilities tab: a ribbon on the form (not over the Archived
+        one) and a column the list shows by default."""
+        views = self.env['woow.ai.connection'].get_views([(False, 'list'), (False, 'form')])['views']
+        columns = etree.fromstring(views['list']['arch']).xpath("//field[@name='customer_safe_by_upgrade']")
+        self.assertEqual([column.get('optional') for column in columns], ['show'])
+        ribbons = etree.fromstring(views['form']['arch']).xpath(
+            "//widget[@name='web_ribbon'][contains(@invisible, 'customer_safe_by_upgrade')]")
+        self.assertEqual([ribbon.get('title') for ribbon in ribbons], ['Ticked by the Upgrade'])
+        self.assertIn('not active', ribbons[0].get('invisible'))
 
     def test_upgrade_again_keeps_an_untick(self):
         script = load_post_migrate('18.0.2.2.0')

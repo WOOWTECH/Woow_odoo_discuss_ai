@@ -183,6 +183,11 @@ channels have several people (another module's) uses three hooks of
   before each retry (after the 3 s or 10 s wait), and before the answer is
   posted. A request already on its way when an administrator saves a change may
   still go out; its answer is then not posted.
+- Customers: only the Portal group under *Allowed Groups* and the portal users
+  under *Shared With* count as sharing an assistant with customers (the
+  18.0.2.2.0 upgrade's tick, the forms' warnings). A portal user who reaches an
+  assistant through another group is blocked after that upgrade until the n8n
+  connection is ticked *Safe for Customers*.
 - A queued reply checks the conditions below again when it runs and once more
   before it posts the answer, so a change made meanwhile (the connection no
   longer ready, or for a customer no longer safe for customers, for example

@@ -1559,6 +1559,7 @@ msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__customer_safe_by_upgrade
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_search
 msgid "Ticked by the Upgrade"
 msgstr "由升級勾選"

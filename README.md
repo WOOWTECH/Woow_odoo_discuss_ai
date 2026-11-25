@@ -230,6 +230,12 @@ SELECT DISTINCT c.id, c.name, c.backend_type
 Fill in the model (LiteLLM picks the deployment by its name) or the key, or
 archive such assistants, before the upgrade.
 
+Only the Portal group under *Allowed Groups* and the portal users under *Shared
+With* count as sharing an assistant with customers (for the upgrade's tick and
+the forms' warnings). A portal user who reaches an assistant through another
+group gets the customer notice after the upgrade until its n8n connection is
+ticked *Safe for Customers*.
+
 Order: take a snapshot of the database and the filestore; stop web and cron;
 run `odoo -d <db> -u woow_ai_contact --stop-after-init` once with the new
 image (both modules of this repository from the same commit); start web and
@@ -255,8 +261,9 @@ What changes:
   answers 403 `not_customer_safe`. So that nothing in use stops, the upgrade
   ticks the n8n connections of the active assistants already shared with
   portal customers (direct chats on) and logs their ids; each such connection
-  says "ticked by the 18.0.2.2.0 upgrade" on its form (list filter *Ticked by
-  the Upgrade*) until an administrator checks the workflow (no company data,
+  shows a *Ticked by the Upgrade* ribbon on its form (the note and its Confirm
+  button are on the Capabilities tab; the list has a column and a filter of
+  that name) until an administrator checks the workflow (no company data,
   no tools, no memory across conversations) and confirms or unticks it.
 - **Readiness gate**: an assistant whose connection is not ready gets no reply
   job and no backend call; the person gets one notice per blocked period (a
@@ -328,7 +335,10 @@ Two more rollback caveats:
   kept by a rollback to 18.0.2.1.0 keep what administrators decided since (an
   n8n timeout above 90 s, an unticked connection). Connections created while
   the site was back on 18.0.2.1.0 are not settled by that later upgrade either
-  (no 90 s clamp): after such an upgrade, check their n8n timeouts by hand.
+  (no tick for customers, no 90 s clamp), and the "ticked by the upgrade" note
+  of the first upgrade is gone on this path: after such an upgrade, check by
+  hand the n8n connections of assistants shared with portal customers, and the
+  n8n timeouts.
 
 ### Upgrading to 18.0.2.1.0 (n8n and LiteLLM only)
 
