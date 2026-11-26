@@ -90,7 +90,7 @@ class TestSeveralPeople(SurfaceCase):
         body = json.loads(post.call_args.kwargs['data'])
         # Iris is the member with the lowest id; the requester is Bob, who asked
         self.assertEqual(body['metadata']['odoo_user_id'], str(self.bob.id))
-        self.assertIn('- name: Bob [Ops]', body['messages'][0]['content'])
+        self.assertIn('- name: Bob (Ops)', body['messages'][0]['content'])  # one line, no brackets
         self.assertNotIn('Internal Iris', body['messages'][0]['content'])
         # n8n: the same person in "user"
         with self.surface(self.team, self.n8n, names=False, policy='channel'):

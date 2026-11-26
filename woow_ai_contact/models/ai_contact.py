@@ -21,6 +21,7 @@ from urllib.parse import urlsplit
 from odoo import api, fields, models, SUPERUSER_ID
 from odoo.exceptions import AccessError, ValidationError
 from odoo.tools import sql
+from odoo.tools.misc import clean_context
 
 from ..tools import media
 
@@ -112,6 +113,11 @@ class WoowAiContact(models.Model):
     portal_open_to_all = fields.Boolean(
         compute='_compute_portal_open_to_all', groups='base.group_system',
         help='The Portal group is allowed: every portal user can chat with this AI assistant.')
+    portal_shared = fields.Boolean(
+        string='Shared with Customers', compute='_compute_portal_shared', groups='base.group_system',
+        help='Portal customers may chat with this AI assistant in direct chats: the Portal group is allowed, or '
+             'a portal user is under Shared With.')
+    connection_customer_safe = fields.Boolean(related='connection_id.customer_safe', groups='base.group_system')
 
     # --- Persona (system administrators only) ---
     system_prompt = fields.Text(string='System Prompt', groups='base.group_system',
@@ -151,6 +157,13 @@ class WoowAiContact(models.Model):
             # _origin: in a form being edited the groups are new records
             # wrapping the real ones, which never equal the real group
             contact.portal_open_to_all = bool(portal and portal.id in contact.allowed_group_ids._origin.ids)
+
+    @api.depends('allowed_group_ids', 'shared_user_ids', 'discuss_direct_chat')
+    def _compute_portal_shared(self):
+        for contact in self:
+            users = contact.shared_user_ids._origin.filtered('active')
+            contact.portal_shared = bool(contact.discuss_direct_chat and (
+                contact.portal_open_to_all or any(user._is_portal() for user in users)))
 
     @api.model
     def _default_allowed_groups(self):
@@ -535,8 +548,11 @@ class WoowAiContact(models.Model):
                 # shown again in the user's open chat lists (as discuss.channel.channel_pin does)
                 user._bus_send_store(self.env['discuss.channel'].with_user(user).browse(chat.id))
         else:
+            # the caller's context minus its default_<field> keys (channel_get is reachable over RPC, and this
+            # runs with sudo). For most users the sudo() after with_user() drops them already (Odoo 18); for
+            # the superuser, with_user() is already in superuser mode and only this clean drops them
             chat = self.env['discuss.channel'].with_user(user).sudo().with_context(
-                woow_ai_channel_get=True).channel_get([contact.partner_id.id], pin=True)
+                clean_context(self.env.context), woow_ai_channel_get=True).channel_get([contact.partner_id.id], pin=True)
             # without the woow_ai_channel_get flag (it only guards this channel_get call)
             chat = contact.env['discuss.channel'].browse(chat.ids).with_user(SUPERUSER_ID).sudo()
             created = True
@@ -610,11 +626,18 @@ class WoowAiContact(models.Model):
             lines.append(env._('Cron time limit: %(limit)s s (%(server)s server); longest timeout: %(timeout)s s.',
                                limit=limit, server=info['server'], timeout=info['max_timeout']))
         if info['mode'] == 'cron' and info.get('shared'):
-            lines.append(env._('Warning: the cron runner has %(threads)s cron thread(s) for %(dbs)s database(s), so '
-                               'other scheduled actions (and databases) wait while replies run; each pass therefore '
-                               'starts new replies for at most 60 seconds. max_cron_threads = 2 or more, and one '
-                               'cron process per database with AI assistants, is recommended.',
-                               threads=info.get('cron_threads'), dbs=info.get('dbs')))
+            threads, dbs = info.get('cron_threads') or 0, info.get('dbs') or 1
+            # every AI reply dispatcher (this module's, project AI's) keeps a cron thread for a pass:
+            # one more thread than dispatchers leaves room for the other scheduled actions
+            needed = max(info.get('dispatchers') or 1, 1) + 1
+            lines.append(env._('Warning: the cron runner has %(threads)s cron thread(s) for %(dbs)s database(s) and '
+                               '%(dispatchers)s AI reply dispatcher(s), so other scheduled actions (and databases) '
+                               'wait while replies run; each pass therefore starts new replies for at most 60 '
+                               'seconds.', threads=threads, dbs=dbs, dispatchers=info.get('dispatchers') or 1))
+            if threads < needed:
+                lines.append(env._('Set max_cron_threads to %(needed)s or more.', needed=needed))
+            if dbs > 1:
+                lines.append(env._('One cron process per database with AI assistants is recommended.'))
         text = '\n'.join(lines)
         warning = info['reason'] in ('no_cron_runner', 'cron_limit_too_low', 'forced_cron_limit_too_low')
         for contact in self:

@@ -95,6 +95,9 @@ class WoowAiContactController(http.Controller):
             return fail(403, 'direct_chat_disabled')
         if not contact._user_allowed(user):
             return fail(403, 'not_allowed')
+        if user._is_portal() and not contact.connection_id.customer_safe:
+            # a portal customer gets no message through a connection that is not safe for customers
+            return fail(403, 'not_customer_safe')
         # rendered with the default rules (the chat may not exist yet)
         prepared = contact._prepare_reply({'text': text, 'attachments': attachments})
         if not str(prepared['html']).strip() and not prepared['files']:
@@ -102,9 +105,12 @@ class WoowAiContactController(http.Controller):
         chat, _created = contact._get_or_create_chat(user)
         message = contact._post_prepared(chat, prepared)
         warnings = '; '.join(prepared.get('warnings') or []) or None
-        contact._create_call_log(chat, None, {'status': 'ok', 'http_status': 200, 'error': warnings,
-                                              'request': None, 'response': None},
-                                 int((time.time() - started) * 1000), backend_type='push')
+        call_log = contact._create_call_log(chat, None, {'status': 'ok', 'http_status': 200, 'error': warnings,
+                                                         'request': None, 'response': None},
+                                            int((time.time() - started) * 1000), backend_type='push')
+        # counted once the push is committed (a READ COMMITTED cursor: the request's snapshot would make the
+        # upsert fail when a reply of the same month was counted meanwhile)
+        env['woow.ai.usage.month']._add_after_commit(chat, contact, call_log.connection_id or None)
         return _json_response({'ok': True, 'channel_id': chat.id, 'message_id': message.id})
 
     @staticmethod

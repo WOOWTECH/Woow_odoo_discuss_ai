@@ -121,21 +121,36 @@ class TestAiConnection(AiContactCase):
 
     # --- capabilities and readiness ---
 
-    def test_capabilities_fail_closed(self):
-        connection = self.env['woow.ai.connection'].create({'name': 'Plain LiteLLM'})
-        # undeclared: not safe for customers
-        self.assertTrue(connection.has_data_tools)
-        self.assertTrue(connection.has_memory)
-        self.assertFalse(connection.customer_safe)
-        connection.has_data_tools = False
-        self.assertFalse(connection.customer_safe)
-        connection.has_memory = False
+    def test_customer_safe(self):
+        # 18.0.2.2.0 (contract v1, F4): LiteLLM is always safe for customers; n8n only once an administrator
+        # ticked it, cleared when the workflow URL or the backend type changes. The 18.0.2.0.0 capability
+        # boxes decide nothing any more (kept one version, hidden, for a rollback)
+        Connection = self.env['woow.ai.connection']
+        connection = Connection.create({'name': 'Plain LiteLLM'})
         self.assertTrue(connection.customer_safe)
-        connection.has_memory = True
-        self.assertFalse(connection.customer_safe)
-        connection.has_memory = False
-        mine = [('id', 'in', (connection | self.connection).ids)]
-        self.assertEqual(self.env['woow.ai.connection'].search(mine + [('customer_safe', '=', True)]), connection)
+        self.assertTrue(connection.has_data_tools)
+        with self.assertRaises(ValidationError):
+            connection.customer_safe = False
+        n8n = Connection.create({'name': 'Flow', 'backend_type': 'n8n',
+                                 'endpoint_url': 'https://n8n.example.com/webhook/a'})
+        self.assertFalse(n8n.customer_safe)
+        n8n.write({'has_data_tools': False, 'has_memory': False})
+        self.assertFalse(n8n.customer_safe, 'the old boxes decide nothing')
+        n8n.customer_safe = True
+        n8n.write({'endpoint_url': 'https://n8n.example.com/webhook/a  '})  # same URL
+        self.assertTrue(n8n.customer_safe)
+        n8n.endpoint_url = 'https://n8n.example.com/webhook/b'  # another workflow, same host
+        self.assertFalse(n8n.customer_safe)
+        n8n.write({'endpoint_url': 'https://n8n2.example.com/webhook/a', 'customer_safe': True})
+        self.assertTrue(n8n.customer_safe, 'ticked in the same save as the new URL: kept')
+        n8n.endpoint_url = False
+        self.assertFalse(n8n.customer_safe)
+        n8n.write({'backend_type': 'openai'})
+        self.assertTrue(n8n.customer_safe)
+        mine = [('id', 'in', (connection | n8n | self.connection | self.n8n_connection).ids)]
+        # (the shared n8n fixture is ticked: it answers portal users too, owner answer N3)
+        self.assertEqual(Connection.search(mine + [('customer_safe', '=', True)]),
+                         connection | n8n | self.connection | self.n8n_connection)
 
     def test_two_backends_no_hermes(self):
         # 18.0.2.1.0: n8n and LiteLLM only; the stored key of LiteLLM stays 'openai'
@@ -264,16 +279,18 @@ class TestAiConnection(AiContactCase):
         self.assertIn('九點到六點', chat.with_user(self.internal).message_ids[0].body)
 
     def test_archived_connection_answers_nothing(self):
+        # 18.0.2.2.0 (contract v1): a connection that is not ready gets no job and no backend call; the
+        # person gets one notice per blocked period, a notification the history never reads
         self.connection.active = False
         chat = self.chat(self.internal)
-        self.post(chat, self.internal, 'hi')
-        job = self.jobs(chat)
         with patch(BACKEND_POST) as post:
-            run(job)
+            self.post(chat, self.internal, 'hi')
+            self.post(chat, self.internal, 'hi again')
         post.assert_not_called()
-        self.assertEqual(job.state, 'failed')
-        self.assertIn('no active AI connection', job.error)
-        self.assertTrue(job.reply_message_id, 'the user gets the error message')
+        self.assertFalse(self.jobs(chat))
+        notices = self.bot_messages(chat)
+        self.assertEqual(notices.mapped('message_type'), ['notification'])
+        self.assertIn('cannot answer right now', notices.body)
 
     # --- test connection ---
 
@@ -342,14 +359,16 @@ class TestAiConnection(AiContactCase):
         self.env.cr.execute("SELECT count(*) FROM woow_ai_contact WHERE api_key_secret IS NOT NULL "
                             "OR endpoint_url IS NOT NULL")
         self.assertEqual(self.env.cr.fetchone()[0], 0)
-        # a neutralized copy never calls a backend: the user gets the error message
+        for connection in Connection.search([]):
+            self.assertEqual(connection.customer_safe, connection.backend_type == 'openai')
+        # a neutralized copy never calls a backend: no job (no connection is ready), one notice
         chat = self.chat(self.internal)
-        self.post(chat, self.internal, 'hi')
         with patch(BACKEND_POST) as post, patch(BACKEND_GET) as get:
-            run(self.jobs(chat))
+            self.post(chat, self.internal, 'hi')
         post.assert_not_called()
         get.assert_not_called()
-        self.assertEqual(self.jobs(chat).state, 'failed')
+        self.assertFalse(self.jobs(chat))
+        self.assertTrue(chat.woow_ai_inactive_notice_sent)
 
     def test_neutralize_before_the_connections_exist(self):
         # odoo neutralize runs every installed module's file in one cursor and stops at the first error:

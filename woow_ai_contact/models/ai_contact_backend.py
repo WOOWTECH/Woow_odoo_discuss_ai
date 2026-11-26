@@ -7,11 +7,12 @@ AI connection (``contact.connection_id``, sudo). See docs/PROTOCOL.md for the
 wire format. No transaction is open during the HTTP call: the caller passes
 ``before_call`` (the job commits there).
 
-The n8n request and answers are the same as im_livechat_ai 18.0.1.2.0, so one
-n8n workflow serves both modules: the body also carries the n8n Chat Trigger
-fields (``action``, ``sessionId``, ``chatInput``), the answer may be the AI
-Agent's ``output``, the signing secret is optional (empty: nothing is signed,
-e.g. for a public Chat Trigger) and a call waits at most 90 s.
+The requests and answers follow the cross-product contract v1
+(docs/CONTRACT.md), so one n8n workflow serves the three AI products: the body
+also carries the n8n Chat Trigger fields (``action``, ``sessionId``,
+``chatInput``), the answer may be the AI Agent's ``output``, the signing
+secret is optional (empty: nothing is signed, e.g. for a public Chat Trigger)
+and an n8n answer waits at most 300 s.
 """
 
 import base64
@@ -30,8 +31,11 @@ import requests
 from urllib3.exceptions import MaxRetryError, NewConnectionError, ReadTimeoutError
 
 from odoo import api, models
+from odoo.tools.misc import clean_context
 
 from ..tools import media
+from ..tools.logs import log_unexpected
+from .discuss_channel import account_user, one_line_name
 
 _logger = logging.getLogger(__name__)
 
@@ -48,7 +52,7 @@ CONNECT_TIMEOUT = 10
 STREAM_IDLE_TIMEOUT = 30  # seconds without any byte from a streamed answer
 RETRY_WAITS = (3, 10)  # seconds before the 1st / 2nd retry
 RETRY_HTTP_STATUSES = (429, 503)
-N8N_MAX_TIMEOUT = 90  # seconds per n8n call, as im_livechat_ai 18.0.1.2.0 (Cloudflare cuts at about 100 s)
+N8N_MAX_TIMEOUT = 300  # seconds for one n8n answer (contract v1; a new n8n connection defaults to 120)
 TEST_TIMEOUT = 15
 MAX_LOG_PAYLOAD = 200000  # characters
 MAX_ERROR_LENGTH = 300
@@ -59,7 +63,8 @@ METADATA_MAX_VALUE = 512
 SSE_CHUNK_SIZE = 1024
 EARLIER_ASSISTANT_PREFIX = '[Messages you (the assistant) sent before this user message]\n'
 
-_THINK_RE = re.compile(r'<(think|thinking)>.*?</\1\s*>', re.DOTALL | re.IGNORECASE)
+_THINK_TAG_RE = re.compile(r'<(think|thinking)>', re.IGNORECASE)
+_THINK_END_RE = {name: re.compile(r'</%s\s*>' % name, re.IGNORECASE) for name in ('think', 'thinking')}
 _THINK_OPEN_RE = re.compile(r'<(?:think|thinking)>.*$', re.DOTALL | re.IGNORECASE)
 # reasoning without its opening tag: "...</think>answer"
 _THINK_CLOSE_RE = re.compile(r'^.*?</(?:think|thinking)\s*>', re.DOTALL | re.IGNORECASE)
@@ -77,12 +82,37 @@ class BackendError(Exception):
         self.http_status = http_status
 
 
+def _drop_think_blocks(text):
+    """Remove every closed ``<think>...</think>`` (or ``thinking``) block:
+    from an opening tag to the first closing tag of the same name (white
+    space allowed before its ``>``, any case). Linear in the length of the
+    text: a regex with a lazy ``.*?`` between the tags rescans the rest of the
+    text from every opening tag that has no closing tag, and the reply is the
+    backend's text."""
+    parts, position, search, unclosed = [], 0, 0, set()
+    while True:
+        opening = _THINK_TAG_RE.search(text, search)
+        if not opening:
+            break
+        name = opening.group(1).lower()
+        closing = None if name in unclosed else _THINK_END_RE[name].search(text, opening.end())
+        if not closing:
+            # no closing tag after this opening tag, so none after a later one either
+            unclosed.add(name)
+            search = opening.start() + 1
+            continue
+        parts.append(text[position:opening.start()])
+        position = search = closing.end()
+    parts.append(text[position:])
+    return ''.join(parts)
+
+
 def strip_think(text):
     """Remove reasoning blocks (<think>, <thinking>, also unclosed) and special tokens."""
     if not text:
         return ''
     text = _SPECIAL_TOKEN_RE.sub('', text)
-    text = _THINK_RE.sub('', text)
+    text = _drop_think_blocks(text)
     text = _THINK_OPEN_RE.sub('', text)
     text = _THINK_CLOSE_RE.sub('', text)
     return text.strip()
@@ -221,8 +251,8 @@ class _StreamWatchdog:
                 sock.shutdown(socket.SHUT_RDWR)  # wakes a blocked recv()
             else:
                 self.response.close()
-        except Exception:  # noqa: BLE001 - best effort; the reader still sees `fired`
-            _logger.debug("could not cut a streamed answer at its deadline", exc_info=True)
+        except Exception as e:  # noqa: BLE001 - best effort; the reader still sees `fired`
+            log_unexpected(_logger, "could not cut a streamed answer at its deadline", (), e, level=logging.DEBUG)
 
 
 def attachment_raw(attachment):
@@ -270,13 +300,17 @@ class WoowAiContactBackend(models.Model):
 
     @api.model
     def _identity(self, partner):
-        """Basic identity of the person the AI talks to (no login is delegated)."""
+        """Basic identity of the person the AI talks to (no login is delegated).
+        The user is ``discuss_channel.account_user`` (active users, an internal
+        one first); a name with an ``@`` counts as no name (contract v1: an
+        address is never sent as a name)."""
         partner = partner.sudo()
-        user = partner.with_context(active_test=False).user_ids[:1] if partner else self.env['res.users']
+        user = account_user(partner) if partner else self.env['res.users']
+        name = partner.name or ''
         return {
             'user_id': user.id or None,
             'partner_id': partner.id or None,
-            'name': partner.name or '',
+            'name': '' if '@' in name else name,
             'email': partner.email or '',
             'lang': (user.lang if user else partner.lang) or '',
             'tz': (user.tz if user else partner.tz) or '',
@@ -287,7 +321,11 @@ class WoowAiContactBackend(models.Model):
     @api.model
     def _identity_system_text(self, identity):
         """Identity block of the openai system message. Never the email (owner
-        decision 27): what the model sees may stay in provider logs."""
+        decision 27): what the model sees may stay in provider logs. Everybody
+        may choose their own name, so it is printed last (after the facts the
+        system knows: the kind of account first), as one line, brackets
+        replaced, at most 80 characters, none when it holds an ``@`` (contract
+        v1, the history's rule: discuss_channel.one_line_name)."""
         if identity.get('is_guest'):
             account = 'website visitor (guest)'
         elif identity.get('is_portal'):
@@ -297,9 +335,9 @@ class WoowAiContactBackend(models.Model):
         else:
             account = 'contact without user account'
         lines = ['You are chatting in Odoo with this person (information only, no login is delegated):']
-        for label, value in (('name', identity.get('name')), ('language', identity.get('lang')),
-                             ('timezone', identity.get('tz')), ('account', account),
-                             ('user_id', identity.get('user_id')), ('partner_id', identity.get('partner_id'))):
+        for label, value in (('account', account), ('user_id', identity.get('user_id')),
+                             ('partner_id', identity.get('partner_id')), ('language', identity.get('lang')),
+                             ('timezone', identity.get('tz')), ('name', one_line_name(identity.get('name')))):
             if value not in (None, '', False):
                 lines.append('- %s: %s' % (label, value))
         return '\n'.join(lines)
@@ -338,12 +376,15 @@ class WoowAiContactBackend(models.Model):
         LiteLLM does not pass it to the model. The surface
         (``discuss.channel._woow_ai_surface_info``) comes first, flat, as
         ``surface_<key>`` (e.g. ``surface_type``), then the identity as
-        ``odoo_<key>``; keys over the limit are left out."""
+        ``odoo_<key>``; keys over the limit are left out. Never the email
+        (contract v1): LiteLLM keeps the metadata in its spend logs."""
         metadata = {'session_id': session_id}
         for prefix, values in (('surface', surface or {}), ('odoo', identity)):
             for key, value in values.items():
                 if len(metadata) >= METADATA_MAX_KEYS:
                     return metadata
+                if 'email' in key.lower():
+                    continue
                 if value in (None, '') or isinstance(value, (dict, list, tuple)):
                     continue
                 if isinstance(value, bool):
@@ -568,10 +609,10 @@ class WoowAiContactBackend(models.Model):
         return url, headers, body, payload
 
     def _n8n_payload(self, channel, history, identity, session_id, base_url, trigger_message=None):
-        """n8n webhook body (docs/PROTOCOL.md), plus the fields an n8n Chat
-        Trigger reads (``action``, ``sessionId``, ``chatInput``: same names
-        and values as im_livechat_ai 18.0.1.2.0); a Webhook-node workflow
-        ignores them."""
+        """n8n webhook body (docs/PROTOCOL.md, contract v1), plus the fields an
+        n8n Chat Trigger reads (``action``, ``sessionId``, ``chatInput``); a
+        Webhook-node workflow ignores them. ``assistant`` is the contract key;
+        ``contact`` (the same value) stays for the workflows written before."""
         self.ensure_one()
         contact = self.sudo()
 
@@ -599,6 +640,7 @@ class WoowAiContactBackend(models.Model):
             'action': 'sendMessage',
             'sessionId': session_id,
             'chatInput': message['text'],
+            'assistant': {'id': contact.id, 'name': contact.name},
             'contact': {'id': contact.id, 'name': contact.name},
             'user': identity,
             'channel': channel._woow_ai_channel_info(contact),
@@ -781,7 +823,8 @@ class WoowAiContactBackend(models.Model):
 
     # --- Call ---
 
-    def _http_post(self, url, headers, body, read_timeout, stream=False, max_retries=1, deadline=None):
+    def _http_post(self, url, headers, body, read_timeout, stream=False, max_retries=1, deadline=None,
+                   before_retry=None):
         """POST with explicit timeouts and bounded retries.
 
         Retried (at most ``max_retries`` times, after RETRY_WAITS seconds and
@@ -795,7 +838,9 @@ class WoowAiContactBackend(models.Model):
         Redirects are never followed: a 3xx is returned like any other answer
         (an http_error for the caller), so the conversation is never re-sent
         to a host or a scheme that endpoint_url_allowed did not check. Reads
-        nothing from the database (no transaction is open here).
+        nothing from the database itself (no transaction is open here);
+        ``before_retry`` (from _call_backend) is asked after each wait and
+        before the request is sent again: False stops the retries.
         """
         timeout = (CONNECT_TIMEOUT, read_timeout)
         attempt = 0
@@ -823,6 +868,8 @@ class WoowAiContactBackend(models.Model):
             _logger.info("AI assistant %s: %s, retry %s/%s in %s s", self._ids, retry_reason, attempt,
                          max_retries, wait)
             time.sleep(wait)
+            if before_retry and not before_retry():
+                raise BackendError('error', 'the AI cannot answer any more: not sent again')
 
     def _call_backend(self, channel, history, job=None, before_call=None):
         """Call the backend once (bounded retries aside) and log the call.
@@ -844,6 +891,10 @@ class WoowAiContactBackend(models.Model):
         try:
             url, headers, body, payload = contact._build_request(channel, history, trigger)
             log['request'] = payload
+            # the endpoint and the key were read just now, in this transaction: the job's check stands only if
+            # the AI may still answer this message (an administrator may have changed the connection since)
+            if trigger and channel and channel._woow_ai_blocked_reason(contact, trigger):
+                raise BackendError('error', 'the AI cannot answer any more: nothing sent')
             total_timeout = connection.timeout_seconds or 300
             backend_type = connection.backend_type
             if backend_type == 'n8n':
@@ -853,12 +904,24 @@ class WoowAiContactBackend(models.Model):
             contact_id = contact.id
             if before_call:
                 before_call()  # commits: no transaction stays open during the call
+
+            def still_allowed():
+                """Before a retry (a refused connection, HTTP 429 or 503): the same check
+                once more, then the read transaction ends again (before_call)."""
+                if not (trigger and channel):
+                    return True
+                self.env.invalidate_all()
+                blocked = channel._woow_ai_blocked_reason(contact, trigger)
+                if before_call:
+                    before_call()
+                return not blocked
             started = time.time()
             deadline = started + total_timeout
             read_timeout = min(STREAM_IDLE_TIMEOUT, total_timeout) if stream else total_timeout
             try:
                 response = contact._http_post(url, headers, body, read_timeout, stream=stream,
-                                              max_retries=max_retries, deadline=deadline)
+                                              max_retries=max_retries, deadline=deadline,
+                                              before_retry=still_allowed)
             except requests.Timeout:
                 raise BackendError('timeout', 'timeout: no answer within %s s' % read_timeout)
             except requests.RequestException as e:
@@ -915,8 +978,9 @@ class WoowAiContactBackend(models.Model):
                 log['http_status'] = e.http_status
             result['error'] = str(e)
         except Exception as e:  # noqa: BLE001 - every failure becomes an error reply
-            _logger.exception("AI assistant %s: backend call failed", contact.id)
-            log['status'], log['error'] = 'error', '%s: %s' % (type(e).__name__, e)
+            # the type only: an exception's text may carry a key, a header or the upstream answer
+            log_unexpected(_logger, "AI assistant %s: backend call failed", (contact.id,), e)
+            log['status'], log['error'] = 'error', type(e).__name__
             result['error'] = log['error']
         duration_ms = int((time.time() - started) * 1000)
         result['call_log'] = contact._create_call_log(channel, job, log, duration_ms)
@@ -944,8 +1008,8 @@ class WoowAiContactBackend(models.Model):
             try:
                 surface = channel._woow_ai_surface_info() or {}
                 scope_model, scope_res_id = channel._woow_ai_usage_scope() or (False, False)
-            except Exception:  # noqa: BLE001 - a log must never break the reply
-                _logger.exception("AI assistant %s: no surface for the call log", contact.id)
+            except Exception as e:  # noqa: BLE001 - a log must never break the reply
+                log_unexpected(_logger, "AI assistant %s: no surface for the call log", (contact.id,), e)
         vals = {
             'contact_id': contact.id,
             'connection_id': connection.id or False,
@@ -970,7 +1034,8 @@ class WoowAiContactBackend(models.Model):
                 vals['response_payload'] = _json_dumps(self._redact_response(log['response']))[:MAX_LOG_PAYLOAD]
         try:
             with self.env.cr.savepoint():
-                return self.env['woow.ai.call.log'].sudo().create(vals)
-        except Exception:  # noqa: BLE001 - a log must never break the reply
-            _logger.exception("AI assistant %s: could not create the call log", contact.id)
+                # explicit values only: never a default_<field> of the caller's context
+                return self.env['woow.ai.call.log'].sudo().with_context(clean_context(self.env.context)).create(vals)
+        except Exception as e:  # noqa: BLE001 - a log must never break the reply
+            log_unexpected(_logger, "AI assistant %s: could not create the call log", (contact.id,), e)
             return self.env['woow.ai.call.log']

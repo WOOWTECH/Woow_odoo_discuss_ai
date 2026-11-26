@@ -2,6 +2,9 @@
 
 How `woow_ai_contact` (discuss AI) talks to an AI backend, and how a backend
 talks back (push API). AI connections support two backends: LiteLLM and n8n.
+The wire formats follow the cross-product contract v1.2
+([CONTRACT.md](CONTRACT.md), sections 3.6 and 3.7), like project AI and Live
+Chat AI; this file adds Discuss AI's details.
 Everything below uses placeholders: `odoo.example.com`, `llm.example.com`,
 `n8n.example.com`, `sk-REPLACE-ME`, `whsec-REPLACE-ME`, `wpk_REPLACE-ME`.
 
@@ -67,12 +70,16 @@ Every call carries:
  "lang": "zh_TW", "tz": "Asia/Taipei", "is_portal": true, "company_id": 1}
 ```
 
-  n8n receives it as `user`. For `openai` backends the model sees a short
-  identity block in the system message (name, language, time zone, account
-  type, user and partner ids — **not** the email, since prompts may stay in
-  the model provider's logs), and the full identity is repeated in
-  `metadata` (which LiteLLM does not pass to the model). Another module may
-  add fields (for example `is_guest` for a guest without partner).
+  n8n receives it as `user` (the only backend that receives the email). For
+  `openai` backends the model sees a short identity block in the system
+  message (name, language, time zone, account type, user and partner ids —
+  **not** the email, since prompts may stay in the model provider's logs), and
+  the identity is repeated in `metadata` (which LiteLLM does not pass to the
+  model), **without the email** as well: LiteLLM keeps the metadata in its
+  spend logs. In the identity block the name is one line: line breaks and runs
+  of white space collapsed, `[` and `]` turned into `(` and `)`, at most 80
+  characters (everybody may choose their own name). Another module may add
+  fields (for example `is_guest` for a guest without partner).
 - **conversation events**: facts the model must know but did not say itself,
   supplied by another module through `discuss.channel._woow_ai_conversation_events`;
   discuss AI's direct chats have none. `openai`: a last block of the system
@@ -149,10 +156,12 @@ channels have several people (another module's) uses three hooks of
 - `openai` with *Stream Replies* on (the default): the call fails when **no
   byte** arrives for 30 s (SSE comments such as `: keepalive` count), and when
   the whole answer takes longer than the AI connection's *Timeout* (default 300 s).
-- `openai` without streaming: the answer must arrive within *Timeout*.
-- `n8n`: the answer must arrive within *Timeout*, **at most 90 s** (as
-  `im_livechat_ai` 18.0.1.2.0: a public n8n is behind Cloudflare, which cuts
-  at about 100 s). Longer workflows answer `{"skip": true}` and push the reply.
+- `openai` without streaming: the answer must arrive within *Timeout* (it is
+  read whole; the limit applies between two reads of its body).
+- `n8n`: the answer must arrive within *Timeout*: 120 s for a new n8n
+  connection, **at most 300 s** (18.0.2.2.0; it was 90 s). A public n8n behind
+  Cloudflare may still be cut after about 100 s without data: long workflows use
+  an in-cluster URL, or answer `{"skip": true}` and push the reply.
 - *Retries* (0–2, default 1): only when the connection could not be opened
   (refused, unknown host, connect timeout: the request was not sent) or the
   backend answered **HTTP 429 or 503**, after 3 s and then 10 s, and only while
@@ -165,7 +174,33 @@ channels have several people (another module's) uses three hooks of
 - The total *Timeout* is enforced even when a proxy sends a non-chunked stream
   with tiny keepalives (the connection is cut at the deadline).
 - Any failure posts the AI assistant's error message in the chat and is kept in
-  the call log (status, HTTP code, duration; never the upstream body).
+  the call log (status, HTTP code, duration; never the upstream body, and for an
+  unexpected exception only its type, never its text).
+- A reply that waited more than 30 minutes is given up with the error message,
+  unless a newer message already took over.
+- When the checks run: when the message is posted, when its reply job runs,
+  right after the request is built (the endpoint and the key were just read),
+  before each retry (after the 3 s or 10 s wait), and before the answer is
+  posted. A request already on its way when an administrator saves a change may
+  still go out; its answer is then not posted.
+- Customers: only the Portal group under *Allowed Groups* and the portal users
+  under *Shared With* count as sharing an assistant with customers (the
+  18.0.2.2.0 upgrade's tick, the forms' warnings). A portal user who reaches an
+  assistant through another group is blocked after that upgrade until the n8n
+  connection is ticked *Safe for Customers*.
+- A queued reply checks the conditions below again when it runs and once more
+  before it posts the answer, so a change made meanwhile (the connection no
+  longer ready, or for a customer no longer safe for customers, for example
+  because its URL changed; the assistant moved to another connection; the
+  person no longer allowed) stops it: no call, or no answer.
+- **No call while the AI cannot answer.** When the assistant is archived or its
+  connection is not ready (archived, no endpoint URL, LiteLLM without key or
+  model), no reply job is created and no backend is called: the conversation
+  gets one notice per blocked period (a notification message, never part of the
+  history), and the AI answers again once the connection is ready. The same
+  holds for a portal customer when the connection is not *Safe for Customers*
+  (an n8n connection an administrator has not ticked): Odoo never sends a
+  customer's message to such a workflow.
 
 While the backend works the bot shows "typing…".
 
@@ -226,17 +261,16 @@ Accept: text/event-stream
   ],
   "user": "woow-ai-0edfec80-42",
   "metadata": {"session_id": "woow-ai-0edfec80-42", "surface_type": "discuss", "odoo_user_id": "7", "odoo_partner_id": "15",
-               "odoo_name": "王小明", "odoo_email": "user@example.com", "odoo_lang": "zh_TW",
+               "odoo_name": "王小明", "odoo_lang": "zh_TW",
                "odoo_tz": "Asia/Taipei", "odoo_is_portal": "true", "odoo_company_id": "1"},
   "stream": true,
   "stream_options": {"include_usage": true}
 }
 ```
 
-- `model` (the LiteLLM model name) is sent only when the AI connection has one.
-  LiteLLM picks the deployment by it, so a LiteLLM connection without a model
-  is *Blocked* and its *Test Connection* fails; direct chats do not check
-  readiness and send the request without `model`.
+- `model` is the LiteLLM model name of the AI connection. LiteLLM picks the
+  deployment by it, so a LiteLLM connection without a model is *Blocked*: its
+  *Test Connection* fails and its assistants call no backend (one notice).
 - The `system` message is always there: the prompt (when not empty), the
   identity block, then the conversation events block (only when there are
   events).
@@ -256,8 +290,8 @@ Accept: text/event-stream
   `[附件] <name>（<mimetype>，<size>）：<signed url>`.
 - `metadata` holds strings only (at most 16 keys, 512 characters each), as the
   OpenAI API requires; it is informational. The surface keys come first
-  (`surface_type`, ...), then the identity (`odoo_*`); keys over 16 are left
-  out.
+  (`surface_type`, ...), then the identity (`odoo_*`, never `odoo_email`);
+  keys over 16 are left out.
 - `stream` and `stream_options: {"include_usage": true}` are sent only while
   *Stream Replies* is on. The option asks LiteLLM for the token usage of the
   streamed answer (without it the call log shows 0 tokens); servers that do
@@ -381,6 +415,7 @@ readable by everyone who can open the workflow's executions.)
 {
   "event": "message",
   "session_id": "woow-ai-0edfec80-42",
+  "assistant": {"id": 3, "name": "產品顧問"},
   "contact": {"id": 3, "name": "產品顧問"},
   "user": {"user_id": 7, "partner_id": 15, "name": "王小明", "email": "user@example.com",
            "lang": "zh_TW", "tz": "Asia/Taipei", "is_portal": true, "company_id": 1},
@@ -407,8 +442,12 @@ reads (always `"sendMessage"`, the same value as `session_id`, and
 `message.text`); a Webhook-node workflow can ignore them. (In the JSON the
 keys follow `session_id`; their order carries no meaning.)
 
-`contact` is the AI assistant (its id and name; the name "contact" is kept for
-existing workflows). `message` is the newest user message (the one being
+`assistant` is the AI assistant (its id and name), the key of contract v1
+that project AI and Live Chat AI send too; `contact` holds the same value and
+is kept for existing workflows. `assistant` exists from 18.0.2.2.0 and
+`surface` from 18.0.2.0.0 (18.0.1.8.1 sends only `contact`): while a rollback
+to an older version is possible, read `assistant` and fall back to `contact`,
+and work without `surface`. `message` is the newest user message (the one being
 answered); `history` holds the earlier context, unchanged (the welcome message
 and pushes included).
 Several quick messages in a row get **one** call, with all of them in the
@@ -416,8 +455,8 @@ context. `channel` is `{"id": …, "type": "chat"}` for a direct chat; another
 module answering other channels may send its own `channel` object.
 
 The *Test Connection* button sends
-`{"event": "ping", "contact": {…}, "connection": {"id": …, "name": "…"}, "action": "loadPreviousSession", "sessionId": "woow-ai-ping-<AI assistant id>"}`
-from an AI assistant's form, or the same without `contact` and with
+`{"event": "ping", "assistant": {…}, "contact": {…}, "connection": {"id": …, "name": "…"}, "action": "loadPreviousSession", "sessionId": "woow-ai-ping-<AI assistant id>"}`
+from an AI assistant's form, or the same without `assistant` and `contact` and with
 `"sessionId": "woow-ai-ping-connection-<connection id>"` from the AI
 connection's form (signed when a secret is set); answer any HTTP 200 (for example
 `{"skip": true}`) to non-`message` events. A Chat Trigger answers
@@ -453,7 +492,7 @@ return [{ json: JSON.parse(raw) }];
 ### Response
 
 HTTP 200 with JSON, synchronously (the call waits up to *Timeout*, at most
-90 s; see the Cloudflare note above):
+300 s; see the Cloudflare note above):
 
 ```json
 {"reply": {"text": "markdown 文字", "attachments": [
@@ -530,8 +569,8 @@ authentication), for example the smart-home advisor, can be used as it is:
   as one message (markdown links and `**bold**` are rendered).
 - *Test Connection* sends `action: "loadPreviousSession"`: the Chat Trigger
   answers HTTP 200 without running the agent.
-- Agents of this kind take about 20–30 s per answer: the n8n timeout is 90 s
-  and a read timeout is never retried.
+- Agents of this kind take about 20–30 s per answer: a new n8n connection waits
+  120 s (at most 300 s) and a read timeout is never retried.
 - **Images and files**: the user's attachments are in `message.attachments`
   (signed 1-hour `url`, `name`, `mimetype`, `size`), not in the Chat Trigger's
   own `files` upload (Odoo sends JSON, not multipart). The Chat Trigger passes
@@ -556,9 +595,16 @@ external library; everything is escaped first, then sanitized):
 - paragraphs and line breaks, `**bold**`, `*italic*`, `~~strike~~`, `` `code` ``,
   fenced code blocks, headings (`#`…`######` → h3–h5), bullet / numbered lists
   (nested by indentation), `>` quotes, `---` rules
+- quotes and lists nested deeper than 8 levels render flat (their text); a
+  bold, italic or struck-through span longer than 500 characters, and an
+  inline code span longer than 1,000 characters (or with more than 8
+  backticks), is left as written; a reply longer than 100,000 characters is
+  cut (with a marker). Rendering takes time linear in the reply's length.
 - GFM tables → `<table class="table table-sm table-bordered">`
-- links: only `http`, `https` and `mailto`; bare URLs are linked. A bridge may
-  restrict clickable links to some hosts (against prompt-injected phishing
+- links: only `http`, `https` and `mailto`; bare URLs are linked. An `http(s)`
+  link with a backslash or with userinfo (`https://user@host/…`) stays plain
+  text (the browser and the host check would not agree on its host). A bridge
+  may restrict clickable links to some hosts (against prompt-injected phishing
   links); other links then show as plain text
 - HTML in the reply is shown as text, never interpreted
 
@@ -580,7 +626,14 @@ Files in replies:
   longer replaced by a note: that filter was for Hermes).
 - `attachments[].data_base64` (n8n) is decoded with the same size limit;
   `attachments[].url` follows the allowlist rule (else it is listed as a link).
-- At most 10 files per reply.
+- At most 10 files per reply. All the files of one answer share one budget:
+  45 s and 100 MB together. Every download has a deadline (a host that
+  trickles its headers or body is cut), and a file that is refused, too big,
+  late or fails for any reason stays a link in the text: the answer is always
+  posted.
+- *Download Domains* are host names: the name is checked, not the address it
+  resolves to. List hosts you trust; a wildcard only on a domain where nobody
+  else can create host names.
 - The mimetype is detected from the content, never taken from the backend.
   Active types are stored as `application/octet-stream`: `text/html`,
   `application/xhtml+xml`, `image/svg+xml`, `text/xml`, `application/xml`,
@@ -623,6 +676,7 @@ refuses pushes.
 | 401 | `{"ok": false, "error": "invalid_key"}` | missing / wrong key, or the AI assistant is archived |
 | 403 | `{"ok": false, "error": "direct_chat_disabled"}` | the AI assistant has *Direct Chats in Discuss* off (it then answers nowhere) |
 | 403 | `{"ok": false, "error": "not_allowed"}` | the user is not in the AI assistant's allowed groups nor shared with |
+| 403 | `{"ok": false, "error": "not_customer_safe"}` | the user is a portal customer and the assistant's AI connection is not *Safe for Customers* (an n8n workflow an administrator has not ticked) |
 | 404 | `{"ok": false, "error": "user_not_found"}` | no active user matches `to` (a partner without user included) |
 
 The route uses `auth='none'`: the database must be resolvable from the host
@@ -642,9 +696,10 @@ button (system administrators only). It never runs the AI:
 
 - LiteLLM: `GET {endpoint_url}/models` with the API key (a chat completion
   would run the model).
-- `n8n`: the ping `{"event": "ping", "contact": {…}, "connection": {…}, "action": "loadPreviousSession", "sessionId": "woow-ai-ping-<id>"}`
-  POST (`contact` only from an assistant's form; signed only when a secret is
-  set); any HTTP 200 is a success.
+- `n8n`: the ping `{"event": "ping", "assistant": {…}, "contact": {…}, "connection": {…}, "action": "loadPreviousSession", "sessionId": "woow-ai-ping-<id>"}`
+  POST (`assistant` and `contact` only from an assistant's form; signed only
+  when a secret is set); any HTTP 200 is a success.
+- Connect timeout 10 s, read timeout 15 s, redirects not followed.
 
 Only the HTTP status and one sentence are shown, never the upstream answer.
 

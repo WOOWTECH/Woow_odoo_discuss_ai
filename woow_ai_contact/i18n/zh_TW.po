@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 18.0-20250807\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-24 08:42+0000\n"
-"PO-Revision-Date: 2026-11-24 08:42+0000\n"
+"POT-Creation-Date: 2026-11-25 02:44+0000\n"
+"PO-Revision-Date: 2026-11-25 02:44+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -42,7 +42,7 @@ msgstr "<span class=\"btn btn-sm btn-primary\">開始對話</span>"
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid "<strong>Not ready:</strong>"
-msgstr "<strong>尚未就緒：</strong>"
+msgstr "<strong>未就緒：</strong>"
 
 #. module: woow_ai_contact
 #. odoo-python
@@ -169,6 +169,13 @@ msgid "Active"
 msgstr "啟用"
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__portal_contact_ids
+msgid ""
+"Active AI assistants of this connection that portal customers may chat with "
+"(the Portal group is allowed, or a portal user is under Shared With)."
+msgstr "使用這個連線、而且 portal 客戶可以對話的 AI 助理（允許了「網站入口」群組，或「分享給」裡有 portal 用戶）。"
+
+#. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__allowed_group_ids
 msgid "Allowed Groups"
 msgstr "可使用的群組"
@@ -281,6 +288,11 @@ msgid "Completion Tokens"
 msgstr "回覆 Token 數"
 
 #. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+msgid "Confirm"
+msgstr "確認"
+
+#. module: woow_ai_contact
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "Connection OK (HTTP %s)."
@@ -385,14 +397,6 @@ msgid ""
 msgstr "僅供除錯：在呼叫紀錄中儲存請求與回應內容。內容包含私人對話；關閉後會清除已儲存的內容。"
 
 #. module: woow_ai_contact
-#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
-msgid ""
-"Declare what the backend can do. A connection is safe for customers only without data\n"
-"                                tools and without memory; chats with customers (portal users) are meant to use such\n"
-"                                connections only."
-msgstr "請標明後端做得到哪些事。沒有查資料工具、也沒有記憶的連線才可給客戶使用；與客戶（portal 使用者）的對話只應使用這種連線。"
-
-#. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__description
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__description
 msgid "Description"
@@ -463,7 +467,7 @@ msgstr "後端網址"
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "Endpoint not found (HTTP %s). Check the URL."
-msgstr "找不到端點（HTTP %s），請檢查網址。"
+msgstr "找不到後端網址（HTTP %s），請檢查網址。"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__error
@@ -520,9 +524,13 @@ msgstr "AI 回覆中的檔案"
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__download_domains
 msgid ""
-"Files linked in AI replies are downloaded and attached only from these "
-"hosts. One per line: an exact host name or *.example.com."
-msgstr "AI 回覆中連結的檔案只有來自這些主機才會下載並附加。每行一個：完整主機名稱或 *.example.com。"
+"Files linked in AI replies are downloaded by the server and attached only "
+"from these hosts. One per line: an exact host name or *.example.com. Only "
+"the host name is checked, not the address it resolves to: never use a "
+"wildcard on a domain where others can create host names."
+msgstr ""
+"AI 回覆中連結的檔案由伺服器下載，只有來自這些主機才會下載並附加。每行一個：完整主機名稱或 "
+"*.example.com。只檢查主機名稱，不檢查它解析到的位址：別人能自己建立主機名稱的網域，絕對不要用萬用字元。"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_job__finished_at
@@ -745,6 +753,19 @@ msgstr ""
 
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+msgid ""
+"LiteLLM connections are chat-only: Odoo sends the conversation and never any tool,\n"
+"                                so they are always safe for customers. Limits and budgets are set on the LiteLLM key."
+msgstr "LiteLLM 連線只做對話：Odoo 只送出對話內容，從不送工具，所以一律可給客戶使用。用量上限與預算在 LiteLLM 金鑰上設定。"
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_connection.py:0
+msgid "LiteLLM connections are chat-only: they are always safe for customers."
+msgstr "LiteLLM 連線只做對話：一律可給客戶使用。"
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid "LiteLLM model name"
 msgstr "LiteLLM 模型名稱"
 
@@ -851,7 +872,7 @@ msgstr "還沒有 AI 回覆"
 msgid ""
 "No API key is saved. Changing the endpoint host or the backend type removes "
 "the saved key, so it is never sent to another server: enter the key again."
-msgstr "尚未儲存 API 金鑰。變更端點主機或後端類型會移除已儲存的金鑰，避免送到另一台伺服器：請重新輸入金鑰。"
+msgstr "還沒有儲存 API 金鑰。變更後端主機或後端類型會移除已儲存的金鑰，避免送到另一台伺服器：請重新輸入金鑰。"
 
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_search
@@ -868,13 +889,6 @@ msgid ""
 msgstr ""
 "找不到排程工作執行者：本伺服器 max_cron_threads 為 0 或以 --stop-after-init "
 "執行，而且最近沒有其他程序執行過這個排程動作。"
-
-#. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__customer_safe
-msgid ""
-"No data tools and no memory. Only such connections are meant for chats with "
-"customers."
-msgstr "沒有查資料工具、也沒有記憶。與客戶的對話只應使用這種連線。"
 
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
@@ -896,6 +910,14 @@ msgstr ""
 "Signature 時再設定。"
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__has_data_tools
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__has_memory
+msgid ""
+"Not used since 18.0.2.2.0 (see Safe for Customers); kept for a rollback to "
+"18.0.2.1.0."
+msgstr "18.0.2.2.0 起不再使用（請看「可給客戶使用」）；保留是為了能退回 18.0.2.1.0。"
+
+#. module: woow_ai_contact
 #: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_call_log__status__ok
 msgid "OK"
 msgstr "成功"
@@ -904,6 +926,12 @@ msgstr "成功"
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__onboarded_user_ids
 msgid "Onboarded Users"
 msgstr "已建立私訊的使用者"
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/ai_contact.py:0
+msgid "One cron process per database with AI assistants is recommended."
+msgstr "建議每個有 AI 助理的資料庫各有自己的 cron 程序。"
 
 #. module: woow_ai_contact
 #. odoo-python
@@ -975,6 +1003,38 @@ msgid "Portal Open To All"
 msgstr "開放給所有 portal 用戶"
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__customer_safe
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__connection_customer_safe
+msgid ""
+"Portal customers get answers (and pushes) only through connections safe for "
+"customers. LiteLLM connections are chat-only (Odoo sends the conversation, "
+"never a tool): always safe. n8n: tick it only after checking that the "
+"workflow looks up no company data, calls no tools and keeps no memory across"
+" conversations; it is cleared when the endpoint URL or the backend type "
+"changes."
+msgstr ""
+"portal 客戶只能透過可給客戶使用的連線得到回覆（和推送）。LiteLLM 連線只做對話（Odoo "
+"只送出對話內容，從不送工具）：一律可給客戶使用。n8n：確認流程不查公司資料、不呼叫工具，也不跨對話保留記憶之後才勾選；變更後端網址或後端類型時，會自動取消勾選。"
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+msgid ""
+"Portal customers get no answer through a connection that is not safe for customers.\n"
+"                                Tick it only after checking that this n8n workflow looks up no company data, calls\n"
+"                                no tools and keeps no memory across conversations. It is cleared when the endpoint\n"
+"                                URL or the backend type changes."
+msgstr ""
+"沒有勾選「可給客戶使用」的連線，portal 客戶得不到回覆。確認這個 n8n "
+"流程不查公司資料、不呼叫工具，也不跨對話保留記憶之後才勾選。變更後端網址或後端類型時，會自動取消勾選。"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__portal_shared
+msgid ""
+"Portal customers may chat with this AI assistant in direct chats: the Portal"
+" group is allowed, or a portal user is under Shared With."
+msgstr "portal 客戶可以在私訊裡和這個 AI 助理對話：允許了「網站入口」群組，或「分享給」裡有 portal 用戶。"
+
+#. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
 msgid "Portal customers or other users"
 msgstr "portal 客戶或其他使用者"
@@ -983,7 +1043,7 @@ msgstr "portal 客戶或其他使用者"
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_contact__welcome_message
 msgid ""
 "Posted by the AI when a user opens the conversation for the first time."
-msgstr "使用者第一次開啟對話時，AI 會送出這段招呼語。"
+msgstr "使用者第一次開啟對話時，AI 會送出這段歡迎訊息。"
 
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
@@ -1195,9 +1255,32 @@ msgstr "執行次數"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__customer_safe
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__connection_customer_safe
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_search
 msgid "Safe for Customers"
 msgstr "可給客戶使用"
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+msgid ""
+"Safe for Customers was ticked by the 18.0.2.2.0 upgrade, not by an administrator:\n"
+"                                AI assistants shared with portal customers used this connection, so it was ticked to\n"
+"                                keep them answering. Check the workflow (no company data, no tools, no memory across\n"
+"                                conversations), then confirm it or untick it."
+msgstr ""
+"「可給客戶使用」是 18.0.2.2.0 升級時自動勾選的，不是系統管理員勾的：分享給 portal 客戶的 AI "
+"助理用著這條連線，為了讓它們照常回覆而勾選。請檢查流程（不查公司資料、不呼叫工具、不跨對話保留記憶），再確認或取消勾選。"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__customer_safe_by_upgrade
+msgid ""
+"Safe for Customers was ticked by the 18.0.2.2.0 upgrade, not by an "
+"administrator: AI assistants shared with portal customers used this "
+"connection, so it was ticked to keep them answering. Cleared when an "
+"administrator confirms the tick or changes Safe for Customers."
+msgstr ""
+"「可給客戶使用」是 18.0.2.2.0 升級時自動勾選的，不是系統管理員勾的：分享給 portal 客戶的 AI "
+"助理用著這條連線，為了讓它們照常回覆而勾選。系統管理員確認勾選，或變更「可給客戶使用」時清除。"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__scope_name
@@ -1228,6 +1311,12 @@ msgstr "排序"
 
 #. module: woow_ai_contact
 #. odoo-python
+#: code:addons/woow_ai_contact/models/ai_contact.py:0
+msgid "Set max_cron_threads to %(needed)s or more."
+msgstr "請把 max_cron_threads 設為 %(needed)s 以上。"
+
+#. module: woow_ai_contact
+#. odoo-python
 #: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "Set the API key: LiteLLM connections need one."
 msgstr "請設定 API 金鑰：LiteLLM 連線需要金鑰。"
@@ -1242,7 +1331,7 @@ msgstr "請先設定 LiteLLM 模型名稱。"
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "Set the endpoint URL and the API key first."
-msgstr "請先設定端點網址與 API 金鑰。"
+msgstr "請先設定後端網址與 API 金鑰。"
 
 #. module: woow_ai_contact
 #. odoo-python
@@ -1254,7 +1343,7 @@ msgstr "請先設定後端網址。"
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "Set the endpoint URL."
-msgstr "請設定端點網址。"
+msgstr "請設定後端網址。"
 
 #. module: woow_ai_contact
 #. odoo-python
@@ -1266,6 +1355,12 @@ msgstr "請設定模型：LiteLLM 依模型名稱選擇部署。"
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__shared_user_ids
 msgid "Shared With"
 msgstr "分享給"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__portal_contact_ids
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__portal_shared
+msgid "Shared with Customers"
+msgstr "已分享給客戶"
 
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
@@ -1291,7 +1386,7 @@ msgid ""
 "group) no longer sees the chat and gets no AI answer."
 msgstr ""
 "除了允許的群組以外，可以和這個 AI 助理對話的個別使用者（通常是 portal "
-"客戶）。加入後對方立即有這個對話（附招呼語）；移除後（且沒有允許的群組）對方看不到對話，AI 也不再回覆。"
+"客戶）。加入後對方立即有這個對話（附歡迎訊息）；移除後（且沒有允許的群組）對方看不到對話，AI 也不再回覆。"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields.selection,name:woow_ai_contact.selection__woow_ai_job__state__skipped
@@ -1350,26 +1445,10 @@ msgid "The backend answered HTTP %s."
 msgstr "後端回應 HTTP %s。"
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__has_data_tools
-msgid ""
-"The backend can look up company data or call tools (for example an n8n "
-"workflow with database, HTTP or MCP nodes). Leave it ticked unless you "
-"checked that it has none."
-msgstr "後端能查公司資料或呼叫工具（例如有資料庫、HTTP 或 MCP 節點的 n8n 流程）。除非確認過沒有，否則請保持勾選。"
-
-#. module: woow_ai_contact
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "The backend did not answer within %s seconds."
 msgstr "後端在 %s 秒內沒有回應。"
-
-#. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__has_memory
-msgid ""
-"The backend keeps memory across conversations or stores the transcripts (for"
-" example an n8n agent with memory, or saved n8n executions). Leave it ticked"
-" unless you checked that it does neither."
-msgstr "後端會跨對話記憶，或保存對話紀錄（例如有記憶的 n8n agent，或 n8n 保存的執行紀錄）。除非確認過兩者都沒有，否則請保持勾選。"
 
 #. module: woow_ai_contact
 #. odoo-python
@@ -1422,17 +1501,33 @@ msgid "The maximum file size must be between 1 and 100 MB."
 msgstr "檔案大小上限必須介於 1 到 100 MB 之間。"
 
 #. module: woow_ai_contact
+#: model:ir.model.fields,help:woow_ai_contact.field_discuss_channel__woow_ai_inactive_notice_sent
+msgid ""
+"The person in this conversation was told once that its AI assistant cannot "
+"answer (archived, no direct chats, or its AI connection not ready). Cleared "
+"when the AI answers again, so a later blocked period gets its own notice."
+msgstr ""
+"已經告訴過這個對話裡的人一次：AI 助理目前無法回覆（已封存、沒有開放私訊，或 AI 連線未就緒）。AI "
+"再次回覆時清除；之後若又無法回覆，會再通知一次。"
+
+#. module: woow_ai_contact
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_connection.py:0
 msgid "The timeout must be between 5 and 3600 seconds."
 msgstr "逾時秒數必須介於 5 到 3600 秒之間。"
 
 #. module: woow_ai_contact
-#: model:ir.model.fields,help:woow_ai_contact.field_discuss_channel__woow_ai_inactive_notice_sent
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
 msgid ""
-"The user of this direct chat was told once that its AI assistant is archived"
-" or not available in direct chats."
-msgstr "已告知這個私訊的使用者一次：它的 AI 助理已封存或不提供私訊。"
+"These AI assistants are shared with portal customers, but this connection is"
+" not marked safe for customers, so they do not answer portal customers:"
+msgstr "這些 AI 助理已分享給 portal 客戶，但這個連線沒有勾選「可給客戶使用」，所以它們不會回覆 portal 客戶："
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/discuss_channel.py:0
+msgid "This AI assistant cannot answer right now. Please try again later."
+msgstr "這個 AI 助理目前無法回覆，請稍後再試。"
 
 #. module: woow_ai_contact
 #. odoo-python
@@ -1445,6 +1540,29 @@ msgstr "這個 AI 助理已停用。"
 #: code:addons/woow_ai_contact/models/discuss_channel.py:0
 msgid "This AI assistant is not available in direct chats."
 msgstr "這個 AI 助理不提供私訊。"
+
+#. module: woow_ai_contact
+#. odoo-python
+#: code:addons/woow_ai_contact/models/discuss_channel.py:0
+msgid "This AI assistant is not available to customers."
+msgstr "這個 AI 助理目前沒有開放給客戶使用。"
+
+#. module: woow_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
+msgid ""
+"This AI assistant is shared with portal customers, but its AI connection is "
+"not marked safe for customers: it does not answer portal customers (n8n: an "
+"administrator ticks it on the connection after checking the workflow)."
+msgstr ""
+"這個 AI 助理已分享給 portal 客戶，但它的 AI 連線沒有勾選「可給客戶使用」：它不會回覆 portal "
+"客戶（n8n：系統管理員確認流程後，在連線上勾選）。"
+
+#. module: woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_connection__customer_safe_by_upgrade
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_form
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_connection_search
+msgid "Ticked by the Upgrade"
+msgstr "由升級勾選"
 
 #. module: woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_call_log_form
@@ -1476,12 +1594,14 @@ msgstr "總 Token 數"
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_connection__timeout_seconds
 msgid ""
-"Total time allowed for one answer (5-3600 seconds). n8n: at most 90 seconds "
-"per call (Cloudflare cuts at about 100 seconds; long workflows answer "
-"{\"skip\": true} and push the reply later)."
+"Total time allowed for one answer, retries included (5-3600 seconds). n8n: "
+"at most 300 seconds, 120 for a new n8n connection. A proxy such as "
+"Cloudflare may cut a request that sends no data for about 100 seconds: a "
+"long n8n workflow uses an in-cluster URL, or answers {\"skip\": true} at "
+"once and pushes the reply later."
 msgstr ""
-"一次回覆的總時限（5–3600 秒）。n8n：每次呼叫最多 90 秒（Cloudflare 約 100 秒會切斷；長流程請先回 {\"skip\": "
-"true}，再用推送 API 回覆）。"
+"一次回覆的總時間上限，重試也算在內（5～3600 秒）。n8n：最多 300 秒，新的 n8n 連線預設 120 秒。Cloudflare "
+"之類的代理，約 100 秒沒有資料就可能切斷請求：較久的 n8n 流程請改用叢集內網址，或先回 {\"skip\": true}，之後再推送回覆。"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_job__message_id
@@ -1542,19 +1662,17 @@ msgstr ""
 #: code:addons/woow_ai_contact/models/ai_contact.py:0
 msgid ""
 "Warning: the cron runner has %(threads)s cron thread(s) for %(dbs)s "
-"database(s), so other scheduled actions (and databases) wait while replies "
-"run; each pass therefore starts new replies for at most 60 seconds. "
-"max_cron_threads = 2 or more, and one cron process per database with AI "
-"assistants, is recommended."
+"database(s) and %(dispatchers)s AI reply dispatcher(s), so other scheduled "
+"actions (and databases) wait while replies run; each pass therefore starts "
+"new replies for at most 60 seconds."
 msgstr ""
-"警告：cron 執行者只有 %(threads)s 個 cron thread、服務 %(dbs)s "
-"個資料庫，回覆處理期間其他排程（和其他資料庫）要等，所以每一趟最多只花 60 秒接新的回覆。建議 max_cron_threads 設 2 "
-"以上，並且每個有 AI 助理的資料庫各有自己的 cron 程序。"
+"警告：cron 執行者只有 %(threads)s 個 cron thread、服務 %(dbs)s 個資料庫，並有 %(dispatchers)s 個"
+" AI 回覆排程，回覆處理期間其他排程（和其他資料庫）要等，所以每一趟最多只花 60 秒接新的回覆。"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_contact__welcome_message
 msgid "Welcome Message"
-msgstr "招呼語"
+msgstr "歡迎訊息"
 
 #. module: woow_ai_contact
 #: model:ir.model.fields,help:woow_ai_contact.field_woow_ai_call_log__scope_res_id

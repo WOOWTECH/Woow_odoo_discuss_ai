@@ -25,9 +25,11 @@ SECRETS = {  # placeholders, not real keys
 }
 
 
-def load_post_migrate():
-    path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'migrations', '18.0.2.0.0', 'post-migrate.py')
-    spec = importlib.util.spec_from_file_location('woow_ai_contact_migrate_18_0_2_0_0', path)
+def load_post_migrate(version='18.0.2.0.0'):
+    path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'migrations', version, 'post-migrate.py')
+    # a module under odoo.addons.woow_ai_contact, so its log lines reach the tests' assertLogs
+    spec = importlib.util.spec_from_file_location(
+        'odoo.addons.woow_ai_contact.migrate_%s_post_migrate' % version.replace('.', '_'), path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -135,8 +137,10 @@ class TestUpgradeSplit(AiContactCase):
         self.assertNotIn('is_hermes', hermes._fields)
         archived = self.n8n.connection_id
         self.assertEqual((archived.document_mode, archived.api_key_set), ('link', False))
-        # capabilities are not known: declared by an administrator later (not safe for customers until then)
-        self.assertFalse(any(contact.connection_id.customer_safe for contact in self.contacts))
+        # 18.0.2.2.0 (contract v1, F4): LiteLLM connections are safe for customers, n8n ones only once an
+        # administrator ticked them
+        self.assertEqual({contact.name: contact.connection_id.customer_safe for contact in self.contacts},
+                         {'智居顧問': False, 'Product Advisor': True, 'Hermes Helper': True, 'Workflow Bot': False})
         # the old columns stay for a rollback, keys included
         self.env.cr.execute("SELECT count(*) FROM woow_ai_contact WHERE api_key_secret IS NOT NULL AND id IN %s",
                             (tuple(self.contacts.ids),))
@@ -165,6 +169,10 @@ class TestUpgradeSplit(AiContactCase):
 
     def test_replies_still_work(self):
         self.migrate()
+        # straight from 18.0.1.8.1 to 18.0.2.2.0: the later post-migrate runs too (n8n timeouts above 90 s
+        # become 90 s, the wait 18.0.1.8.1 applied)
+        load_post_migrate('18.0.2.2.0').migrate(self.env.cr, '18.0.2.1.0')
+        self.env.invalidate_all()
         # 智居顧問: n8n, signed with its secret; push key unchanged
         chat = self.chat(self.internal, self.advisor)
         self.post(chat, self.internal, '客廳燈光自動化？')

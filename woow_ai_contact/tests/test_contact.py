@@ -95,10 +95,11 @@ class TestAiContact(AiContactCase):
         expected = hmac.new(TEST_KEY.encode(), headers['X-Woow-Timestamp'].encode() + b'.' + kwargs['data'],
                             hashlib.sha256).hexdigest()
         self.assertEqual(headers['X-Woow-Signature'], 'sha256=%s' % expected)
-        # same ping as im_livechat_ai 18.0.1.2.0: a Chat Trigger answers loadPreviousSession without the agent;
-        # from an AI assistant it names the assistant, as before 18.0.2.0.0 (plus the connection)
+        # the contract v1 ping: a Chat Trigger answers loadPreviousSession without the agent; from an AI
+        # assistant it names the assistant ("assistant", plus the legacy "contact") and the connection
         self.assertEqual(json.loads(kwargs['data']), {
-            'event': 'ping', 'contact': {'id': self.n8n.id, 'name': 'Workflow Bot'},
+            'event': 'ping', 'assistant': {'id': self.n8n.id, 'name': 'Workflow Bot'},
+            'contact': {'id': self.n8n.id, 'name': 'Workflow Bot'},
             'connection': {'id': self.n8n_connection.id, 'name': 'Workflow Bot connection'},
             'action': 'loadPreviousSession', 'sessionId': 'woow-ai-ping-%s' % self.n8n.id,
         })
@@ -119,7 +120,8 @@ class TestAiContact(AiContactCase):
         self.assertEqual(args[0], 'https://n8n.example.com/webhook/smart-home-advisor/chat')
         self.assertEqual(kwargs['headers'], {'Content-Type': 'application/json'})
         self.assertEqual(json.loads(kwargs['data']), {
-            'event': 'ping', 'contact': {'id': contact.id, 'name': 'Smart Home Advisor'},
+            'event': 'ping', 'assistant': {'id': contact.id, 'name': 'Smart Home Advisor'},
+            'contact': {'id': contact.id, 'name': 'Smart Home Advisor'},
             'connection': {'id': contact.connection_id.id, 'name': 'Smart Home Advisor connection'},
             'action': 'loadPreviousSession', 'sessionId': 'woow-ai-ping-%s' % contact.id,
         })

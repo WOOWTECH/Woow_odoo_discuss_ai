@@ -13,18 +13,27 @@ locked or inside a transaction that may be dropped:
 
 import logging
 import re
+import time
 
 from markupsafe import Markup
 
 from odoo import models
+from odoo.tools.misc import clean_context
 
 from ..tools import media
+from ..tools.logs import log_unexpected
 from ..tools.markdown import markdown_to_html
 from .ai_contact_backend import strip_think
 
 _logger = logging.getLogger(__name__)
 
 MAX_FILES_PER_REPLY = 10
+# one backend answer (all its replies, up to ai_contact_backend.MAX_REPLIES),
+# all its files together: the downloads end in time (inside the job's margin
+# for downloads and posting, ai_job.WORKER_LIMIT_MARGIN_SECONDS) and stay
+# bounded in memory, whatever the per-file limit
+REPLY_DOWNLOAD_SECONDS = 45
+MAX_REPLY_BYTES = 100 * 1024 * 1024
 
 # ![alt](url) and [text](url) with an optional "title"
 _MD_LINK_RE = re.compile(
@@ -53,12 +62,39 @@ class WoowAiContactReply(models.Model):
         self.ensure_one()
         return media.parse_domains(self.sudo().connection_id.download_domains)
 
-    def _fetch_file(self, url, name=None):
-        """Download an allowlisted file -> {'name', 'raw', 'mimetype'}; raises DownloadRefused."""
+    @staticmethod
+    def _reply_budget():
+        """What all the files of one backend answer may take together: {'deadline', 'bytes'}."""
+        return {'deadline': time.monotonic() + REPLY_DOWNLOAD_SECONDS, 'bytes': MAX_REPLY_BYTES}
+
+    @staticmethod
+    def _budget_bytes(budget, max_bytes):
+        """The size limit of the next file of a reply (raises when nothing is left)."""
+        if budget is None:
+            return max_bytes
+        if budget['bytes'] <= 0:
+            raise media.DownloadRefused('the files of this reply are too large together')
+        return min(max_bytes, budget['bytes'])
+
+    def _fetch_file(self, url, name=None, budget=None):
+        """Download an allowlisted file -> {'name', 'raw', 'mimetype'}; raises
+        DownloadRefused. ``budget`` (see _reply_budget): shared by the files of
+        one reply, its bytes are counted down."""
         self.ensure_one()
-        raw, final_url = media.download(url, self._download_domains(), self._max_download_bytes())
+        max_bytes = self._budget_bytes(budget, self._max_download_bytes())
+        raw, final_url = media.download(url, self._download_domains(), max_bytes,
+                                        deadline=budget['deadline'] if budget else None)
+        if budget is not None:
+            budget['bytes'] -= len(raw)
         filename = media.clean_filename(name) if name else media.filename_from_url(final_url)
         return {'name': filename, 'raw': raw, 'mimetype': media.safe_mimetype(raw)}
+
+    def _decode_file(self, data, max_bytes, budget=None):
+        """A base64 file of a reply (counted in ``budget``); raises DownloadRefused."""
+        raw = media.decode_base64(data, self._budget_bytes(budget, max_bytes))
+        if budget is not None:
+            budget['bytes'] -= len(raw)
+        return raw
 
     def _reply_note(self, channel, source, message=None):
         """Short note put in the reply text, in the requester's language
@@ -75,7 +111,7 @@ class WoowAiContactReply(models.Model):
         }
         return notes[source]
 
-    def _prepare_reply(self, reply, channel=None, message=None):
+    def _prepare_reply(self, reply, channel=None, message=None, budget=None):
         """{'text', 'attachments'} from a backend -> {'html': Markup, 'files': [...], 'warnings': [...]}
 
         Args:
@@ -84,6 +120,8 @@ class WoowAiContactReply(models.Model):
                 note language); None for the default rules
             message (mail.message): the message being answered (the language
                 of the notes is its author's)
+            budget (dict): what the files may take (_reply_budget), shared by
+                every reply of one backend answer; a new one when omitted
         """
         self.ensure_one()
         text = strip_think(reply.get('text') or '')
@@ -91,6 +129,8 @@ class WoowAiContactReply(models.Model):
         warnings = []
         domains = self._download_domains()
         max_bytes = self._max_download_bytes()
+        if budget is None:
+            budget = self._reply_budget()
 
         def replace_data_uri(match):
             declared = (match.group('type') or match.group('type2') or '').lower()
@@ -102,7 +142,7 @@ class WoowAiContactReply(models.Model):
                     reason = 'too many files'
                 else:
                     try:
-                        raw = media.decode_base64(data, max_bytes)
+                        raw = self._decode_file(data, max_bytes, budget)
                     except media.DownloadRefused as e:
                         reason = str(e)
                     else:
@@ -129,9 +169,13 @@ class WoowAiContactReply(models.Model):
             if len(files) >= MAX_FILES_PER_REPLY or not media.url_allowed(url, domains):
                 return match.group(0)
             try:
-                file = self._fetch_file(url)
+                file = self._fetch_file(url, budget=budget)
             except media.DownloadRefused as e:
                 _logger.info("AI assistant %s: file not attached (%s)", self.id, e)
+                return match.group(0)
+            except Exception as e:  # noqa: BLE001 - a file never costs the reply: it stays a link
+                log_unexpected(_logger, "AI assistant %s: file not attached (unexpected error)", (self.id,), e,
+                               level=logging.WARNING)
                 return match.group(0)
             files.append(file)
             return file['name']
@@ -145,7 +189,7 @@ class WoowAiContactReply(models.Model):
             name = item.get('name') if isinstance(item.get('name'), str) else None
             if isinstance(item.get('data_base64'), str):
                 try:
-                    raw = media.decode_base64(item['data_base64'], max_bytes)
+                    raw = self._decode_file(item['data_base64'], max_bytes, budget)
                 except media.DownloadRefused as e:
                     _logger.info("AI assistant %s: base64 attachment dropped (%s)", self.id, e)
                     continue
@@ -159,14 +203,25 @@ class WoowAiContactReply(models.Model):
                 try:
                     if not media.url_allowed(url, domains):
                         raise media.DownloadRefused('domain not allowed')
-                    files.append(self._fetch_file(url, name=name))
-                except media.DownloadRefused as e:
-                    _logger.info("AI assistant %s: attachment kept as a link (%s)", self.id, e)
+                    files.append(self._fetch_file(url, name=name, budget=budget))
+                except Exception as e:  # noqa: BLE001 - DownloadRefused, or anything else: the file stays a link
+                    if isinstance(e, media.DownloadRefused):
+                        _logger.info("AI assistant %s: attachment kept as a link (%s)", self.id, e)
+                    else:
+                        log_unexpected(_logger, "AI assistant %s: attachment kept as a link (unexpected error)",
+                                       (self.id,), e, level=logging.WARNING)
                     extra_links.append('[%s](%s)' % ((name or media.filename_from_url(url)).replace(']', ''), url))
         if extra_links:
             text = (text + '\n\n' + '\n'.join('- %s' % link for link in extra_links)).strip()
         link_hosts = channel._woow_ai_link_hosts(self) if channel else None
-        return {'html': markdown_to_html(text, link_hosts=link_hosts), 'files': files, 'warnings': warnings}
+        try:
+            html = markdown_to_html(text, link_hosts=link_hosts)
+        except Exception as e:  # noqa: BLE001 - the renderer never loses a reply: escaped plain text
+            log_unexpected(_logger, "AI assistant %s: reply shown as plain text (Markdown rendering failed)",
+                           (self.id,), e, level=logging.WARNING)
+            html = Markup('<p>%s</p>') % text
+            warnings.append('reply shown as plain text')
+        return {'html': html, 'files': files, 'warnings': warnings}
 
     def _post_prepared(self, channel, prepared):
         """Post a prepared reply in `channel` as the AI; returns the message (or empty)."""
@@ -177,7 +232,8 @@ class WoowAiContactReply(models.Model):
         files = prepared.get('files') or []
         if not str(html).strip() and not files:
             return self.env['mail.message']
-        attachments = self.env['ir.attachment'].sudo().create([{
+        # explicit values only: never a default_<field> of the caller's context
+        attachments = self.env['ir.attachment'].sudo().with_context(clean_context(self.env.context)).create([{
             'name': file['name'],
             'raw': file['raw'],
             'mimetype': file['mimetype'],

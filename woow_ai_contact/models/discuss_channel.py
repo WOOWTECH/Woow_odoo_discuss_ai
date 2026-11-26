@@ -17,19 +17,24 @@ import logging
 import re
 from email.utils import parseaddr
 
+from markupsafe import Markup
+
 from odoo import api, fields, models
 from odoo.exceptions import AccessError
 from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
 
 from odoo.addons.mail.tools.discuss import Store
 
+from ..tools.logs import log_unexpected
+
 _logger = logging.getLogger(__name__)
 
-_BREAK_RE = re.compile(r'<\s*(br|/p|/div|/li|/tr|/h\d)\s*/?\s*>', re.IGNORECASE)
+_BREAK_RE = re.compile(r'<\s*(br|/p|/div|/li|/tr|/h\d)(?:\s*/)?\s*>', re.IGNORECASE)
 _CELL_RE = re.compile(r'<\s*/t[dh]\s*>', re.IGNORECASE)
 _TAG_RE = re.compile(r'<[^>]+>')
 
 MAX_MESSAGE_TEXT = 16000  # characters of one history message sent to a backend
+MAX_BODY_SCANNED = 1_000_000  # characters of a message body html_to_text reads (the rest is never sent anyway)
 TRUNCATED_MARKER = '\n…[truncated]'
 MAX_AUTHOR_NAME = 80  # characters of an author name in the history (_woow_ai_history_names)
 
@@ -43,12 +48,37 @@ AUTHOR_DENIED = 'denied'
 AUTHOR_IGNORE = 'ignore'
 
 
+def one_line_name(name):
+    """A person's name as the AI sees it (contract v1): one line (line breaks
+    and runs of white space collapsed), ``[`` and ``]`` turned into ``(`` and
+    ``)``, at most MAX_AUTHOR_NAME characters. Everybody may choose their own
+    name, so it can neither leave its line nor look like a history prefix. A
+    name with an ``@`` counts as no name (''): partners created from an email
+    are named after their address, and no email reaches LiteLLM."""
+    name = ' '.join((name or '').replace('[', '(').replace(']', ')').split())
+    return '' if '@' in name else name[:MAX_AUTHOR_NAME]
+
+
+def account_user(partner):
+    """The user account of a person as the AI sees it (the identity's account,
+    user_id and language): among the partner's active users an internal one
+    first, else the first active one; none when no user of the partner is
+    active (archived accounts never decide)."""
+    users = partner.sudo().user_ids.filtered('active')
+    return (users.filtered(lambda user: not user.share) or users)[:1]
+
+
 def html_to_text(body):
-    """Message HTML -> plain text, keeping line breaks."""
-    text = _BREAK_RE.sub('\n', str(body or ''))
+    """Message HTML -> plain text, keeping line breaks. Linear in the length
+    of the body: it runs on every message posted in a channel with an AI and
+    on every message of a reply's history (no regex that rescans a run of
+    white space from each of its characters), and bounded: at most
+    MAX_BODY_SCANNED characters of the body are read."""
+    text = _BREAK_RE.sub('\n', str(body or '')[:MAX_BODY_SCANNED])
     text = _CELL_RE.sub(' | ', text)
-    text = html_lib.unescape(_TAG_RE.sub('', text))
-    text = re.sub(r'[ \t]+\n', '\n', text)
+    end = text.rfind('>') + 1  # a '<' after the last '>' starts no tag (and would rescan the rest)
+    text = html_lib.unescape(_TAG_RE.sub('', text[:end]) + text[end:])
+    text = '\n'.join(line.rstrip(' \t') for line in text.split('\n'))
     return re.sub(r'\n{3,}', '\n\n', text).strip()
 
 
@@ -57,8 +87,9 @@ class DiscussChannel(models.Model):
 
     woow_ai_inactive_notice_sent = fields.Boolean(
         string='AI Assistant Unavailable Note Sent', readonly=True, copy=False,
-        help='The user of this direct chat was told once that its AI assistant is archived or not available '
-             'in direct chats.')
+        help='The person in this conversation was told once that its AI assistant cannot answer (archived, '
+             'no direct chats, or its AI connection not ready). Cleared when the AI answers again, so a later '
+             'blocked period gets its own notice.')
 
     # --- Hooks (override in bridges) ---
 
@@ -241,8 +272,9 @@ class DiscussChannel(models.Model):
                 # once, raised when the savepoint flushes Odoo's own writes): the
                 # transaction is aborted, Odoo retries the whole request
                 raise
-            except Exception:  # noqa: BLE001
-                _logger.exception("AI assistant: could not handle message %s in channel %s", message.id, self.id)
+            except Exception as e:  # noqa: BLE001
+                log_unexpected(_logger, "AI assistant: could not handle message %s in channel %s",
+                               (message.id, self.id), e)
         return rdata
 
     def _woow_ai_handle_new_message(self, message):
@@ -258,6 +290,8 @@ class DiscussChannel(models.Model):
         if message.message_type != 'comment' or message.model != 'discuss.channel':
             return False
         contact = self._woow_ai_channel_contact()
+        if not contact and self.channel_type != 'chat':
+            return False  # no AI in this channel (the note below is for direct chats only)
         if not html_to_text(message.body) and not message.attachment_ids:
             return False
         if not contact or not contact.active:
@@ -272,7 +306,32 @@ class DiscussChannel(models.Model):
         kind = self._woow_ai_message_kind(contact, message)
         if not kind or self._woow_ai_is_paused():
             return False
+        # contract v1: no job and no backend call while the AI cannot answer; one notice per blocked period
+        # (the job checks again when it runs, and before it posts the answer)
+        reason = self._woow_ai_blocked_reason(contact, message)
+        if reason:
+            self._woow_ai_blocked_notice(message, contact, reason)
+            return False
+        if self.woow_ai_inactive_notice_sent:
+            self.woow_ai_inactive_notice_sent = False  # answering again: a later blocked period gets its notice
         return self.env['woow.ai.job']._create_for_message(self, contact, message, kind=kind)
+
+    def _woow_ai_blocked_reason(self, contact, message):
+        """Why the AI must not answer ``message`` now, or None (contract v1):
+        'not_ready' while the assistant's connection is not ready;
+        'not_customer_safe' when its author is a portal customer and the
+        connection is not safe for customers (portal customers get answers
+        only through such connections). One place for the conditions, checked
+        when the message is posted (no job), when its job runs (no call) and
+        when the answer arrives (no answer): an administrator may change the
+        connection or the assistant meanwhile."""
+        self.ensure_one()
+        connection = contact.sudo().connection_id
+        if connection.readiness != 'ok':
+            return 'not_ready'
+        if not connection.customer_safe and self._woow_ai_author_is_portal(message):
+            return 'not_customer_safe'
+        return None
 
     def _woow_ai_inactive_note(self, message):
         """A person writes in the direct chat of an archived AI assistant, or of
@@ -290,13 +349,42 @@ class DiscussChannel(models.Model):
             return
         if not author.sudo().with_context(active_test=False).user_ids:
             return
-        self.woow_ai_inactive_notice_sent = True
-        env = self.with_context(lang=self.env['woow.ai.contact']._installed_lang(author.sudo().lang)).env
-        if contact.active:
-            text = env._('This AI assistant is not available in direct chats.')
-        else:
-            text = env._('This AI assistant is no longer available.')
-        contact._post_text(self, text)
+        self._woow_ai_blocked_notice(message, contact, 'no_direct_chat' if contact.active else 'archived')
+
+    @staticmethod
+    def _woow_ai_author_is_portal(message):
+        """True when the author of `message` is a portal customer: their
+        account (``account_user``: the active users of the partner, an
+        internal one first) is a portal user. The identity sent to the
+        backend uses the same account, so both agree."""
+        user = account_user(message.sudo().author_id)
+        return bool(user) and user._is_portal()
+
+    def _woow_ai_blocked_notice(self, message, contact, reason):
+        """The AI cannot answer `message`: one fixed notice per blocked period
+        (contract v1), posted as a notification message, which the history
+        never reads and nobody answers. ``woow_ai_inactive_notice_sent`` marks
+        the period; it is cleared when a reply is queued again (and when the
+        assistant comes back). Discuss AI alerts nobody else (server log only)."""
+        self.ensure_one()
+        channel = self.sudo()
+        if channel.woow_ai_inactive_notice_sent:
+            return False
+        Contact = self.env['woow.ai.contact']
+        env = self.with_context(lang=Contact._installed_lang(message.sudo().author_id.lang)).env
+        texts = {
+            'archived': env._('This AI assistant is no longer available.'),
+            'no_direct_chat': env._('This AI assistant is not available in direct chats.'),
+            'not_ready': env._('This AI assistant cannot answer right now. Please try again later.'),
+            'not_customer_safe': env._('This AI assistant is not available to customers.'),
+        }
+        channel.woow_ai_inactive_notice_sent = True
+        _logger.info("AI assistant %s: no reply in channel %s (%s), the person was told", contact.id, channel.id,
+                     reason)
+        author = contact.sudo().partner_id or self.env.ref('base.partner_root')
+        return channel.message_post(
+            body=Markup('<div class="o_mail_notification">%s</div>') % texts[reason], author_id=author.id,
+            message_type='notification', subtype_xmlid='mail.mt_comment')
 
     def _woow_ai_refusal_text(self, message):
         lang = self.env['woow.ai.contact']._installed_lang(message.author_id.sudo().lang)
@@ -340,8 +428,7 @@ class DiscussChannel(models.Model):
             name = parseaddr(message.email_from or '')[0]
             if '@' in name:  # a display name that is an address
                 name = ''
-        name = ' '.join(name.replace('[', '(').replace(']', ')').split())
-        return name[:MAX_AUTHOR_NAME]
+        return one_line_name(name)
 
     def _woow_ai_history(self, contact, messages):
         """Messages -> [{'role', 'text', 'attachments', 'message_id'}] (no empty entries).

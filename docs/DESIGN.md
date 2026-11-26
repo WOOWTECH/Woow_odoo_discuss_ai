@@ -6,7 +6,7 @@ Odoo 18 的 discuss AI。讓內部用戶與 portal 用戶在 Discuss 裡和「AI
 
 > 18.0.2.0.0（2026-11-23 定案）起，畫面名稱「AI 聯絡人」改為「AI 助理」，後端設定拆到「AI 連線」（見下方「18.0.2.0.0：AI 連線與 AI 助理分層」）。技術名稱（`woow_ai_contact`、`woow.ai.contact`、xmlid、網址）不變。下文較早的段落仍寫「AI 聯絡人」＝現在的 AI 助理；其中的後端欄位現在都在 AI 連線上。
 
-定案來源：`work/woow-ai-contact-20261031/COORD.md`（負責人 2026-10-31，定案 1–28；第二批 21–28 見文末「負責人第二批定案」；2026-11-01 定案 30–37 見「入口」與「18.0.1.3.0」，定案 38（n8n 對齊 im_livechat_ai 18.0.1.2.0）見「n8n」，定案 39（文件原檔直送）見「document_mode」與「文件」，皆 18.0.1.4.0）。線路格式的完整說明在 [PROTOCOL.md](PROTOCOL.md)（英文，給 LiteLLM／n8n 串接者）。
+定案來源：負責人的定案紀錄（2026-10-31，定案 1–28；第二批 21–28 見文末「負責人第二批定案」；2026-11-01 定案 30–37 見「入口」與「18.0.1.3.0」，定案 38（n8n 對齊 im_livechat_ai 18.0.1.2.0）見「n8n」，定案 39（文件原檔直送）見「document_mode」與「文件」，皆 18.0.1.4.0）。線路格式的完整說明在 [PROTOCOL.md](PROTOCOL.md)（英文，給 LiteLLM／n8n 串接者）。
 
 ## 三個產品（2026-11-24 定案）
 
@@ -36,6 +36,28 @@ Odoo 18 的 discuss AI。讓內部用戶與 portal 用戶在 Discuss 裡和「AI
 
 ## 資料模型（woow_ai_contact）
 
+### 18.0.2.2.0：對齊三產品合約 v1.2（2026-11-25）
+
+三個 AI 產品（Discuss AI、專案 AI、Live Chat AI）各有自己的核心，靠同一份合約 [CONTRACT.md](CONTRACT.md) 對齊設定方式與運作方式；合約套件（測試資料、共用檢查、`SHA256SUMS`、`READY`）一字不差地放在 `woow_ai_contact/tests/contract/`，`tests/test_contract.py` 用本模組的程式跑 14 項檢查（合約 v1.2：v1 的規則不變；v1.1 補上 v1 只寫在測試資料裡的規則、發話者標籤、執行時再查一次，檢查證明得更多；v1.2 加上第 14 項：為訊息建立的工作只用明確的值）。這一版的改動：
+
+- **可給客戶使用（F4）**：`customer_safe` 從「沒有查資料工具且沒有記憶」的 stored compute 改成一般的 stored Boolean，規則照專案 AI：LiteLLM 一律 True（限制條件、create、write、copy、表單 onchange 都強制），n8n 預設 False、要系統管理員勾，換網址或後端類型時清除。`has_data_tools`、`has_memory` 保留一版（隱藏、不再使用）：現在刪掉會丟掉欄位，回滾到 2.1.0 時又會以預設勾選重建。升級時 LiteLLM 連線改成 True，n8n 保留原值。連線表單在還沒勾選時列出分享給 portal 客戶的助理，助理表單也警告。
+- **portal 客戶只走可給客戶使用的連線（獨立的 commit）**：portal 客戶（`account_user`：夥伴的有效使用者裡先取內部使用者，那個帳號是 portal）傳訊息時，連線沒勾「可給客戶使用」就只發一次通知「這個 AI 助理目前沒有開放給客戶使用。」、不建立工作；條件在 `_woow_ai_blocked_reason`，所以工作執行時與貼出回答前也會再查（排隊中被取消勾選就不呼叫、不貼）。推送給 portal 用戶回 403 `not_customer_safe`。升級先把已分享給 portal 客戶（允許網站入口群組，或分享給 portal 用戶，且開放私訊）的有效助理所用的 n8n 連線勾起來，log 列出編號，並設 `customer_safe_by_upgrade`：表單掛「由升級勾選」標籤（「能力」分頁有說明與「確認」按鈕）、清單有同名欄位（預設顯示）與篩選，系統管理員確認或改了勾選就清掉。回滾後再升級只處理那次升級自己建的連線。內部同事不受影響；LiteLLM 一律可以。
+- **上線檢查會擋（合約 3.5 第 2 步）**：連線未就緒的助理不建立回覆工作、不呼叫後端，每段無法回覆的期間只發一次通知訊息（`message_type='notification'`，歷史不讀），再次排入回覆時清掉 `woow_ai_inactive_notice_sent`。助理封存、沒開私訊的提示也改成通知訊息（原本是機器人留言，會進歷史）。升級在 log 列出連線未就緒的有效助理。
+- **執行時再查一次**：條件集中在 `discuss.channel._woow_ai_blocked_reason`，訊息進來時、工作執行時（`_skip_reply` → `_stopped_for_message`，在 `_has_newer_job` 之前）、回答回來貼出之前各查一次：排隊期間系統管理員改了連線、助理改接別條連線，就發通知、不呼叫或不貼回答；發問的人已經不能用這個助理（`_woow_ai_check_author` 回 denied）就直接略過。
+- **太舊的回覆**：超過 30 分鐘的工作先看是否已不需要回答（`_skip_reply`，例如有較新的訊息），否則送錯誤訊息（照專案 AI；原本默默丟掉）。
+- **兩個產品的回覆排程互相計算**：`_active_dispatchers` 算 `woow.ai.job` 與 `woow.project.ai.job` 的有效排程；cron 執行緒和排程一樣多時兩邊都改短趟，只有一個 cron 執行緒時要容得下兩邊的一趟。Live Chat AI 在網頁執行緒回覆，不算。
+- **n8n 逾時**：一次回答最多 300 秒（原 90 秒），新連線預設 120 秒（create 與 onchange；改回 LiteLLM 時 120 變回 300）。升級把超過 90 秒的 n8n 連線改成 90 秒，實際等待不變，並記錄改前改後的最長逾時（排程每趟的時間跟著它）。
+- **請求格式**：LiteLLM metadata 不含任何帶 email 的鍵；n8n body 與 ping 加 `assistant`（`contact` 保留，值相同）。身分區塊的名字用歷史名字的規則（`one_line_name`：一行、方括號換成圓括號、最多 80 字，含 `@` 的名字算沒有名字），放在最後：帳號類型、user_id、partner_id、語言、時區、名字。身分的使用者（帳號類型、語言）用 `account_user`：夥伴的有效使用者裡先取內部使用者，封存的使用者不算。
+- **錯誤文字**：非預期例外在呼叫紀錄、工作錯誤只記類型，伺服器 log 記類型與程式位置（traceback 的 frame），不記例外內容（可能含金鑰、簽名網址、後端回應或 SQL 的值）。模組裡每個記錄例外的地方都走 `tools/logs.log_unexpected`（可指定等級），沒有 `_logger.exception` 或 `exc_info=True`；`tests/test_logs.py` 掃原始碼並實際觸發幾條路徑檢查。
+- **線性時間的文字處理**：`html_to_text` 每則訊息都會跑（含沒有 AI 的頻道，現在沒有 AI 的非私訊頻道直接返回），去掉行尾空白改成逐行 `rstrip`，`<br>` 與標籤的樣式也改成不會重掃；回覆的 Markdown：標題、程式碼圍欄改成線性的寫法，粗體、斜體、刪除線限 500 字、行內程式碼限 1000 字與 8 個反引號，引用標記一次去掉；`strip_think` 改成逐一找標籤。都和舊寫法在隨機輸入上逐一比對過（`tests/test_linear_text.py`）。
+- **排程**：cron 時間預算裡 n8n 連線以 `LEAST(timeout, 300)` 計算（實際最多等 300 秒）；助理表單的警告會算 AI 排程數，建議 `max_cron_threads` ＝排程數＋1。
+- **穩健性（從專案 AI 移植）**：Markdown 引用與清單超過 8 層攤平；含反斜線或 userinfo 的 http(s) 連結不成為連結，下載白名單 `url_allowed` 也一樣；下載有截止時間（逾時把 socket 關掉），任何失敗都變成 `DownloadRefused`；同一個回答的所有檔案共用 45 秒與 100 MB；Markdown 轉換失敗時以跳脫後的純文字貼出。
+- **用量**：`total_tokens` 改成 stored，由 upsert 一起寫（升級補值），清單底部也加總；推送在提交後另開 READ COMMITTED cursor 計入。
+- **只用明確的值建立資料**：`/mail/message/post` 會把用戶端的 context 套到請求上，`create` 沒給的欄位會讀 `default_<欄位>`（sudo 也一樣）。回覆工作（`_create_for_message`）、呼叫紀錄、回覆檔案與 AI 私訊（`_get_or_create_chat` 的 `channel_get`）都先用 `clean_context` 拿掉這些鍵。Odoo 18 的 `sudo()` 只在從一般模式切進超級使用者模式時清掉它們，已經在該模式的呼叫者會保留，所以模組自己清。`tests/test_forged_context.py` 從一般與超級使用者模式偽造，也走真的 `/mail/message/post`。
+- **升級只做一次**：post-migrate 第一次跑完記下系統參數 `woow_ai_contact.upgrade_18_0_2_2_0`；回滾後再升級時，只處理這次升級自己建立的連線（`create_date` 等於這個交易開始的時間：從 18.0.1.x 升時 18.0.2.0.0 那一步建的新連線），回滾到 18.0.2.1.0 時留下的連線維持系統管理員的決定（n8n 逾時、取消勾選）。
+- **neutralize.sql**：另外重設 `customer_safe = (backend_type = 'openai')`、清掉推送金鑰，每個敘述都包在 `to_regclass`／`information_schema` 檢查裡；「可以在 Discuss 私訊」保持原樣。
+- **用詞與選單**：後端網址、`<strong>未就緒：</strong>`、歡迎訊息；選單順序 AI 連線、AI 助理、回覆工作、呼叫紀錄、AI 用量。升級照 2.1.0 的做法重新載入本模組翻譯。
+
 ### 18.0.2.1.0：只接 n8n 與 LiteLLM（2026-11-24 定案）
 
 - **Hermes 拿掉**：`woow.ai.connection` 的 `is_hermes`、`hermes_locked_confirmed` 連同計算、上線檢查原因、`_search_readiness` 條件、換主機／類型時取消確認、表單「能力」分頁右欄、neutralize 那一行一起刪除。上線檢查只剩「已封存、沒網址、LiteLLM 沒金鑰」（其他連線本來就是這樣），再加下面的「LiteLLM 沒模型」。
@@ -48,7 +70,7 @@ Odoo 18 的 discuss AI。讓內部用戶與 portal 用戶在 Discuss 裡和「AI
 - **升級**（`migrations/18.0.2.1.0/post-migrate.py`：不改資料，只回報 Hermes 連線並重新載入翻譯）：18.0.2.0.0 標成 Hermes agent 的連線原樣保留（後端、有效、網址、金鑰、設定都不變），之後就是它那個後端的一般連線（通常是 LiteLLM；18.0.2.0.0 也允許管理員把 n8n 連線勾成 Hermes）；升級在 log 記一行 INFO `Hermes is not supported any more`，列出這些連線的編號與後端；任何升級路徑（包括 18.0.1.x，那時沒有標記）也一併列出後端網址主機名稱含「hermes」的連線，因為回覆不再過濾 `MEDIA:` 行（欄位刪掉後，這行是唯一的紀錄；log 等級高於 INFO 時不會寫出，要直接看連線清單的網址）。PaaS 上的 Hermes 用一般的 `paas-cs-…` 主機名稱，靠名稱找不到，所以另一行 INFO `possibly Hermes` 列出其餘設定方式跟 Hermes 一樣的 LiteLLM 連線（18.0.1.2.0 判斷 Hermes 的規則：沒模型，或文件只給連結）。兩個欄位由 Odoo 在 `-u` 結束時刪除（`_process_end` 刪掉欄位的 `ir.model.fields`，`unlink` 執行 `DROP COLUMN`；沙盒 log 是兩行 INFO「Deleting …ir.model.fields」）。私訊從來不看 Hermes 確認，所以照樣回覆；原本「未就緒」的未確認連線不再等確認：有模型的變成「可以使用」，沒模型的（Hermes 連線通常沒有）仍是「未就緒」，原因改成沒模型（只是顯示）。從 18.0.1.x 升級時沒有任何標記（18.0.2.0.0 才有這個欄位）。同一個腳本也用本模組附的 .po 覆蓋本模組自己的紀錄的現有翻譯（`_update_translations(filter_lang=已安裝的非英文語言, overwrite=True)`）：欄位標籤與說明、選項名稱、畫面、選單、動作、限制條件訊息。PaaS 映像的 Odoo 18.0-20250807 的 `ir_model.upsert_en` 只換掉 en_US、保留其他語言（較新的 Odoo 18 版本改成英文一變就丟掉其他語言，那時覆蓋只是多做一次），接著 Odoo 載入 .po 時又不覆蓋，所以英文改過的欄位標籤、說明、選項名稱會留著舊翻譯（沙盒：2.0.0 升級後繁中的後端選項仍是「OpenAI 相容（Hermes、LiteLLM）」，1.8.1 升級後助理表單仍有「AI 聯絡人」）；覆蓋後兩條路徑的畫面（表單、動作、現有欄位的標籤與說明、選項）都沒有提到 Hermes、Live Chat 或「AI 聯絡人」的繁中文字；為了回滾保留的 18.0.1.8.1 欄位紀錄是 noupdate、不在 .po 裡，保留舊文字，只在「技術 > 欄位」看得到。本模組 .po 也帶三個和核心共用的 ir.model 紀錄（聯絡人、使用者、討論群組；`woow_ai_contact.model_*` 的 xmlid 不是 noupdate），覆蓋會把它們換成 .po 的名稱，連管理員自己取的名稱也換掉。所以載入前先記下本模組和其他模組共用的紀錄（同一筆紀錄在別的模組也有 xmlid）的翻譯欄位，載入後原樣寫回：核心模型的名稱不變。.po 裡這三個名稱也和 Odoo 自己的翻譯相同（`discuss.channel` 原本是「討論頻道」，已改成 mail 的「討論群組」），以免有人用 `--i18n-overwrite` 載入 2.1.0 時改掉核心名稱。兩者都有測試把關。代價是管理員自己改過的本模組欄位標籤、說明、選項、畫面、選單、動作、限制條件訊息的翻譯，會被換回附帶的版本（noupdate 紀錄，例如兩個排程動作與機器人標籤，Odoo 不覆蓋，名稱不變；它們的繁中名稱已由 18.0.2.0.0 的搬移設好，沙盒兩條路徑都是「AI 助理：…」）。連線表單「檔案」分頁的說明也改寫到和舊句相似度低於 0.9，因為 view 的詞條會依 0.9 相似度把舊翻譯搬到新句。選擇保留而不是封存：沒有站台跑 18.0.2.0.0，而封存會讓還在用的私訊直接回錯誤訊息。後面還是 Hermes 的連線照樣回覆，但回覆不再過濾 `MEDIA:<路徑>`（會連同路徑原樣顯示），所以要盡快改接。
 - **升級步驟**（沒有 SQL 步驟）：1. 資料庫與 filestore 快照；2. 有裝 `woow_ai_contact_livechat` 就先用舊映像解除安裝（沒有站台裝過；還裝著時 pre-migrate 擋下升級）；跑過已關閉的 PR #4 未發布程式的資料庫（版本號也是 18.0.2.1.0，Odoo 會當成同版不跑搬移；它的 `woow_ai_task` 讀 `is_hermes`、它的用量表多了 `surface_tab`）不能直接升級，先還原成 18.0.2.0.0 快照（只有沙盒）；3. 停掉服務這個資料庫的所有 Odoo 程序（網頁與 cron；舊程式會讀被刪的 Hermes 欄位）；4. 用新映像（本 repo 兩個模組同一個 commit）跑一次 `-u woow_ai_contact --stop-after-init`，portal 橋接跟著升級；5. 用新映像啟動網頁與 cron；6. 看 log 的兩種 INFO 行（`Hermes is not supported any more`、`possibly Hermes`），把列出的連線改接 LiteLLM 或 n8n，或封存；原本的 Hermes 連線改接 LiteLLM 時，文件改回 `file`、填模型，並在同一次儲存填入金鑰（換主機會清掉金鑰）。
 - **回滾**（同樣沒有 SQL 步驟）：只能回到 `woow_ai_contact` 18.0.1.8.1 以後的映像。停掉網頁與 cron，換回前一版映像（整個 repo 用那一版），跑 `-u woow_ai_contact --stop-after-init`，再啟動；`-u` 失敗就還原快照。不要加 `--i18n-overwrite`：舊版 .po 會把核心 `discuss.channel` 的繁中名稱改成「討論頻道」，`-u all` 時還會覆蓋所有模組的翻譯（包括管理員改過的）。不能回到 18.0.1.8.0：它的 data.xml 用沒限定模型的 `<delete>` 刪程式碼是 `model._cron_recover_jobs()` 的排程，`im_livechat_ai` 同程式碼的補救排程也會被刪（18.0.1.8.1 起限定 `woow.ai.job`）；還在 18.0.1.8.0 的站台先升到 18.0.1.8.1。回到 18.0.2.0.0：兩個欄位重新建立，`is_hermes` 依主機名稱重新計算（含「hermes」的才勾，手動勾的不會回來），確認欄是空的，所以這些連線顯示「未就緒」直到再確認（只是顯示，私訊照樣回覆）；繁中的欄位標籤、說明、選項名稱維持 18.0.2.1.0 的用字（`upsert_en` 保留其他語言），18.0.2.0.0 之後改過的畫面文字變回 18.0.2.0.0 的用字（view 詞條相似度低於 0.9 不搬舊翻譯，接著 Odoo 載入 2.0.0 的 .po 補上）。回到 18.0.1.8.1：讀升級前留在每個助理上的舊欄位，升級後在連線上做的事都不在那裡：升級後才新增的助理沒有任何設定；連線換過／移除過金鑰、或被改到別條連線的助理，留著的金鑰已清掉（這兩種回滾後只會回錯誤訊息，要在助理上重新設定或封存，沙盒已驗證）；在連線上改過的網址、模型等，助理用的是留著的舊值。18.0.1.8.1 沒有「可以在 Discuss 私訊」（`_contacts_to_onboard` 只看群組與分享），關掉私訊的助理會再替可使用的人建置頂私訊：回滾前封存這些助理，或清空群組與分享對象；之後再升級時這個欄位重新建立，每個助理都是開的。之後再升級會再跑一次 18.0.2.0.0 的搬移：回滾的 `-u` 刪掉了 `woow_ai_contact.connection_id` 欄位，但連線與用量資料表留著（模型不在 1.8.1 的 registry，Odoo 不刪表），`_migrate_legacy_contacts` 選 `connection_id IS NULL` 的助理，所以每個助理再得到一條新連線；第一次升級建的連線還在，沒有助理、留著回滾前的金鑰：要「移除 API 金鑰」再封存（有用量紀錄就不能刪）。
-- **沙盒驗證**（`work/ai-backend-align-20261123/cleanup`）：全部測試 288 項 0 失敗（woow_ai_contact 284＋portal 橋接 4）；1.8.1 → 2.1.0、2.0.0 → 2.1.0 兩條升級都 exit 0、log 沒有 WARNING／ERROR、資料不變、第二次 `-u` 不變、`im_livechat_ai` 的補救排程 id 與啟用狀態不變，`possibly Hermes` 列出一般主機上沒模型的連線；裝了繁中的資料庫兩條升級後，畫面上都沒有提到 Hermes、Live Chat 或「AI 聯絡人」的繁中文字，管理員自己取的核心模型名稱不變、本模組選單換回附帶的翻譯；裝著橋接時升級停下（exit 255，資料沒動），用舊映像解除安裝後升級 exit 0；回滾到 2.0.0 與 1.8.1 都 exit 0、私訊照樣回覆；回滾到 1.8.1 時關掉私訊的助理又自動建置頂私訊，之後再升級每個助理多一條連線（舊的沒有助理、留著金鑰，有用量的刪不掉，移除金鑰並封存可以）；回滾到 1.8.0 刪掉了 `im_livechat_ai` 的補救排程；回到 2.0.0 時改過的畫面文字是 2.0.0 的用字，加 `--i18n-overwrite` 則把 `discuss.channel` 改成「討論頻道」。
+- **沙盒驗證**：全部測試 288 項 0 失敗（woow_ai_contact 284＋portal 橋接 4）；1.8.1 → 2.1.0、2.0.0 → 2.1.0 兩條升級都 exit 0、log 沒有 WARNING／ERROR、資料不變、第二次 `-u` 不變、`im_livechat_ai` 的補救排程 id 與啟用狀態不變，`possibly Hermes` 列出一般主機上沒模型的連線；裝了繁中的資料庫兩條升級後，畫面上都沒有提到 Hermes、Live Chat 或「AI 聯絡人」的繁中文字，管理員自己取的核心模型名稱不變、本模組選單換回附帶的翻譯；裝著橋接時升級停下（exit 255，資料沒動），用舊映像解除安裝後升級 exit 0；回滾到 2.0.0 與 1.8.1 都 exit 0、私訊照樣回覆；回滾到 1.8.1 時關掉私訊的助理又自動建置頂私訊，之後再升級每個助理多一條連線（舊的沒有助理、留著金鑰，有用量的刪不掉，移除金鑰並封存可以）；回滾到 1.8.0 刪掉了 `im_livechat_ai` 的補救排程；回到 2.0.0 時改過的畫面文字是 2.0.0 的用字，加 `--i18n-overwrite` 則把 `discuss.channel` 改成「討論頻道」。
 
 ### 18.0.2.0.0：AI 連線與 AI 助理分層（2026-11-23 定案）
 
@@ -65,11 +87,11 @@ Odoo 18 的 discuss AI。讓內部用戶與 portal 用戶在 Discuss 裡和「AI
 | `backend_type`、`endpoint_url`、`api_key`／`api_key_set` | 從聯絡人搬來，規則不變：https（http 只給 localhost、`*.svc.cluster.local`）；金鑰只寫不讀，存在只用 SQL 存取的 `woow_ai_connection.api_key_secret`；換主機／類型（同一次寫入沒給新金鑰）自動清除 |
 | `model`、`timeout_seconds`、`max_retries`、`openai_stream`、`document_mode`、`log_payload` | 從聯絡人搬來，預設與範圍不變 |
 | `download_domains`、`max_download_mb` | **放在連線**：規則是「怎麼呼叫後端、怎麼處理它的回應」屬於連線，「人格與誰能用」屬於助理。回覆裡的檔案來自後端自己的檔案主機（推送 API 的檔案也是），所以白名單跟著連線 |
-| `has_data_tools`、`has_memory` | 管理員宣告的能力，**預設都勾**（沒宣告就當成不安全：fail closed）；升級建立的連線也是預設值，要管理員確認後取消 |
-| `customer_safe` | stored compute ＝ 沒有查資料工具且沒有記憶 |
-| `readiness`、`readiness_reason` | 非 stored compute（有 `_search_readiness` 可下 domain）：`blocked` ＝ 已封存、沒網址、LiteLLM（`openai`）沒金鑰（18.0.2.1.0 起再加：沒模型）；否則 `ok`。只顯示與計算，私訊不擋 |
+| `has_data_tools`、`has_memory` | 18.0.2.0.0～18.0.2.1.0：管理員宣告的能力，預設都勾。18.0.2.2.0 起不再使用（隱藏，保留一版） |
+| `customer_safe` | 18.0.2.0.0～18.0.2.1.0：stored compute ＝ 沒有查資料工具且沒有記憶。18.0.2.2.0 起是一般欄位：LiteLLM 一律 True，n8n 由管理員勾選（見上面 18.0.2.2.0） |
+| `readiness`、`readiness_reason` | 非 stored compute（有 `_search_readiness` 可下 domain）：`blocked` ＝ 已封存、沒網址、LiteLLM（`openai`）沒金鑰（18.0.2.1.0 起再加：沒模型）；否則 `ok`。18.0.2.1.0 以前只顯示與計算；18.0.2.2.0 起擋住回覆（不建立工作、不呼叫後端，見上面「上線檢查會擋」） |
 
-「測試連線」沿用原邏輯（openai `GET /models`、n8n ping），連線表單與助理表單都有；從助理表單按時 ping 帶 `contact`（與 18.0.1.x 相同）＋ `connection`。
+「測試連線」沿用原邏輯（openai `GET /models`、n8n ping），連線表單與助理表單都有；從助理表單按時 ping 帶 `assistant`（18.0.2.2.0 起）、`contact`（與 18.0.1.x 相同，值一樣）＋ `connection`。
 
 AI 助理新增 `discuss_direct_chat`（「可以在 Discuss 私訊」，預設 True）。關閉時：不自動建私訊（`_contacts_to_onboard` 多一個條件）、「開始對話」搜不到、`channel_get` 拒絕、portal `/my/ai` 不列且 `/my/ai/<id>/open` 404、推送 API 回 403 `direct_chat_disabled`、既有私訊取消置頂、在私訊裡發言只收到一次「這個 AI 助理不提供私訊。」、機器人聯絡人保持封存。`_user_allowed`（誰可以用：群組或分享）不變，私訊另外看 `_direct_chat_allowed`。**封存的機器人聯絡人**（Odoo 18 原始碼查證）：張貼時作者照設；`mail.message._author_to_store` 與 `discuss.channel.member._to_store` 都用 sudo 讀作者與成員，頭像用 `limited_field_access_token`，所以內部與 portal 成員都看得到名字與頭像；`_add_members`／`discuss.channel.member` 不檢查 active，可以當頻道成員（「輸入中」照常）；只有通知對象與 @ 提及建議排除未啟用的 partner。所以沿用「沒有私訊就封存機器人」的規則，並以測試證明綁到頻道後能發言、被讀到。
 

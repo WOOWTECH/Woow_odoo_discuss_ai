@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'AI Assistants for Discuss',
-    'version': '18.0.2.1.0',
+    'version': '18.0.2.2.0',
     'category': 'Productivity/Discuss',
     'summary': 'Chat with AI assistants (LiteLLM, n8n) in Discuss and the portal; shared AI connections',
     'description': """
@@ -15,11 +15,13 @@ who may use it); it points to an AI connection: where the brain is, LiteLLM
 and call settings (system administrators only).
 
 This is the discuss AI product. Project AI (woow_ai_task) and Live Chat AI
-(im_livechat_ai) are separate products with their own runtime.
+(im_livechat_ai) are separate products with their own runtime; the three
+follow one contract (docs/CONTRACT.md, version 1.2).
 
 * AI connections: backend type (LiteLLM or n8n), URL, write-only key, model,
-  timeouts, retries, streaming, documents; declared capabilities (data
-  tools, memory) and a readiness check; Test Connection
+  timeouts, retries, streaming, documents; Safe for Customers (always for
+  LiteLLM, ticked by an administrator for n8n) and a readiness check (no reply
+  is queued while a connection is not ready); Test Connection
 * Durable reply queue: replies are produced by a scheduled action in the cron
   process (never in a web worker), one at a time per conversation, several
   conversations in parallel, recovered after a restart
@@ -65,6 +67,7 @@ See README.md and docs/PROTOCOL.md in the repository.
         'web.assets_backend': ['woow_ai_contact/static/src/**/*'],
         'mail.assets_public': ['woow_ai_contact/static/src/**/*'],
     },
+    'post_init_hook': 'post_init_hook',
     'uninstall_hook': 'uninstall_hook',
     'installable': True,
     'auto_install': False,

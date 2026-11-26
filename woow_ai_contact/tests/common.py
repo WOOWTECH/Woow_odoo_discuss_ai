@@ -16,15 +16,16 @@ from odoo.tests.common import TransactionCase, new_test_user
 
 BACKEND_POST = 'odoo.addons.woow_ai_contact.models.ai_contact_backend.requests.post'
 BACKEND_GET = 'odoo.addons.woow_ai_contact.models.ai_contact_backend.requests.get'
-MEDIA_GET = 'odoo.addons.woow_ai_contact.tools.media.requests.get'
+MEDIA_GET = 'odoo.addons.woow_ai_contact.tools.media._http_get'  # every download GET (deadline sessions too)
 BACKEND_SLEEP = 'odoo.addons.woow_ai_contact.models.ai_contact_backend.time.sleep'
 
 TEST_KEY = 'test-backend-key'  # placeholder, not a real key
 
-# fields of an AI connection (18.0.2.0.0: they moved off the AI assistant)
+# fields of an AI connection (18.0.2.0.0: they moved off the AI assistant; has_data_tools and has_memory are
+# kept one version for a rollback, unused since 18.0.2.2.0)
 CONNECTION_FIELDS = ('backend_type', 'endpoint_url', 'api_key', 'model', 'timeout_seconds', 'max_retries',
                      'openai_stream', 'document_mode', 'log_payload', 'download_domains', 'max_download_mb',
-                     'has_data_tools', 'has_memory')
+                     'has_data_tools', 'has_memory', 'customer_safe')
 
 
 def make_contact(env, connection=None, **vals):
@@ -244,6 +245,8 @@ class AiContactCase(TransactionCase):
             endpoint_url='https://n8n.example.com/webhook/abc',
             api_key=TEST_KEY,
             download_domains='files.example.com',
+            # it answers portal users too: an administrator checked the workflow (18.0.2.2.0, owner answer N3)
+            customer_safe=True,
         )
         cls.n8n_connection = cls.n8n.connection_id
         cls.Job = cls.env['woow.ai.job']

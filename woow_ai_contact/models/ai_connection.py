@@ -14,10 +14,13 @@ group has access). Runtime reads go through sudo. The API key is write-only:
 it lives in an SQL-only column (``api_key_secret``, not an ORM field), so no
 read, search, export or form ever returns it.
 
-Capabilities are declared by the administrator (review blocker "AI
-connections must declare capabilities"): data tools and memory. They are
-only exposed and computed here; the surfaces that need them (customer-facing
-chats) check them.
+"Safe for Customers" (``customer_safe``, contract v1 "F4"): a LiteLLM
+connection is always safe for customers (Odoo sends the conversation and
+never a tool, so it is chat-only); an n8n connection only once a system
+administrator ticked it, and the tick is cleared again when the workflow URL
+or the backend type changes. The 18.0.2.0.0 capability boxes (data tools,
+memory) no longer decide it: they stay for one version, hidden, so a rollback
+finds their columns as they were.
 """
 
 import logging
@@ -34,6 +37,7 @@ from .ai_contact_backend import CONNECT_TIMEOUT, TEST_TIMEOUT, _json_dumps, _sig
 _logger = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT = 300
+N8N_DEFAULT_TIMEOUT = 120  # a new n8n connection (create and the form's onchange)
 MAX_TIMEOUT = 3600
 DEFAULT_MAX_DOWNLOAD_MB = 20
 MAX_DOWNLOAD_MB = 100
@@ -42,6 +46,9 @@ MAX_MAX_RETRIES = 2
 
 READINESS_OK = 'ok'
 READINESS_BLOCKED = 'blocked'
+
+BACKEND_LITELLM = 'openai'  # stored key of LiteLLM (the OpenAI chat-completions protocol)
+BACKEND_N8N = 'n8n'
 
 
 class WoowAiConnection(models.Model):
@@ -77,9 +84,10 @@ class WoowAiConnection(models.Model):
                              'LiteLLM connection without one is not ready and fails Test Connection.')
     timeout_seconds = fields.Integer(
         string='Timeout (seconds)', default=DEFAULT_TIMEOUT,
-        help='Total time allowed for one answer (5-3600 seconds). n8n: at most 90 seconds per call '
-             '(Cloudflare cuts at about 100 seconds; long workflows answer {"skip": true} and push the '
-             'reply later).')
+        help='Total time allowed for one answer, retries included (5-3600 seconds). n8n: at most 300 seconds, '
+             '120 for a new n8n connection. A proxy such as Cloudflare may cut a request that sends no data for '
+             'about 100 seconds: a long n8n workflow uses an in-cluster URL, or answers {"skip": true} at once '
+             'and pushes the reply later.')
     openai_stream = fields.Boolean(
         string='Stream Replies', default=True,
         help='LiteLLM only: ask for a streamed (SSE) answer. Bytes keep flowing while '
@@ -102,8 +110,9 @@ class WoowAiConnection(models.Model):
              'inline. Size limits: docs/PROTOCOL.md.')
     download_domains = fields.Text(
         string='Download Domains',
-        help='Files linked in AI replies are downloaded and attached only from these hosts. '
-             'One per line: an exact host name or *.example.com.',
+        help='Files linked in AI replies are downloaded by the server and attached only from these hosts. '
+             'One per line: an exact host name or *.example.com. Only the host name is checked, not the address '
+             'it resolves to: never use a wildcard on a domain where others can create host names.',
     )
     max_download_mb = fields.Integer(string='Max File Size (MB)', default=DEFAULT_MAX_DOWNLOAD_MB)
     log_payload = fields.Boolean(
@@ -112,19 +121,26 @@ class WoowAiConnection(models.Model):
              'They contain private conversations. Turning it off erases stored content.',
     )
 
-    # --- Capabilities (declared by the administrator) ---
+    # --- 18.0.2.0.0 capability boxes: kept one version for a rollback (their columns), no longer used ---
     has_data_tools = fields.Boolean(
         string='Looks Up Data or Calls Tools', default=True,
-        help='The backend can look up company data or call tools (for example an n8n workflow with database, '
-             'HTTP or MCP nodes). Leave it ticked unless you checked that it has none.')
+        help='Not used since 18.0.2.2.0 (see Safe for Customers); kept for a rollback to 18.0.2.1.0.')
     has_memory = fields.Boolean(
         string='Keeps Memory or Transcripts', default=True,
-        help='The backend keeps memory across conversations or stores the transcripts (for example an n8n '
-             'agent with memory, or saved n8n executions). Leave it ticked unless you checked that it does '
-             'neither.')
+        help='Not used since 18.0.2.2.0 (see Safe for Customers); kept for a rollback to 18.0.2.1.0.')
+
+    # --- Customer chats ---
     customer_safe = fields.Boolean(
-        string='Safe for Customers', compute='_compute_customer_safe', store=True,
-        help='No data tools and no memory. Only such connections are meant for chats with customers.')
+        string='Safe for Customers', copy=False,
+        help='Portal customers get answers (and pushes) only through connections safe for customers. LiteLLM '
+             'connections are chat-only (Odoo sends the conversation, never a tool): always safe. n8n: tick it '
+             'only after checking that the workflow looks up no company data, calls no tools and keeps no memory '
+             'across conversations; it is cleared when the endpoint URL or the backend type changes.')
+    customer_safe_by_upgrade = fields.Boolean(
+        string='Ticked by the Upgrade', readonly=True, copy=False,
+        help='Safe for Customers was ticked by the 18.0.2.2.0 upgrade, not by an administrator: AI assistants '
+             'shared with portal customers used this connection, so it was ticked to keep them answering. '
+             'Cleared when an administrator confirms the tick or changes Safe for Customers.')
     readiness = fields.Selection(
         [(READINESS_OK, 'Ready'), (READINESS_BLOCKED, 'Blocked')], string='Readiness',
         compute='_compute_readiness', search='_search_readiness',
@@ -133,6 +149,10 @@ class WoowAiConnection(models.Model):
 
     contact_ids = fields.One2many('woow.ai.contact', 'connection_id', string='AI Assistants',
                                   context={'active_test': False}, readonly=True)
+    portal_contact_ids = fields.Many2many(
+        'woow.ai.contact', string='Shared with Customers', compute='_compute_portal_contact_ids',
+        help='Active AI assistants of this connection that portal customers may chat with (the Portal group is '
+             'allowed, or a portal user is under Shared With).')
     contact_count = fields.Integer(compute='_compute_contact_count')
     call_log_count = fields.Integer(compute='_compute_call_log_count')
 
@@ -198,16 +218,18 @@ class WoowAiConnection(models.Model):
             connection._set_api_key(False)
         return True
 
+    def action_confirm_customer_safe(self):
+        """An administrator checked the workflow of a connection the upgrade ticked: keep the tick, drop the
+        note (customer_safe_by_upgrade)."""
+        self._check_admin()
+        self.write({'customer_safe_by_upgrade': False})
+        return True
+
     def _check_admin(self):
         if not self.env.su and not self.env.user.has_group('base.group_system'):
             raise AccessError(self.env._('Only system administrators can change AI connections.'))
 
-    # --- Capabilities and readiness ---
-
-    @api.depends('has_data_tools', 'has_memory')
-    def _compute_customer_safe(self):
-        for connection in self:
-            connection.customer_safe = not connection.has_data_tools and not connection.has_memory
+    # --- Readiness ---
 
     @api.depends('active', 'backend_type', 'endpoint_url', 'api_key', 'model')
     def _compute_readiness(self):
@@ -262,6 +284,13 @@ class WoowAiConnection(models.Model):
             if not 0 <= connection.max_retries <= MAX_MAX_RETRIES:
                 raise ValidationError(self.env._('Retries must be between 0 and 2.'))
 
+    @api.constrains('backend_type', 'customer_safe')
+    def _check_customer_safe(self):
+        for connection in self.sudo():
+            if connection.backend_type == BACKEND_LITELLM and not connection.customer_safe:
+                raise ValidationError(self.env._(
+                    'LiteLLM connections are chat-only: they are always safe for customers.'))
+
     # --- Writes ---
 
     def _target_changes(self, vals, keep_when_empty=False):
@@ -279,18 +308,73 @@ class WoowAiConnection(models.Model):
             return endpoint_origin(vals['endpoint_url']) != old
         return False
 
+    def _workflow_changes(self, vals):
+        """True when `vals` changes the backend type or the endpoint URL itself
+        (another n8n workflow may sit behind another path of the same host)."""
+        self.ensure_one()
+        connection = self.sudo()
+        if 'backend_type' in vals and vals['backend_type'] != connection.backend_type:
+            return True
+        return 'endpoint_url' in vals \
+            and (vals['endpoint_url'] or '').strip() != (connection.endpoint_url or '').strip()
+
+    @api.onchange('backend_type', 'endpoint_url')
+    def _onchange_customer_safe(self):
+        # the form shows what saving does (create / write)
+        for connection in self:
+            origin = connection._origin
+            if connection.backend_type == BACKEND_LITELLM:
+                connection.customer_safe = True
+            elif not origin or origin.backend_type != connection.backend_type \
+                    or (origin.endpoint_url or '').strip() != (connection.endpoint_url or '').strip():
+                connection.customer_safe = False
+
+    @api.onchange('backend_type')
+    def _onchange_backend_timeout(self):
+        # an n8n answer waits at most N8N_MAX_TIMEOUT: the defaults follow the type
+        for connection in self:
+            if connection.backend_type == BACKEND_N8N and connection.timeout_seconds == DEFAULT_TIMEOUT:
+                connection.timeout_seconds = N8N_DEFAULT_TIMEOUT
+            elif connection.backend_type == BACKEND_LITELLM and connection.timeout_seconds == N8N_DEFAULT_TIMEOUT:
+                connection.timeout_seconds = DEFAULT_TIMEOUT
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            backend_type = vals.get('backend_type', BACKEND_LITELLM)
+            if backend_type == BACKEND_LITELLM:
+                vals['customer_safe'] = True
+            else:
+                vals.setdefault('customer_safe', False)  # stored as False, never NULL
+            if backend_type == BACKEND_N8N and 'timeout_seconds' not in vals:
+                vals['timeout_seconds'] = N8N_DEFAULT_TIMEOUT
+        return super().create(vals_list)
+
     def write(self, vals):
-        drop_key = self.browse()
+        vals = dict(vals)
+        if vals.get('backend_type') == BACKEND_LITELLM:
+            vals['customer_safe'] = True
+        if 'customer_safe' in vals and 'customer_safe_by_upgrade' not in vals:
+            vals['customer_safe_by_upgrade'] = False  # decided again (by an administrator or a URL change)
+        drop_key = unsafe = self.browse()
         if {'endpoint_url', 'backend_type'} & set(vals):
             keys = self._get_api_keys()
             if not (vals.get('api_key') or '').strip():
                 # a key set while the URL was empty survives filling the URL in (migration)
                 drop_key = self.filtered(lambda c: keys.get(c.id) and c._target_changes(vals, keep_when_empty=True))
+            if 'customer_safe' not in vals:
+                # an administrator's "safe for customers" was about one n8n workflow
+                unsafe = self.filtered(lambda c: c.customer_safe and c._workflow_changes(vals))
         res = super().write(vals)
         for connection in drop_key:
             connection._set_api_key(False)
             _logger.warning("AI connection %s: saved API key removed because the endpoint host or the backend "
                             "type changed (user %s)", connection.id, self.env.uid)
+        unsafe = unsafe.filtered(lambda c: c.backend_type == BACKEND_N8N)
+        if unsafe:
+            unsafe.write({'customer_safe': False})
+            _logger.warning("AI connection(s) %s: no longer safe for customers (the n8n workflow URL or the "
+                            "backend type changed; user %s)", unsafe.ids, self.env.uid)
         if 'log_payload' in vals and not vals['log_payload']:
             self.env['woow.ai.call.log'].sudo()._erase_payloads(connection_ids=self.ids)
         if {'active', 'timeout_seconds'} & set(vals):
@@ -301,6 +385,8 @@ class WoowAiConnection(models.Model):
         vals_list = super().copy_data(default=default)
         for connection, vals in zip(self, vals_list):
             vals['name'] = self.env._('%s (copy)', connection.name)
+            if connection.backend_type == BACKEND_LITELLM:
+                vals['customer_safe'] = True
         return vals_list
 
     # --- Test connection (system administrators) ---
@@ -312,9 +398,10 @@ class WoowAiConnection(models.Model):
     def _test_connection(self, contact=None):
         """Check the backend without running the AI: LiteLLM ``GET {endpoint}/models``
         (a chat completion would run the model); n8n the
-        ping of im_livechat_ai 18.0.1.2.0, ``{"event": "ping", "connection": …,
-        "action": "loadPreviousSession", "sessionId": …}`` (plus ``contact``
-        when started from an AI assistant), signed only when a signing secret
+        ping (contract v1), ``{"event": "ping", "connection": …,
+        "action": "loadPreviousSession", "sessionId": …}`` (plus ``assistant``,
+        and the legacy ``contact`` with the same value, when started from an
+        AI assistant), signed only when a signing secret
         is set (a Chat Trigger answers loadPreviousSession without running the
         agent; any HTTP 200 is a success). Only the HTTP status and a short
         sentence are shown, never the upstream answer."""
@@ -340,7 +427,8 @@ class WoowAiConnection(models.Model):
                 else:
                     ping = {'event': 'ping'}
                     if contact:
-                        ping['contact'] = {'id': contact.id, 'name': contact.name or ''}
+                        ping['assistant'] = {'id': contact.id, 'name': contact.name or ''}
+                        ping['contact'] = {'id': contact.id, 'name': contact.name or ''}  # legacy key
                     ping['connection'] = {'id': connection.id, 'name': connection.name or ''}
                     ping['action'] = 'loadPreviousSession'
                     ping['sessionId'] = ('woow-ai-ping-%s' % contact.id if contact
@@ -380,6 +468,13 @@ class WoowAiConnection(models.Model):
         }
 
     # --- Assistants and call logs ---
+
+    @api.depends('contact_ids')
+    def _compute_portal_contact_ids(self):
+        contacts = self.env['woow.ai.contact'].sudo().search([('connection_id', 'in', self.ids)])
+        shared = contacts.filtered('portal_shared')
+        for connection in self:
+            connection.portal_contact_ids = shared.filtered(lambda c: c.connection_id == connection._origin)
 
     def _compute_contact_count(self):
         data = self.env['woow.ai.contact'].sudo().with_context(active_test=False)._read_group(
