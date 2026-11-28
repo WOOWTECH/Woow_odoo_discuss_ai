@@ -394,28 +394,35 @@ turn after turn). Since 18.0.2.3.0 (contract v1.3):
   started with less than one second left, and it waits at most the time left
   (to connect too). Each one is built again, its current time too, with the
   same choice of files minus the ones it leaves out.
-- Before each fallback request the job's checks run again on fresh data, as
-  before a retry: the assistant is active and still answers the chat, the AI
-  may still answer the message (the connection ready and, for a portal
-  customer, safe for customers), the person may still use the assistant, the
-  AI is not paused, and no newer message waits. When one fails (or less than
-  a second is left), no request is sent, it leaves no call log, the refusal
-  stands, and the job ends as its checks decide (skipped, with the blocked
-  notice where it applies; or failed with the refusal's error).
+- Before each fallback request, as before a retry (429, 503, a connection
+  that could not be opened), the job's checks run again on fresh data: the
+  assistant is active and still answers the chat, the AI may still answer
+  the message (the connection ready and, for a portal customer, safe for
+  customers), the person may still use the assistant, the AI is not paused,
+  and no newer message waits. When one fails, when less than a second is
+  left, or when the request cannot be built, no fallback request is sent, it
+  leaves no call log, the refusal stands, and the job ends as its checks
+  decide (skipped, with the blocked notice where it applies; or failed with
+  the refusal's error). A retry that is not sent ends its request as before
+  (`error`, "not sent again").
 - Each request sent writes its own call log row (the refused ones
   `http_error` with their HTTP code). The answer is the first one that
   succeeds; when none does, the turn fails as before (the error message, the
   reply job `failed`).
 - **The conversation remembers.** The files left out of the request that
-  succeeded are never sent as file parts again in that conversation: later
-  requests carry their line and the same note, so a later turn does not fail
-  first. They take no place in the counts and the data budget of the files
-  that are sent. The list is kept on the conversation's reply jobs (*Files Sent
-  as Links Only*, attachment ids, on the reply job form); each job that runs
-  carries the whole list, so it outlives the 30-day cleanup of old jobs while
-  the chat is in use, and a reply job that is run again reads it too; it is
-  saved with the call logs right after the requests, before the reply's files
-  are downloaded. When no request succeeds, nothing is remembered (a server
+  succeeded are never sent as file parts again in that conversation: where
+  such a file would be a file part (an image of the last 3 user messages
+  within the image limits; a document of the last 5 within the size limit,
+  in mode `file`), later requests carry its line and the same note instead,
+  so a later turn does not fail first; elsewhere it is shown as usual (its
+  link line, with the usual note of an older or too large document). They
+  take no place in the counts and the data budget of the files that are
+  sent. The list is kept on the conversation's reply jobs (*Files Sent as
+  Links Only*, attachment ids, on the reply job form, a column and a filter of
+  the reply job list); each job that runs carries the whole list, the daily
+  cleanup of jobs older than 30 days keeps the newest job that carries one,
+  and a reply job that is run again reads it too; it is saved with the call
+  logs right after the requests, before the reply's files are downloaded. When no request succeeds, nothing is remembered (a server
   error must not mark the files of a conversation unreadable). The list lasts
   as long as the conversation: changing the connection or the model does not
   clear it. An administrator clears it with **Forget Files Sent as Links** on

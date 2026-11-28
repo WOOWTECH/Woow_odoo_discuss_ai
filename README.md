@@ -253,23 +253,29 @@ What changes:
   because the files of the last messages are sent with every turn): see
   *Features*. The extra requests are no retries (no wait, not counted in
   *Retries*); the answer's *Timeout* bounds them all, and none is started
-  with less than one second left. Before each one the job's checks run again
-  (the connection ready and, for a customer, safe for customers; the person
-  still allowed; the assistant still answering the chat, not paused; no newer
-  message waiting): when one fails, nothing more is sent and the job ends as
-  those checks decide. Each request sent has its own call log row (the
-  refused ones `http_error`) and its own current time. When none succeeds,
-  the turn fails as before, and nothing is remembered.
-- **The remembered files** are kept on the conversation's reply jobs (each
-  job that runs carries the conversation's whole list, so it outlives the
-  30-day cleanup of old jobs while the chat is in use) and shown on the reply
-  job form (*Files Sent as Links Only*). They last as long as the
-  conversation: changing the connection or the model does not clear them. To
-  send them as files again (for example after switching to a model that
-  reads PDFs), open a reply job of that conversation (Discuss → Configuration
-  → *Reply Jobs*) and click **Forget Files Sent as Links**: it clears the
-  list of the whole conversation (a file that is refused again is
-  remembered again).
+  with less than one second left. Before each one, as before a retry, the
+  job's checks run again (the connection ready and, for a customer, safe for
+  customers; the person still allowed; the assistant still answering the
+  chat, not paused; no newer message waiting): when one fails, or the request
+  cannot be built, nothing more is sent (and no call log row is written), the
+  refusal stands and the job ends as those checks decide. Each request sent
+  has its own call log row (the refused ones `http_error`) and its own
+  current time. When none succeeds, the turn fails as before, and nothing is
+  remembered.
+- **The remembered files** are kept on the conversation's reply jobs: each
+  job that runs carries the conversation's whole list, and the daily cleanup
+  of jobs older than 30 days keeps the newest job that carries one, so they
+  last as long as the conversation, also after a month without messages.
+  Changing the connection or the model does not clear them. Where such a file
+  would be sent as a file part, the model gets its line and the note instead;
+  elsewhere (an image older than the last 3 messages, a document of an older
+  message or too large, documents in `link` mode) it is shown as usual. To
+  find the conversations that remember files: Discuss → Configuration →
+  *Reply Jobs*, filter **Files Sent as Links Only** (the list can show the
+  column of that name). To send them as files again (for example after
+  switching to a model that reads PDFs), open one of those reply jobs and
+  click **Forget Files Sent as Links**: it clears the list of the whole
+  conversation (a file that is refused again is remembered again).
 - New zh_TW terms for the new field and button; no existing translation
   changes.
 
