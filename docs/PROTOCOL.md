@@ -83,14 +83,17 @@ Every call carries:
 - **current time** (18.0.2.3.0, contract v1.3), computed once when the
   request is built: `utc` (`YYYY-MM-DDTHH:MM:SSZ`), `local` (the same instant
   in the time zone, `YYYY-MM-DDTHH:MM:SS±HH:MM`), `tz` (the IANA name) and
-  `weekday` (the English day of `local`). The time zone is the one of the
-  current company's partner (its `tz`, which the Odoo 18 forms do not show:
-  set it with an import of the company's contact or in an Odoo shell), else
-  the person's (the identity's `tz`), else `UTC`; a name that is not a known
-  IANA time zone counts as none. `n8n`: the `now` object. `openai`: one line of the
-  system message, after the identity block (see below). Without it a model
-  guesses the date, and may tell a customer the shop is open on a day it is
-  closed.
+  `weekday` (the English day of `local`). The time zone is the first one set
+  of: the company's, i.e. the *Timezone* of the working schedule (*Default
+  Working Hours*) of the main company (the one replies run under: replies
+  run as the superuser), where the Resource module is installed, else the
+  `tz` of that company's own contact (no standard form shows it); the
+  person's own (the identity's `tz`); `UTC`. A name that is not a known IANA
+  time zone counts as none. The README's upgrade section has a read-only
+  query that shows them. `n8n`: the `now` object. `openai`: one line of the
+  system message, after the identity block (see below). Each request computes
+  its own (a fallback request too). Without it a model guesses the date, and
+  may tell a customer the shop is open on a day it is closed.
 
 ```json
 {"utc": "2026-11-28T02:20:05Z", "local": "2026-11-28T10:20:05+08:00", "tz": "Asia/Taipei", "weekday": "Saturday"}
@@ -369,9 +372,8 @@ signed link (the workflow downloads it and may read it with its own nodes).
 A model, or the route LiteLLM picks, may refuse a file type, and the files of
 the last messages are sent again with every turn (images of the last 3 user
 messages, documents of the last 5): without a fallback, one such file made
-every turn fail until it left the window (the staging bench, 2026-11-28: a PDF
-refused with HTTP 500, then several turns of 「抱歉，我現在無法回覆，請稍後再試。」).
-Since 18.0.2.3.0 (contract v1.3):
+every turn fail until it left the window (the person got the error message
+turn after turn). Since 18.0.2.3.0 (contract v1.3):
 
 - When a request that carries file parts (inline images, or documents in mode
   `file`) gets **HTTP 400, 413, 415, 422 or 500** (after the retries of 429 and
@@ -388,12 +390,22 @@ Since 18.0.2.3.0 (contract v1.3):
 ```
 
 - These requests are not retries: there is no wait, *Retries* does not count
-  them, and the answer's *Timeout* bounds them all (a request is not started
-  past it, and waits at most the time left). Before each one the same checks
-  as before the first request run (the AI may still answer the message). Each
-  request writes its own call log row (the refused ones `http_error` with
-  their HTTP code). The answer is the first one that succeeds; when none does,
-  the turn fails as before (the error message, the reply job `failed`).
+  them, and the answer's *Timeout* bounds them all: a fallback request is not
+  started with less than one second left, and it waits at most the time left
+  (to connect too). Each one is built again, its current time too, with the
+  same choice of files minus the ones it leaves out.
+- Before each fallback request the job's checks run again on fresh data, as
+  before a retry: the assistant is active and still answers the chat, the AI
+  may still answer the message (the connection ready and, for a portal
+  customer, safe for customers), the person may still use the assistant, the
+  AI is not paused, and no newer message waits. When one fails (or less than
+  a second is left), no request is sent, it leaves no call log, the refusal
+  stands, and the job ends as its checks decide (skipped, with the blocked
+  notice where it applies; or failed with the refusal's error).
+- Each request sent writes its own call log row (the refused ones
+  `http_error` with their HTTP code). The answer is the first one that
+  succeeds; when none does, the turn fails as before (the error message, the
+  reply job `failed`).
 - **The conversation remembers.** The files left out of the request that
   succeeded are never sent as file parts again in that conversation: later
   requests carry their line and the same note, so a later turn does not fail
@@ -401,9 +413,13 @@ Since 18.0.2.3.0 (contract v1.3):
   that are sent. The list is kept on the conversation's reply jobs (*Files Sent
   as Links Only*, attachment ids, on the reply job form); each job that runs
   carries the whole list, so it outlives the 30-day cleanup of old jobs while
-  the chat is in use, and a reply job that is run again reads it too. When no
-  request succeeds, nothing is remembered (a server error must not mark the
-  files of a conversation unreadable).
+  the chat is in use, and a reply job that is run again reads it too; it is
+  saved with the call logs right after the requests, before the reply's files
+  are downloaded. When no request succeeds, nothing is remembered (a server
+  error must not mark the files of a conversation unreadable). The list lasts
+  as long as the conversation: changing the connection or the model does not
+  clear it. An administrator clears it with **Forget Files Sent as Links** on
+  a reply job of that conversation (the whole conversation's list).
 - A request without file parts, any other status (401, 404, 502, 504, an
   exhausted 429 or 503, a timeout...) and `n8n` are handled exactly as before.
 
@@ -719,23 +735,32 @@ Files in replies:
 A model sees speaker labels in histories (Project AI's `[客戶 <name>] `,
 `[負責同事 <name>] `, Live Chat AI's operator prefix `[真人客服 <name>] `) and
 may start its own answer with one; posted as it is, the answer would look
-written by that person (the bench: 「[真人客服 實測台｜你（管理員）] QA-SENSOR-02 的單價為
-600 測試幣。」). Since 18.0.2.3.0 (contract v1.3, 3.14), before an answer is
-posted, every label at its start is removed, as long as one is there:
+written by that person (「[真人客服 小美] 好的，我們同意退款」). Since 18.0.2.3.0
+(contract v1.3, 3.14), before a text of the AI is posted, every label at its
+start is removed, as long as one is there:
 
-- optional white space, then `[<kind>]` or `[<kind> <text without ] or a line
-  break>]`, where `<kind>` is 真人客服, 客戶 or 負責同事 followed by `]` or a
-  space (ASCII or U+3000), then the white space after it (spaces, tabs, U+3000,
-  line breaks): `[負責同事 王小明] [客戶] 好的` → `好的`;
+- white space, then `[<kind>]` or `[<kind> <text without ] or a line break>]`,
+  where `<kind>` is 真人客服, 客戶 or 負責同事 followed by `]` or a space (ASCII
+  or U+3000), then the white space after it: `[負責同事 王小明] [客戶] 好的` →
+  `好的`. White space is what Python's `str.isspace()` counts (also U+3000 and
+  no-break spaces) and the zero-width U+200B and U+FEFF;
+- a label directly followed by `(` is the text of a Markdown link
+  (`[客戶](https://…)`), not a label: it stays;
 - nothing else: a label later in the text, or a leading bracket that is not
   such a label (`[注意] 截止日改了`, `[客戶服務中心] 電話 …`), stays;
-- every reply text: n8n `reply`, `replies`, `output`; LiteLLM answers, streamed
-  or not (the whole streamed text). An answer that held only labels is empty:
-  `invalid_response`, the person gets the error message.
+- every text the AI posts: n8n `reply`, `replies`, `output`; LiteLLM answers,
+  streamed or not (the whole streamed text); push texts (see *Push API*). An
+  answer that held only labels is empty: `invalid_response`, the person gets
+  the error message. Reasoning blocks and special tokens are removed first,
+  until none is left (also nested ones such as `<|<|x|>x|>`), so no later step
+  brings a label back. The assistant's own welcome and error messages are
+  posted as written.
 
-Discuss AI labels nobody itself (a direct chat has one person). A bridge that
-turns on author names (`_woow_ai_history_names`) also removes a copied
-`[<name>]` of a person of its conversation in `_woow_ai_review_answer`.
+Discuss AI labels nobody in direct chats (a direct chat has one person). Where
+another module turns on author names (`_woow_ai_history_names`), the core puts
+`[<name>] ` before each person's turn, so it also removes a leading `[<name>]`
+of an author it labelled in that history, unless a later line of the answer
+also starts with such a label (a list of who does what stays as it is).
 
 ## Push API (AI writes first)
 
@@ -751,6 +776,11 @@ Content-Type: application/json
  "text": "**提醒**：您的訂單已出貨。",
  "attachments": [{"name": "出貨單.pdf", "data_base64": "JVBERi0xLjQK…"}]}
 ```
+
+The text is cleaned like an answer (18.0.2.3.0, contract v1.3, 3.14):
+reasoning blocks, special tokens and a leading speaker label go (see *Labels
+in answers*); a text left without anything else, and no attachment, is
+refused like an empty one (400 `empty_message`, with its call log).
 
 `to` is exactly one of `{"user_id": 7}` (recommended: take it from the webhook
 payload's `user.user_id`), `{"partner_id": 15}` (the user's partner) or

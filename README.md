@@ -103,11 +103,13 @@ package here: a contract change is a new contract version.
   「模型無法讀取這個檔案，只附下載連結。」, and the conversation remembers it:
   later turns send that file as a link only, so they do not fail first.
 - The model knows the current time (18.0.2.3.0): every request carries it,
-  in the company's time zone (else the person's, else UTC). LiteLLM gets one
-  line after the identity block, n8n the `now` object.
+  in the main company's time zone (its working schedule's, else its
+  contact's), else the person's, else UTC. LiteLLM gets one line after the
+  identity block, n8n the `now` object.
 - A speaker label that a model copies from a history to the start of its
   answer (`[真人客服 …]`, `[客戶 …]`, `[負責同事 …]`) is removed before the
-  answer is posted (18.0.2.3.0), so an answer never looks written by a person.
+  answer, or a push text, is posted (18.0.2.3.0), so an answer never looks
+  written by a person.
 - The model knows who it talks to: a short identity block (account type,
   ids, language, time zone, then the name; no email) in the system message.
   The name comes last and is one line, brackets replaced, at most 80
@@ -190,51 +192,86 @@ them with sudo.
 
 ### Upgrading to 18.0.2.3.0 (contract v1.3)
 
-From 18.0.2.2.0 (staging and production): one `-u woow_ai_contact` with the
-new image, both modules of this repository from the same commit. No data is
-migrated: the upgrade adds one column to the reply jobs (*Files Sent as Links
-Only*, the files the model could not read, see below), empty.
+From 18.0.2.2.0: one `-u woow_ai_contact` with the new image, both modules of
+this repository from the same commit. No data is migrated: the upgrade adds
+one column to the reply jobs (*Files Sent as Links Only*, the files the model
+could not read, see below), empty.
 
 **Before you upgrade: what can stop answering.** Nothing that answers today
 stops: no readiness, model or customer rule changes. One edge case: an answer
-made only of a copied speaker label (for example `[負責同事 王小明]` and no
-text) is now an empty answer, so the person gets the error message, as for any
-empty answer. There is no query to run.
+(or a push text) made only of a copied speaker label (for example
+`[負責同事 王小明]` and no text) is now empty, so the person gets the error
+message (a push answers 400 `empty_message`), as for any empty answer. To see
+which time zone the current time will use, run this read-only query (where the
+Resource module is installed, for example with Project; without it, the second
+form):
+
+```sql
+SELECT c.id, c.name, rc.tz AS schedule_tz, p.tz AS partner_tz
+  FROM res_company c LEFT JOIN resource_calendar rc ON rc.id = c.resource_calendar_id
+  JOIN res_partner p ON p.id = c.partner_id;
+SELECT c.id, c.name, p.tz AS partner_tz FROM res_company c JOIN res_partner p ON p.id = c.partner_id;  -- no Resource
+```
+
+The row of the main company (the one replies run under) counts: its
+`schedule_tz`, else its `partner_tz`, else each person's own time zone, else
+UTC.
 
 What changes:
 
-- **The current time** (contract v1.3, the bench found a model telling a
-  customer on a Saturday that it was Wednesday): every request carries it.
-  LiteLLM: one line of the system message, after the identity block and
-  before the conversation events,
+- **The current time** (contract v1.3: without it a model guesses the date,
+  and may tell a customer on a Saturday that it is Wednesday): every request
+  carries it. LiteLLM: one line of the system message, after the identity
+  block and before the conversation events,
   `Current time: 2026-11-28 10:20 (Saturday), time zone Asia/Taipei (UTC+08:00).`
-  n8n: `"now": {"utc", "local", "tz", "weekday"}`. The time zone is the one of
-  the current company, else the person's (their preferences), else UTC.
-  The company's time zone is the *Timezone* (`tz`) of the company's own
-  contact, a field the Odoo 18 forms do not show: **set it once** where the
-  people of the site live in one time zone, by importing that contact with a
-  `tz` column (for example `Asia/Taipei`), or in an Odoo shell
-  (`env.company.partner_id.tz = 'Asia/Taipei'`). Without it, a portal
-  customer whose account has no time zone gets UTC. The conversation events
-  block of a bridge uses the same time zone.
-- **Labels in answers**: a leading `[真人客服 …]`, `[客戶 …]` or `[負責同事 …]`
-  label (or the kind alone), which a model may copy from a history, is removed
-  from every answer before it is posted (n8n replies, LiteLLM answers,
-  streamed or not), with the white space after it. A bracket later in the
-  text, or another leading bracket (`[注意] …`, `[客戶服務中心] …`), stays.
-  Discuss AI itself labels nobody; the rule protects answers of workflows and
-  models shared with Project AI and Live Chat AI.
-- **A file the model cannot read** (the bench: one PDF the LiteLLM route
-  refused with HTTP 500 made every later turn of that chat fail, because the
-  files of the last messages are sent with every turn): see *Features*. The
-  extra requests are no retries (no wait, not counted in *Retries*), the
-  answer's *Timeout* bounds them all, and each one has its own call log row
-  (the refused ones `http_error`). When none succeeds, the turn fails as
-  before. The remembered files are kept on the conversation's reply jobs
-  (each job that runs carries the conversation's whole list, so it outlives
-  the 30-day cleanup of old jobs while the chat is in use), shown on the
-  reply job form. n8n is unchanged (it gets links).
-- New zh_TW terms for the new field; no existing translation changes.
+  n8n: `"now": {"utc", "local", "tz", "weekday"}`. The time zone is the first
+  one set of: the company's, the person's own (their preferences), UTC. The
+  company is the main company (the one replies run under: replies run as the
+  superuser). Its time zone is the *Timezone* of its working schedule (its
+  *Default Working Hours*, where the Resource module is installed, for example
+  with Project: with Employees installed, Settings → Employees → *Company
+  Working Hours*; in developer mode, Settings → Technical → Resource →
+  *Working Schedules*), else the `tz` of the company's own contact (no form
+  shows it: an import of that contact with a `tz` column, or
+  `env.company.partner_id.tz = 'Asia/Taipei'` in an Odoo shell). A name that is not a known time zone counts as none. The
+  conversation events block of a bridge uses the same time zone.
+- **Labels in answers and push texts**: a leading `[真人客服 …]`, `[客戶 …]` or
+  `[負責同事 …]` label (or the kind alone), which a model may copy from a
+  history, is removed from every text the AI posts (n8n replies, LiteLLM
+  answers streamed or not, and push texts), with the white space around it
+  (what Python's `str.isspace()` counts, so also U+3000 and no-break spaces,
+  and the zero-width U+200B and U+FEFF). A label directly followed by `(` is
+  the text of a Markdown link (`[客戶](https://…)`) and stays; so does a bracket
+  later in the text, or another leading bracket (`[注意] …`,
+  `[客戶服務中心] …`). Discuss AI labels nobody in direct chats. Where another
+  module turns author names on (`_woow_ai_history_names`), a leading
+  `[<name>]` of a person it labelled is removed too, unless a later line also
+  starts with such a label (a list of who does what stays). The assistant's
+  own welcome and error messages are posted as written.
+- **A file the model cannot read** (one PDF that the model, or the route
+  LiteLLM picks, refused used to make every later turn of that chat fail,
+  because the files of the last messages are sent with every turn): see
+  *Features*. The extra requests are no retries (no wait, not counted in
+  *Retries*); the answer's *Timeout* bounds them all, and none is started
+  with less than one second left. Before each one the job's checks run again
+  (the connection ready and, for a customer, safe for customers; the person
+  still allowed; the assistant still answering the chat, not paused; no newer
+  message waiting): when one fails, nothing more is sent and the job ends as
+  those checks decide. Each request sent has its own call log row (the
+  refused ones `http_error`) and its own current time. When none succeeds,
+  the turn fails as before, and nothing is remembered.
+- **The remembered files** are kept on the conversation's reply jobs (each
+  job that runs carries the conversation's whole list, so it outlives the
+  30-day cleanup of old jobs while the chat is in use) and shown on the reply
+  job form (*Files Sent as Links Only*). They last as long as the
+  conversation: changing the connection or the model does not clear them. To
+  send them as files again (for example after switching to a model that
+  reads PDFs), open a reply job of that conversation (Discuss → Configuration
+  → *Reply Jobs*) and click **Forget Files Sent as Links**: it clears the
+  list of the whole conversation (a file that is refused again is
+  remembered again).
+- New zh_TW terms for the new field and button; no existing translation
+  changes.
 
 Rollback to 18.0.2.2.0: stop web and cron, switch to the 18.0.2.2.0 image, run
 `-u woow_ai_contact`, start web and cron. 18.0.2.2.0 has no fallback, no time
