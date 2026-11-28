@@ -18,8 +18,9 @@ from odoo.addons.woow_ai_contact.models import ai_contact_backend
 from odoo.addons.woow_ai_contact.models.ai_contact_backend import (BackendError, normalize_turns, redact,
                                                                    strip_think)
 
-from .common import (BACKEND_POST, BACKEND_SLEEP, TINY_PNG, AiContactCase, LocalServer, delta, free_port,
-                     http_response, openai_ok, refused, reset_after_send, slow_sse_handler, sse_event, sse_response)
+from .common import (BACKEND_POST, BACKEND_SLEEP, TINY_PNG, AiContactCase, LocalServer, clear_company_time_zone, delta,
+                     free_port, http_response, openai_ok, refused, reset_after_send, slow_sse_handler, sse_event,
+                     sse_response)
 
 BACKEND = 'odoo.addons.woow_ai_contact.models.ai_contact_backend'
 PNG_B64 = base64.b64encode(TINY_PNG).decode()
@@ -335,6 +336,7 @@ class TestOpenAiMessages(AiContactCase):
     def test_conversation_events_hook(self):
         # core: no events, no block, an empty list for n8n
         Channel = type(self.env['discuss.channel'])
+        clear_company_time_zone(self.env)  # the time zone of the time line (company, else person) is used
         self.internal.tz = 'Asia/Taipei'
         chat = self.chat(self.internal)
         self.post(chat, self.internal, 'hi')

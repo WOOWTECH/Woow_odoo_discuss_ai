@@ -120,6 +120,33 @@ class TestRunChecks(AiContactCase):
         self.assertEqual(job.state, 'skipped')
         self.assertEqual(len(self.notices(chat)), 1)
 
+    def busy_then(self, change):
+        """The first answer is HTTP 503; ``change()`` happens during the wait before the retry."""
+        chat, job = self.queued()
+
+        def wait(seconds):
+            change(chat)
+
+        with patch(BACKEND_POST, return_value=http_response(503, {'error': 'busy'})) as post, \
+                patch(BACKEND_SLEEP, side_effect=wait):
+            run(job)
+        return chat, job, post
+
+    def test_person_no_longer_allowed_before_a_retry(self):
+        # the checks before a retry are those before a fallback request (contract v1.3, 3.7 "as before a retry")
+        def unshare(chat):
+            self.contact.allowed_group_ids = self.env.ref('base.group_portal')
+        chat, job, post = self.busy_then(unshare)
+        self.assertEqual(post.call_count, 1, 'not sent again')
+        self.assertEqual(job.state, 'skipped')
+        self.assertFalse(self.notices(chat), 'no notice for a person who may not use the assistant')
+
+    def test_newer_message_before_a_retry(self):
+        chat, job, post = self.busy_then(lambda chat: self.post(chat, self.internal, '還有一個問題'))
+        self.assertEqual(post.call_count, 1, 'not sent again: the newest job answers')
+        self.assertEqual(job.state, 'skipped')
+        self.assertEqual(self.jobs(chat)[-1].state, 'pending')
+
     def test_ready_connection_still_answers(self):
         chat, job = self.queued()
         with patch(BACKEND_POST, return_value=openai_ok('答案')):

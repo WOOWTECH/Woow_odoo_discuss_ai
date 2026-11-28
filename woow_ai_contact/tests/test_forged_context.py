@@ -51,6 +51,46 @@ class TestForgedContext(AiContactCase):
             subtype_xmlid='mail.mt_comment')
         self.assert_clean_job(self.jobs(chat))
 
+    def test_ir_default_rows_fill_no_job_field(self):
+        # contract v1.3 (3.5): create() also fills a field it is not given from ir.default rows, a global one or
+        # the poster's own (an internal user may set defaults for themselves); cleaning the context does not
+        # stop that, so the job is created with every field given
+        chat = self.chat(self.internal)
+        earlier = self.post(chat, self.internal, 'earlier')
+        self.jobs(chat).unlink()
+        forged = dict({key[len('default_'):]: value for key, value in FORGED.items()},
+                      finished_at='2099-01-01 00:00:00', link_only_attachments='1,2,3', reply_message_id=earlier.id,
+                      run_after='2099-01-01 00:00:00')
+        Default = self.env['ir.default'].sudo()
+        for field, value in forged.items():
+            Default.set('woow.ai.job', field, value)
+            Default.set('woow.ai.job', field, value, user_id=self.internal.id)
+        self.assertEqual(self.env['woow.ai.job'].with_user(self.internal).sudo().default_get(['state'])['state'],
+                         'running',
+                         'the rows are in force')
+        self.post(chat, self.internal, '請問營業時間？')
+        job = self.jobs(chat)
+        self.assert_clean_job(job)
+        self.assertEqual((job.finished_at, job.link_only_attachments, job.reply_message_id),
+                         (False, False, self.env['mail.message']))
+        self.assertLess(job.run_after.year, 2099)
+        # and through a superuser environment with the forged context as well
+        self.jobs(chat).unlink()
+        chat.with_user(self.internal).sudo().with_context(**FORGED).message_post(
+            body='再問一次', author_id=self.internal.partner_id.id, message_type='comment',
+            subtype_xmlid='mail.mt_comment')
+        self.assert_clean_job(self.jobs(chat))
+
+    def test_every_job_field_is_given(self):
+        # a field added to the job later must be given by _create_for_message too (ir.default would fill it)
+        chat = self.chat(self.internal)
+        message = self.post(chat, self.internal, 'hi')
+        Job = self.env['woow.ai.job']
+        values = Job._new_job_values(chat, self.contact, message)
+        automatic = {'id', 'create_uid', 'create_date', 'write_uid', 'write_date'}
+        stored = {name for name, field in Job._fields.items() if field.store and name not in automatic}
+        self.assertEqual(set(values), stored)
+
     def test_chat_created_with_forged_defaults(self):
         # a normal user over channel_get: the sudo() after with_user() already drops the keys in Odoo 18, so
         # this one documents the behaviour; the next test fails without the module's clean_context

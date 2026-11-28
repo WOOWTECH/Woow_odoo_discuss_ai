@@ -28,6 +28,15 @@ CONNECTION_FIELDS = ('backend_type', 'endpoint_url', 'api_key', 'model', 'timeou
                      'has_data_tools', 'has_memory', 'customer_safe')
 
 
+def clear_company_time_zone(env):
+    """No company time zone (contract v1.3, 3.7): neither a working schedule (where the Resource module is
+    installed, as with Project) nor a tz on the company's partner, so the person's time zone applies."""
+    company = env.company
+    if 'resource_calendar_id' in company._fields:
+        company.resource_calendar_id = False
+    company.partner_id.tz = False
+
+
 def make_contact(env, connection=None, **vals):
     """AI assistant for tests. Connection fields among `vals` go to its own new
     AI connection (or are written on `connection`, shared, when given)."""

@@ -24,11 +24,11 @@ Odoo 18 的 **discuss AI** 模組：讓內部用戶與 portal 用戶在 Discuss 
 | `woow_ai_contact` | 可用 | AI 助理與 AI 連線（n8n、LiteLLM）、回覆佇列、雙向檔案、推送 API、像 OdooBot 一樣自動出現在聊天清單、portal `/my/ai`、每月用量 |
 | `woow_ai_contact_portal_discuss` | 可用（有 [woow_odoo_portal_discuss](https://github.com/WOOWTECH/woow_odoo_portal_discuss) 時自動安裝） | portal 單一入口：AI 助理變成 `/my/discussions` 的「AI 助理」分頁，`/my/ai` 轉到那裡 |
 
-## 對齊（合約 v1.2）
+## 對齊（合約 v1.3）
 
-三個產品靠同一份書面合約 [docs/CONTRACT.md](docs/CONTRACT.md) 維持一致的設定方式與運作方式：連線與助理的欄位、角色與選單、一則訊息怎麼處理、n8n 與 LiteLLM 的請求格式、使用者看到什麼、紀錄與用量、`neutralize.sql`、繁中用詞、升級規則。**這一版（18.0.2.2.0）實作合約 v1.2。**
+三個產品靠同一份書面合約 [docs/CONTRACT.md](docs/CONTRACT.md) 維持一致的設定方式與運作方式：連線與助理的欄位、角色與選單、一則訊息怎麼處理、n8n 與 LiteLLM 的請求格式、使用者看到什麼、紀錄與用量、`neutralize.sql`、繁中用詞、升級規則。**這一版（18.0.2.3.0）實作合約 v1.3。**
 
-合約套件一字不差地放在 `woow_ai_contact/tests/contract/`（測試資料、共用檢查、`SHA256SUMS` 與 `READY`；用 `cd woow_ai_contact/tests/contract && sha256sum -c SHA256SUMS` 核對）。`tests/test_contract.py` 用本模組自己的程式跑合約的 14 項檢查（測試標籤 `woow_ai_contract`；請用預設或 info 的 log 等級執行）。不要在這裡改合約套件：合約要改就出新的合約版本。
+合約套件一字不差地放在 `woow_ai_contact/tests/contract/`（測試資料、共用檢查、`SHA256SUMS` 與 `READY`；用 `cd woow_ai_contact/tests/contract && sha256sum -c SHA256SUMS` 核對）。`tests/test_contract.py` 用本模組自己的程式跑合約的 15 項檢查（測試標籤 `woow_ai_contract`；請用預設或 info 的 log 等級執行）。不要在這裡改合約套件：合約要改就出新的合約版本。
 
 ## 安裝
 
@@ -64,6 +64,31 @@ Odoo 18 的 **discuss AI** 模組：讓內部用戶與 portal 用戶在 Discuss 
 - **可使用的群組**：預設只有內部用戶；留空（且沒有分享給任何人）＝不能私訊，機器人聯絡人保持封存，不會自動建私訊、也搜尋不到。加入 Portal 群組＝所有 portal 用戶都能用，表單會顯示警告。
 - **分享給**（存取分頁）：逐一挑選可以使用的使用者，通常是 portal 客戶。加入後對方立刻有這個私訊（附歡迎訊息、算未讀），在後台討論或 portal 討論區直接看得到；移除後（且不在允許的群組裡）私訊從對方清單移除（保留紀錄），對方再傳訊息 AI 只回「您沒有使用這個 AI 助理的權限」、不呼叫後端，portal 也不再列出。封存 AI 助理不算取消分享（對話保留、回封存通知）。
 - **推送 API**：按「產生推送金鑰」，金鑰只顯示一次（只存雜湊）。
+
+### 升級到 18.0.2.3.0（合約 v1.3）
+
+從 18.0.2.2.0 升級：用新映像跑一次 `-u woow_ai_contact`，本 repo 的兩個模組要來自同一個 commit。不搬任何資料：升級只在回覆工作上多一個欄位（「只給下載連結的檔案」，模型無法讀取的檔案，見下面），一開始是空的。
+
+**升級前先看：哪些助理會停止回覆。** 現在會回覆的都不會停：上線檢查、模型與可給客戶使用的規則都沒有改。只有一種情況：回答（或推送的文字）只有一個照抄的發言者標籤（例如只有 `[負責同事 王小明]`、沒有內容），現在算空的，使用者會收到錯誤訊息（推送回 400 `empty_message`），跟其他空的回答一樣。想知道目前時間會用哪個時區，跑這個唯讀查詢（有裝資源模組時，例如裝了專案；沒有就跑第二個）：
+
+```sql
+SELECT c.id, c.name, rc.tz AS schedule_tz, p.tz AS partner_tz
+  FROM res_company c LEFT JOIN resource_calendar rc ON rc.id = c.resource_calendar_id
+  JOIN res_partner p ON p.id = c.partner_id;
+SELECT c.id, c.name, p.tz AS partner_tz FROM res_company c JOIN res_partner p ON p.id = c.partner_id;  -- 沒有資源模組
+```
+
+看主要公司（回覆時用的公司）那一列：先用 `schedule_tz`，沒有就用 `partner_tz`，再沒有就用每個人自己的時區，最後是 UTC。
+
+改了什麼：
+
+- **目前時間**（合約 v1.3：沒有它時，模型會猜日期，可能在星期六跟客戶說今天是星期三）：每次請求都帶目前時間。LiteLLM：system 訊息裡的一行，放在身分區塊之後、對話事件之前，`Current time: 2026-11-28 10:20 (Saturday), time zone Asia/Taipei (UTC+08:00).`；n8n：`"now": {"utc", "local", "tz", "weekday"}`。時區依序取第一個有設定的：公司的、對話的人自己的（偏好設定）、UTC。公司是主要公司（回覆時用的公司：回覆以超級使用者身分執行）。公司的時區是它工作時間表的「時區」（它的「預設工作時間」；有裝資源模組時才有，例如裝了專案：有裝員工模組時在 設定 → 員工 →「公司的上班時間」；開發者模式在 設定 → 技術 → 資源 →「工作時間表」），沒有就用公司本身那個聯絡人的 `tz`（沒有表單顯示：用匯入更新那個聯絡人的 `tz` 欄，或在 Odoo shell 執行 `env.company.partner_id.tz = 'Asia/Taipei'`）。不是有效時區名稱的當作沒有設定。外掛模組的對話事件區塊也用同一個時區。
+- **回答與推送文字裡的標籤**：開頭的 `[真人客服 …]`、`[客戶 …]`、`[負責同事 …]`（或只有種類）標籤，是模型從對話紀錄照抄的，AI 貼出的每一段文字（n8n 回覆、LiteLLM 回答（串流或不串流）、推送的文字）都會連同前後的空白一起拿掉（空白指 Python `str.isspace()` 認得的字元，所以也包括全形空白與不換行空白，以及零寬度的 U+200B、U+FEFF）。標籤後面緊接 `(` 時是 Markdown 連結的文字（`[客戶](https://…)`），會保留；內文後面的方括號、或開頭不是這種標籤的方括號（`[注意] …`、`[客戶服務中心] …`）也保留。討論 AI 的私訊不加標籤；其他模組打開「歷史帶發言者名字」（`_woow_ai_history_names`）時，開頭的 `[<名字>]` 若是對話中被標上的人也會拿掉，但後面還有一行也以這種標籤開頭時（一份誰做什麼的清單）就保留。助理自己的歡迎訊息與錯誤訊息照原樣貼出。
+- **模型無法讀取的檔案**（模型或 LiteLLM 選的路由拒絕一份 PDF 時，以前那段對話之後每一輪都會失敗，因為最近幾則訊息的檔案每一輪都會再送）：見「使用」。這幾次不算重試（不等待、不算在「重試次數」裡），全部受這次回答的逾時限制，剩不到一秒就不再送。每次再送之前（和重試之前一樣）都重新檢查工作的條件（連線可以使用、對客戶時可給客戶使用；這個人還能用這個助理；助理還在回答這段對話、沒有暫停；沒有更新的訊息在等）：有一項不符合、或請求組不出來，就不再送（也不寫呼叫紀錄），保留被拒絕的結果，工作照那些檢查的結果結束。每次送出的請求各寫一筆呼叫紀錄（被拒絕的是 `http_error`），也各帶自己的目前時間。都沒有成功時，跟以前一樣失敗，也不記住任何檔案。
+- **記住的檔案**存在這段對話的回覆工作上：每個執行的工作都帶整份清單，每天清除超過 30 天的工作時也會留下帶著清單的最新一筆，所以只要對話還在就一直記著，一個月沒有訊息也一樣。換連線或換模型都不會清掉。這種檔案原本會當成檔案送出的地方，模型改收到它的下載連結那一行和說明；其他地方（比最近 3 則訊息更早的圖片、較早訊息或太大的文件、「只給下載連結」模式的文件）照平常顯示。要找出記著檔案的對話：討論 → 配置 →「回覆工作」，用篩選「只給下載連結的檔案」（清單也可以顯示同名欄位）。要讓這些檔案再送給模型（例如換成讀得懂 PDF 的模型後），打開其中一筆回覆工作，按「清除只給下載連結的檔案」：整段對話的清單都會清掉（之後又被拒絕的檔案會再記住）。
+- 新欄位與新按鈕的繁中用詞；既有翻譯都沒有改。
+
+退回 18.0.2.2.0：停網頁與 cron，換回 18.0.2.2.0 的映像，跑 `-u woow_ai_contact`，再啟動網頁與 cron。18.0.2.2.0 沒有檔案的備援、時間那一行與標籤規則：模型讀不了檔案的對話又會一直失敗，直到那個檔案離開最近幾則訊息。退回時新欄位會被刪掉（記住的檔案就忘了）；之後再升級時清單從空的開始。
 
 ### 升級到 18.0.2.2.0（合約 v1.2）
 
@@ -193,10 +218,10 @@ SELECT DISTINCT c.id, c.name, c.backend_type
 - **和專案 AI 在同一個資料庫時**：專案 AI（`woow_ai_task`）有自己的優先序 1 回覆排程，每個排程每趟都占住一個 cron worker。建議每個 AI 排程一個 cron 執行緒，再加一個給其他排程：兩個模組都裝時 `max_cron_threads` ≥ 3，助理表單會依它算到的排程數給建議值。AI 排程數和 cron 執行緒一樣多時（例如 2 和 2），兩邊都改成短趟（60 秒），讓其他排程有機會執行。只有一個 cron 執行緒時，`limit_time_real_cron` 要容得下兩邊的一趟，否則回覆改用執行緒模式（表單會說明）。threaded cron 程序的 `db_maxconn` 要 ≥ 兩個模組的同時處理數＋6。Live Chat AI 在網頁執行緒裡回覆，不算在內。
 
 ### LiteLLM
-AI 連線：後端選「LiteLLM（OpenAI 相容）」，後端網址 `https://<LiteLLM 主機>/v1`（或叢集內完整的 `http://<service>.<namespace>.svc.cluster.local:<port>/v1`，短服務名不接受），API 金鑰填 LiteLLM virtual key（建議限制可用模型；ChatGPT 訂閱池在 LiteLLM 記成 $0，預算擋不住，要用 rpm／tpm 上限），模型填 LiteLLM 模型名稱，串流保持開啟。文件預設「把檔案送給模型」（LiteLLM 會把 PDF、Word、Excel 交給讀得懂的模型），模型不收檔案時選「只給下載連結」。`user`／`metadata` 不會進到模型的提示詞（metadata 也不含 email），使用者身分（姓名、語言、時區、內部或 portal，不含 email）放在 system 訊息裡讓模型看得到。LiteLLM 連線一律可給客戶使用：Odoo 從不送工具。
+AI 連線：後端選「LiteLLM（OpenAI 相容）」，後端網址 `https://<LiteLLM 主機>/v1`（或叢集內完整的 `http://<service>.<namespace>.svc.cluster.local:<port>/v1`，短服務名不接受），API 金鑰填 LiteLLM virtual key（建議限制可用模型；ChatGPT 訂閱池在 LiteLLM 記成 $0，預算擋不住，要用 rpm／tpm 上限），模型填 LiteLLM 模型名稱，串流保持開啟。文件預設「把檔案送給模型」（LiteLLM 會把 PDF、Word、Excel 交給讀得懂的模型），模型不收檔案時選「只給下載連結」。模型（或 LiteLLM 選的路由）拒絕某個檔案時，對話不會壞掉：同一輪會拿掉檔案再送（見上面升級說明）；如果模型什麼檔案都不收，還是選「只給下載連結」比較好（不會先被拒絕一次）。`user`／`metadata` 不會進到模型的提示詞（metadata 也不含 email），使用者身分（姓名、語言、時區、內部或 portal，不含 email）與目前時間放在 system 訊息裡讓模型看得到。LiteLLM 連線一律可給客戶使用：Odoo 從不送工具。
 
 ### n8n
-n8n 的請求與回覆格式照合約 v1.2，和專案 AI、Live Chat AI 相同，同一個工作流程三個產品都能用（看 `assistant` 與 `surface` 分辨）。
+n8n 的請求與回覆格式照合約 v1.3，和專案 AI、Live Chat AI 相同，同一個工作流程三個產品都能用（看 `assistant` 與 `surface` 分辨；`now` 是目前時間，請放進 agent 的系統訊息）。
 
 **既有的 Chat Trigger（託管聊天）工作流程**（公開聊天，例如智居顧問）：AI 連線的後端網址填 `https://<n8n>/webhook/<webhookId>/chat`、簽章金鑰留空，按「測試連線」（HTTP 200）即可。Odoo 會帶 Chat Trigger 讀的 `action`、`sessionId`、`chatInput`，agent 回的 `{"output": "..."}` 發成一則訊息（markdown 連結與粗體會顯示）。限制：這種流程用 `sessionId` 自己記憶、不看 Odoo 送的歷史、提示詞與事件，也無法驗證請求來自 Odoo。使用者的圖片／檔案在 `message.attachments`（1 小時簽名網址），流程要用的話自己加 HTTP Request 節點下載。細節見 [docs/PROTOCOL.md](docs/PROTOCOL.md#n8n-chat-trigger-hosted-chat-workflows)。
 
@@ -213,6 +238,7 @@ n8n 的請求與回覆格式照合約 v1.2，和專案 AI、Live Chat AI 相同�
 - **AI 用量**（永久保存、不會自動刪除）：每月（UTC）依助理、連線、使用位置、範圍統計回覆次數與失敗次數，以及後端回報的 token（n8n 不回報，記 0）。給人工開發票參考，不是計費上限；呼叫紀錄只保留 30 天。有用量紀錄的助理或連線不能刪除，只能封存。
 - 其他模組可以透過 `discuss.channel` 的掛鉤讓 AI 助理回答別的頻道：發問者以訊息作者為準、歷史帶發言者名字、新問題取代哪些還在等的問題、送給後端的使用位置、用量範圍。見 [docs/PROTOCOL.md](docs/PROTOCOL.md#surface)。本 repo 沒有模組這樣用；專案 AI、Live Chat AI 有自己的核心。
 - 測試複本（`odoo-bin neutralize`）不會呼叫真的後端、也不接受推送：AI 連線的網址與金鑰清空並封存，推送金鑰清除。
+- 模型知道目前時間（18.0.2.3.0）：每次請求都帶，時區用主要公司的（它工作時間表的，沒有就用公司聯絡人的；再沒有就用對話的人的，最後用 UTC）。回答或推送文字開頭照抄的發言者標籤（`[真人客服 …]`、`[客戶 …]`、`[負責同事 …]`）張貼前會拿掉，不會看起來像是某個人寫的。模型讀不了的檔案不會讓對話壞掉：同一輪拿掉檔案立刻再送，這段對話之後只給那個檔案的下載連結。
 - 可傳圖片與檔案（LiteLLM 每次最多內嵌 4 張、約 7 MB；PDF、xlsx、xls、docx、csv、txt、md、json 等文件依「使用者傳送的文件」設定：預設原檔直接送給模型（Odoo 不轉換），模型不收檔案時選「只給下載連結」；其餘給 1 小時簽名網址，`web.base.url` 必須是 Odoo 的對外網址）；AI 回覆支援表格、清單、程式碼，白名單網域的圖片／檔案、n8n base64 檔案、回覆中的 `data:image` 內嵌圖都會存成附件。
 
 ## 隱私與安全

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'AI Assistants for Discuss',
-    'version': '18.0.2.2.0',
+    'version': '18.0.2.3.0',
     'category': 'Productivity/Discuss',
     'summary': 'Chat with AI assistants (LiteLLM, n8n) in Discuss and the portal; shared AI connections',
     'description': """
@@ -16,7 +16,7 @@ and call settings (system administrators only).
 
 This is the discuss AI product. Project AI (woow_ai_task) and Live Chat AI
 (im_livechat_ai) are separate products with their own runtime; the three
-follow one contract (docs/CONTRACT.md, version 1.2).
+follow one contract (docs/CONTRACT.md, version 1.3).
 
 * AI connections: backend type (LiteLLM or n8n), URL, write-only key, model,
   timeouts, retries, streaming, documents; Safe for Customers (always for
@@ -27,6 +27,11 @@ follow one contract (docs/CONTRACT.md, version 1.2).
   conversations in parallel, recovered after a restart
 * "typing" indicator while the backend answers, 5 minute default timeout;
   LiteLLM answers streamed (SSE) so proxies do not cut long answers
+* Every request carries the current time (the main company's time zone, else
+  the person's); a speaker label a model copies to the start of its answer or
+  of a push text is removed; a LiteLLM turn whose files the model cannot read
+  is sent again at once without them, and the conversation remembers those
+  files
 * Attachments both ways: user images inlined for LiteLLM, documents (PDF,
   xlsx, xls, docx, csv, txt, md, json) sent as they are as file parts (or as
   links), other files as signed 1-hour download links; Odoo converts

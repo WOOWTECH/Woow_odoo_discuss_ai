@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Contract v1.2 (docs/CONTRACT.md): the shared checks of tests/contract/harness.py, run against this
+"""Contract v1.3 (docs/CONTRACT.md): the shared checks of tests/contract/harness.py, run against this
 module's own code. tests/contract/ is copied byte for byte from the contract package: never edit it here.
 """
 
@@ -84,10 +84,12 @@ class TestContract(ContractChecks, AiContactCase):
                                                  subtype_xmlid='mail.mt_comment', attachment_ids=attachment.ids)
             contact._post_text(channel, earlier['assistant_text'])
         self._contract_post(channel, user, spec['text'])
+        self._contract_run_jobs(channel)
+        if spec.get('twice'):
+            # check 15: the person asks again in the same conversation, and that job runs once too
+            self._contract_post(channel, user, spec['text'])
+            self._contract_run_jobs(channel)
         jobs = self.env['woow.ai.job'].search([('channel_id', '=', channel.id)], order='id')
-        for job in jobs:
-            job._run_job(commit=False)
-        self.env.invalidate_all()
         logs = self.env['woow.ai.call.log'].search([('channel_id', '=', channel.id)])
         texts = [name for name, field in logs._fields.items() if field.type in ('char', 'text', 'html')]
         messages = self.env['mail.message'].search([('model', '=', 'discuss.channel'), ('res_id', '=', channel.id)])
@@ -97,6 +99,14 @@ class TestContract(ContractChecks, AiContactCase):
             'messages': [str(message.body) for message in messages] + [message.subject for message in messages
                                                                         if message.subject],
         }
+
+    def _contract_run_jobs(self, channel):
+        """Run the conversation's pending reply jobs once, oldest first (an older one is superseded by a newer one,
+        so one backend call per turn), in the test transaction."""
+        for job in self.env['woow.ai.job'].search([('channel_id', '=', channel.id), ('state', '=', 'pending')],
+                                                  order='id'):
+            job._run_job(commit=False)
+        self.env.invalidate_all()
 
     def contract_sign(self, secret, body, timestamp):
         return _signature_headers(secret, body, timestamp)
@@ -184,7 +194,7 @@ class TestContract(ContractChecks, AiContactCase):
         return {'jobs': self.env['woow.ai.job'].search_count([('channel_id', '=', channel.id)]),
                 'notices': notices.mapped('message_type')}
 
-    # --- the fourteen checks (Odoo collects only the test methods a class defines itself) ---
+    # --- the fifteen checks (Odoo collects only the test methods a class defines itself) ---
 
     def test_contract_01_answers(self):
         self.contract_check_01_answers()
@@ -227,3 +237,6 @@ class TestContract(ContractChecks, AiContactCase):
 
     def test_contract_14_job_rows(self):
         self.contract_check_14_job_rows()
+
+    def test_contract_15_file_fallback(self):
+        self.contract_check_15_file_fallback()

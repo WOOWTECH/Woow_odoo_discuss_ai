@@ -9,6 +9,7 @@ from odoo import http, SUPERUSER_ID
 from odoo.http import request
 from odoo.tools.sql import escape_psql
 
+from ..models.ai_contact_backend import clean_answer
 from ..tools import media
 
 _logger = logging.getLogger(__name__)
@@ -85,6 +86,9 @@ class WoowAiContactController(http.Controller):
         attachments = data.get('attachments') or []
         if not isinstance(to, dict) or not isinstance(text, str) or not isinstance(attachments, list):
             return fail(400, 'invalid_body')
+        # a text the AI posts, cleaned like an answer (contract v1.3, 3.14): reasoning blocks, special tokens
+        # and a leading speaker label go; a text that held nothing else is empty
+        text = clean_answer(text)
         if not text.strip() and not attachments:
             return fail(400, 'empty_message')
         user, error = self._push_recipient(env, to)
@@ -99,7 +103,7 @@ class WoowAiContactController(http.Controller):
             # a portal customer gets no message through a connection that is not safe for customers
             return fail(403, 'not_customer_safe')
         # rendered with the default rules (the chat may not exist yet)
-        prepared = contact._prepare_reply({'text': text, 'attachments': attachments})
+        prepared = contact._prepare_reply({'text': text, 'attachments': attachments}, answer=True)
         if not str(prepared['html']).strip() and not prepared['files']:
             return fail(400, 'empty_message', 'no text and no usable attachment')
         chat, _created = contact._get_or_create_chat(user)

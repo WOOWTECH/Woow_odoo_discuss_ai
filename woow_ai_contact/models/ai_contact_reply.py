@@ -23,7 +23,7 @@ from odoo.tools.misc import clean_context
 from ..tools import media
 from ..tools.logs import log_unexpected
 from ..tools.markdown import markdown_to_html
-from .ai_contact_backend import strip_think
+from .ai_contact_backend import clean_answer, strip_think
 
 _logger = logging.getLogger(__name__)
 
@@ -111,7 +111,7 @@ class WoowAiContactReply(models.Model):
         }
         return notes[source]
 
-    def _prepare_reply(self, reply, channel=None, message=None, budget=None):
+    def _prepare_reply(self, reply, channel=None, message=None, budget=None, answer=False):
         """{'text', 'attachments'} from a backend -> {'html': Markup, 'files': [...], 'warnings': [...]}
 
         Args:
@@ -122,9 +122,13 @@ class WoowAiContactReply(models.Model):
                 of the notes is its author's)
             budget (dict): what the files may take (_reply_budget), shared by
                 every reply of one backend answer; a new one when omitted
+            answer (bool): a text of the backend (an answer, a push): cleaned
+                with clean_answer, so no step brings back a speaker label
+                (contract v1.3, 3.14); the assistant's own welcome and error
+                messages (_post_text) only lose reasoning blocks
         """
         self.ensure_one()
-        text = strip_think(reply.get('text') or '')
+        text = (clean_answer if answer else strip_think)(reply.get('text') or '')
         files = []
         warnings = []
         domains = self._download_domains()
