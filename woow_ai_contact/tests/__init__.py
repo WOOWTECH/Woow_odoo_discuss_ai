@@ -27,3 +27,4 @@ from . import test_customer_gate
 from . import test_current_time
 from . import test_answer_labels
 from . import test_file_fallback
+from . import test_template_lines

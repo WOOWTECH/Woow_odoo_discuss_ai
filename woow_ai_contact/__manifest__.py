@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'AI Assistants for Discuss',
-    'version': '18.0.2.3.0',
+    'version': '18.0.2.4.0',
     'category': 'Productivity/Discuss',
     'summary': 'Chat with AI assistants (LiteLLM, n8n) in Discuss and the portal; shared AI connections',
     'description': """
@@ -16,7 +16,7 @@ and call settings (system administrators only).
 
 This is the discuss AI product. Project AI (woow_ai_task) and Live Chat AI
 (im_livechat_ai) are separate products with their own runtime; the three
-follow one contract (docs/CONTRACT.md, version 1.3).
+follow one contract (docs/CONTRACT.md, version 1.4).
 
 * AI connections: backend type (LiteLLM or n8n), URL, write-only key, model,
   timeouts, retries, streaming, documents; Safe for Customers (always for

@@ -123,8 +123,8 @@ class WoowAiContactReply(models.Model):
             budget (dict): what the files may take (_reply_budget), shared by
                 every reply of one backend answer; a new one when omitted
             answer (bool): a text of the backend (an answer, a push): cleaned
-                with clean_answer, so no step brings back a speaker label
-                (contract v1.3, 3.14); the assistant's own welcome and error
+                with clean_answer, so no step brings back a speaker label or a template line
+                (contract v1.4, 3.14); the assistant's own welcome and error
                 messages (_post_text) only lose reasoning blocks
         """
         self.ensure_one()

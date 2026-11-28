@@ -159,6 +159,19 @@ class TestAiContactHttp(HttpCase):
         self.assertEqual(message.attachment_ids.mimetype, 'image/png')
         self.assertNotIn('客戶', message.body)
 
+    def test_push_text_template_line(self):
+        """Contract v1.4, 3.14: a template line at the end of a push text goes; a text of only such lines is
+        refused like an empty one."""
+        key = self.contact.action_generate_push_key()['context']['default_push_key']
+        to = {'user_id': self.internal.id}
+        response = self.push({'to': to, 'text': '[Response]'}, key=key)
+        self.assertEqual((response.status_code, response.json()['error']), (400, 'empty_message'))
+        response = self.push({'to': to, 'text': '好的\n[Response]'}, key=key)
+        self.assertEqual(response.status_code, 200, response.text)
+        body = str(self.env['mail.message'].browse(response.json()['message_id']).body)
+        self.assertIn('好的', body)
+        self.assertNotIn('Response', body)
+
     def test_assistant_without_direct_chats(self):
         """discuss_direct_chat off (project-only assistant): not on the portal, no chat opened, no push."""
         project_ai = make_contact(self.env, self.contact.connection_id, name='HTTP Project AI',
