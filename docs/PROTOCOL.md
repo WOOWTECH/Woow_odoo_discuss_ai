@@ -2,7 +2,7 @@
 
 How `woow_ai_contact` (discuss AI) talks to an AI backend, and how a backend
 talks back (push API). AI connections support two backends: LiteLLM and n8n.
-The wire formats follow the cross-product contract v1.2
+The wire formats follow the cross-product contract v1.3
 ([CONTRACT.md](CONTRACT.md), sections 3.6 and 3.7), like project AI and Live
 Chat AI; this file adds Discuss AI's details.
 Everything below uses placeholders: `odoo.example.com`, `llm.example.com`,
@@ -80,11 +80,27 @@ Every call carries:
   of white space collapsed, `[` and `]` turned into `(` and `)`, at most 80
   characters (everybody may choose their own name). Another module may add
   fields (for example `is_guest` for a guest without partner).
+- **current time** (18.0.2.3.0, contract v1.3), computed once when the
+  request is built: `utc` (`YYYY-MM-DDTHH:MM:SSZ`), `local` (the same instant
+  in the time zone, `YYYY-MM-DDTHH:MM:SS±HH:MM`), `tz` (the IANA name) and
+  `weekday` (the English day of `local`). The time zone is the one of the
+  current company's partner (Settings → Companies, *Timezone*), else the
+  person's (the identity's `tz`), else `UTC`; a name that is not a known IANA
+  time zone counts as none. `n8n`: the `now` object. `openai`: one line of the
+  system message, after the identity block (see below). Without it a model
+  guesses the date, and may tell a customer the shop is open on a day it is
+  closed.
+
+```json
+{"utc": "2026-11-28T02:20:05Z", "local": "2026-11-28T10:20:05+08:00", "tz": "Asia/Taipei", "weekday": "Saturday"}
+```
+
 - **conversation events**: facts the model must know but did not say itself,
   supplied by another module through `discuss.channel._woow_ai_conversation_events`;
   discuss AI's direct chats have none. `openai`: a last block of the system
   message (`Conversation events recorded by Odoo, oldest first (facts, not
-  messages written by you; …)`), only when there are events. `n8n`:
+  messages written by you; times in <tz>, now <local time>)`, in the time zone
+  and at the instant of the current time), only when there are events. `n8n`:
   `"events": [{"time": "<ISO 8601 UTC>", "kind": "…", "text": "…"}]`, always
   present (`[]` in direct chats); put them into the agent's system message.
 - **user attachments** as `ATT` objects. `url` is a signed download link valid
@@ -245,7 +261,7 @@ Accept: text/event-stream
 {
   "model": "gpt-example",
   "messages": [
-    {"role": "system", "content": "你是 WoowTech 的產品顧問。\n\nYou are chatting in Odoo with this person (information only, no login is delegated):\n- name: 王小明\n- language: zh_TW\n- timezone: Asia/Taipei\n- account: portal user (customer)\n- user_id: 7\n- partner_id: 15"},
+    {"role": "system", "content": "你是 WoowTech 的產品顧問。\n\nYou are chatting in Odoo with this person (information only, no login is delegated):\n- account: portal user (customer)\n- user_id: 7\n- partner_id: 15\n- language: zh_TW\n- timezone: Asia/Taipei\n- name: 王小明\n\nCurrent time: 2026-11-28 10:20 (Saturday), time zone Asia/Taipei (UTC+08:00)."},
     {"role": "user", "content": "[附件] 規格.zip（application/zip，120.4 KB）：https://odoo.example.com/woow_ai/attachment/31/1793433600.9be2…"},
     {"role": "assistant", "content": "收到規格書，請問想了解哪個型號？"},
     {"role": "user", "content": [
@@ -272,8 +288,10 @@ Accept: text/event-stream
   deployment by it, so a LiteLLM connection without a model is *Blocked*: its
   *Test Connection* fails and its assistants call no backend (one notice).
 - The `system` message is always there: the prompt (when not empty), the
-  identity block, then the conversation events block (only when there are
-  events).
+  identity block, the current time as exactly one line
+  `Current time: YYYY-MM-DD HH:MM (<weekday>), time zone <tz> (UTC±HH:MM).`
+  (18.0.2.3.0), then the conversation events block (only when there are
+  events). The current time is not in the `metadata`.
 - `messages` always **start and end with a `user` turn** (some servers take the
   last item as the new input; Anthropic-style models would continue a trailing
   assistant turn): assistant messages before the first user message (the
@@ -345,6 +363,49 @@ other files stay links. Requests stay under 10 MB.
 `n8n` backends are unchanged: every attachment is an `ATT` object with a
 signed link (the workflow downloads it and may read it with its own nodes).
 
+### When the model cannot read a file
+
+A model, or the route LiteLLM picks, may refuse a file type, and the files of
+the last messages are sent again with every turn (images of the last 3 user
+messages, documents of the last 5): without a fallback, one such file made
+every turn fail until it left the window (the staging bench, 2026-11-28: a PDF
+refused with HTTP 500, then several turns of 「抱歉，我現在無法回覆，請稍後再試。」).
+Since 18.0.2.3.0 (contract v1.3):
+
+- When a request that carries file parts (inline images, or documents in mode
+  `file`) gets **HTTP 400, 413, 415, 422 or 500** (after the retries of 429 and
+  503, unchanged), the same turn is sent again **at once**: first without the
+  file parts of the earlier messages; then, when that answer is again one of
+  these statuses and file parts are left (those of the message being
+  answered), without any file part. When only the message being answered has
+  files, the second request is the one without any.
+- A file left out becomes its usual line, followed by the note:
+
+```text
+[附件] 型錄.pdf（application/pdf，88.0 KB）：https://odoo.example.com/woow_ai/attachment/12/1793433600.4f1c…
+[附件說明] 型錄.pdf：模型無法讀取這個檔案，只附下載連結。
+```
+
+- These requests are not retries: there is no wait, *Retries* does not count
+  them, and the answer's *Timeout* bounds them all (a request is not started
+  past it, and waits at most the time left). Before each one the same checks
+  as before the first request run (the AI may still answer the message). Each
+  request writes its own call log row (the refused ones `http_error` with
+  their HTTP code). The answer is the first one that succeeds; when none does,
+  the turn fails as before (the error message, the reply job `failed`).
+- **The conversation remembers.** The files left out of the request that
+  succeeded are never sent as file parts again in that conversation: later
+  requests carry their line and the same note, so a later turn does not fail
+  first. They take no place in the counts and the data budget of the files
+  that are sent. The list is kept on the conversation's reply jobs (*Files Sent
+  as Links Only*, attachment ids, on the reply job form); each job that runs
+  carries the whole list, so it outlives the 30-day cleanup of old jobs while
+  the chat is in use, and a reply job that is run again reads it too. When no
+  request succeeds, nothing is remembered (a server error must not mark the
+  files of a conversation unreadable).
+- A request without file parts, any other status (401, 404, 502, 504, an
+  exhausted 429 or 503, a timeout...) and `n8n` are handled exactly as before.
+
 ### Response
 
 Streamed (`Content-Type: text/event-stream`, the default):
@@ -371,10 +432,13 @@ data: [DONE]
   ignored; `[DONE]` ends the answer. A stream that ends without `[DONE]` and
   without a `finish_reason` is an invalid response.
 - A chunk carrying `error` is an invalid response.
+- Speaker labels at the start of the answer are removed from the whole
+  streamed text once it has ended, never from each delta (see *Labels in
+  answers* under *Reply rendering*).
 
 Not streamed (or a backend that ignores `stream` and answers JSON): a normal
 chat completion; the reply text is `choices[0].message.content` (a string, or a
-list of `{"type": "text"}` parts).
+list of `{"type": "text"}` parts), its speaker labels at the start removed.
 
 ```json
 {"choices": [{"message": {"role": "assistant",
@@ -431,6 +495,8 @@ readable by everyone who can open the workflow's executions.)
     {"role": "user", "text": "你好", "attachments": []}
   ],
   "events": [],
+  "now": {"utc": "2026-11-28T02:20:05Z", "local": "2026-11-28T10:20:05+08:00", "tz": "Asia/Taipei",
+          "weekday": "Saturday"},
   "action": "sendMessage",
   "sessionId": "woow-ai-0edfec80-42",
   "chatInput": "幫我看這份報價單"
@@ -441,6 +507,10 @@ readable by everyone who can open the workflow's executions.)
 reads (always `"sendMessage"`, the same value as `session_id`, and
 `message.text`); a Webhook-node workflow can ignore them. (In the JSON the
 keys follow `session_id`; their order carries no meaning.)
+
+`now` (18.0.2.3.0, contract v1.3) is the current time (see *Common context*):
+put it into the agent's system message, for example
+`{{ 'Current time: ' + $json.now.local + ' (' + $json.now.weekday + '), ' + $json.now.tz }}`.
 
 `assistant` is the AI assistant (its id and name), the key of contract v1
 that project AI and Live Chat AI send too; `contact` holds the same value and
@@ -515,7 +585,9 @@ HTTP 200 with JSON, synchronously (the call waits up to *Timeout*, at most
 
 - `reply` → one message; `replies` → several messages (at most 10); `skip` →
   no message at all; `output` (the default answer of an n8n AI Agent and of a
-  Chat Trigger) → one message, text only. When several are present the first
+  Chat Trigger) → one message, text only. Speaker labels at the start of each
+  reply text are removed (see *Labels in answers*); a reply left without text
+  and without a file is dropped like an empty one. When several are present the first
   of `skip`, `replies`, `reply`, `output` wins (`handoff` cancels `skip`, see
   below).
 - For convenience a bare string (`{"reply": "text"}`) and an n8n item list
@@ -541,7 +613,7 @@ HTTP 200 with JSON, synchronously (the call waits up to *Timeout*, at most
    so nothing else runs and n8n answers a non-200 status (or route failures to
    a *Respond to Webhook* node with status 401).
 3. **AI Agent** node — Prompt (user message) `{{ $json.message.text }}`;
-   system message `{{ ($json.system_prompt || 'You are a helpful assistant.') + ($json.events.length ? '\n\nConversation events (facts, not your words):\n' + $json.events.map(e => '- ' + e.time + ' ' + e.text).join('\n') : '') }}`;
+   system message `{{ ($json.system_prompt || 'You are a helpful assistant.') + '\n\nCurrent time: ' + $json.now.local + ' (' + $json.now.weekday + '), time zone ' + $json.now.tz + ($json.events.length ? '\n\nConversation events (facts, not your words):\n' + $json.events.map(e => '- ' + e.time + ' ' + e.text).join('\n') : '') }}`;
    chat model of your choice; optional memory keyed by
    `{{ $json.session_id }}`; tools such as the Odoo MCP client.
 4. **Respond to Webhook** node — Respond With `JSON`, Response Body:
@@ -591,7 +663,8 @@ external library; everything is escaped first, then sanitized):
 
 - `<think>…</think>` and `<thinking>…</thinking>` blocks (also unclosed, or
   reasoning ending with a lone closing tag) and special tokens such as
-  `<|eot_id|>` are removed first
+  `<|eot_id|>` are removed first, then the speaker labels at the start of the
+  text (*Labels in answers* below)
 - paragraphs and line breaks, `**bold**`, `*italic*`, `~~strike~~`, `` `code` ``,
   fenced code blocks, headings (`#`…`######` → h3–h5), bullet / numbered lists
   (nested by indentation), `>` quotes, `---` rules
@@ -639,6 +712,29 @@ Files in replies:
   `application/xhtml+xml`, `image/svg+xml`, `text/xml`, `application/xml`,
   any `…+xml`, and JavaScript / ECMAScript types. Office files (xlsx, docx,
   pptx) keep their own types.
+
+### Labels in answers
+
+A model sees speaker labels in histories (Project AI's `[客戶 <name>] `,
+`[負責同事 <name>] `, Live Chat AI's operator prefix `[真人客服 <name>] `) and
+may start its own answer with one; posted as it is, the answer would look
+written by that person (the bench: 「[真人客服 實測台｜你（管理員）] QA-SENSOR-02 的單價為
+600 測試幣。」). Since 18.0.2.3.0 (contract v1.3, 3.14), before an answer is
+posted, every label at its start is removed, as long as one is there:
+
+- optional white space, then `[<kind>]` or `[<kind> <text without ] or a line
+  break>]`, where `<kind>` is 真人客服, 客戶 or 負責同事 followed by `]` or a
+  space (ASCII or U+3000), then the white space after it (spaces, tabs, U+3000,
+  line breaks): `[負責同事 王小明] [客戶] 好的` → `好的`;
+- nothing else: a label later in the text, or a leading bracket that is not
+  such a label (`[注意] 截止日改了`, `[客戶服務中心] 電話 …`), stays;
+- every reply text: n8n `reply`, `replies`, `output`; LiteLLM answers, streamed
+  or not (the whole streamed text). An answer that held only labels is empty:
+  `invalid_response`, the person gets the error message.
+
+Discuss AI labels nobody itself (a direct chat has one person). A bridge that
+turns on author names (`_woow_ai_history_names`) also removes a copied
+`[<name>]` of a person of its conversation in `_woow_ai_review_answer`.
 
 ## Push API (AI writes first)
 

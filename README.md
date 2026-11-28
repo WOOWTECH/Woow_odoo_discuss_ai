@@ -30,18 +30,18 @@ core) was removed in 18.0.2.1.0; it was installed on no site.
 | `woow_ai_contact` | available | AI assistants and AI connections (n8n, LiteLLM), durable reply queue, files both ways, push API, chats listed like OdooBot's, portal `/my/ai`, monthly usage |
 | `woow_ai_contact_portal_discuss` | available (auto-installed with [woow_odoo_portal_discuss](https://github.com/WOOWTECH/woow_odoo_portal_discuss)) | One portal entry: the AI assistants become the "AI Assistants" tab of `/my/discussions`; `/my/ai` leads there |
 
-## Alignment (contract v1.2)
+## Alignment (contract v1.3)
 
 The three products are configured and run the same way through one written
 contract, [docs/CONTRACT.md](docs/CONTRACT.md): connection and assistant
 fields, roles and menus, how a turn runs, the n8n and LiteLLM wire formats,
 what people see, logs and usage, `neutralize.sql`, the zh_TW glossary and the
-upgrade rules. **This release (18.0.2.2.0) implements contract v1.2.**
+upgrade rules. **This release (18.0.2.3.0) implements contract v1.3.**
 
 The contract package is copied byte for byte into
 `woow_ai_contact/tests/contract/` (fixtures, the shared checks, `SHA256SUMS`
 and `READY`; check with `cd woow_ai_contact/tests/contract && sha256sum -c
-SHA256SUMS`). `tests/test_contract.py` runs the fourteen contract checks
+SHA256SUMS`). `tests/test_contract.py` runs the fifteen contract checks
 against this module's own code (test tag `woow_ai_contract`; run it at the
 default or info log level). Never edit the
 package here: a contract change is a new contract version.
@@ -96,6 +96,18 @@ package here: a contract change is a new contract version.
   (setting *Documents Users Send*: `file`, or `link` for a model that refuses
   file parts); everything else is a signed 1-hour link (`web.base.url` must
   be the public address of Odoo).
+- A file the model cannot read does not break the chat (18.0.2.3.0): when
+  LiteLLM refuses a request with files (HTTP 400, 413, 415, 422 or 500), the
+  same turn is sent again at once without the files of the earlier messages,
+  then without any file. The model gets the file's download line and the note
+  「模型無法讀取這個檔案，只附下載連結。」, and the conversation remembers it:
+  later turns send that file as a link only, so they do not fail first.
+- The model knows the current time (18.0.2.3.0): every request carries it,
+  in the company's time zone (else the person's, else UTC). LiteLLM gets one
+  line after the identity block, n8n the `now` object.
+- A speaker label that a model copies from a history to the start of its
+  answer (`[真人客服 …]`, `[客戶 …]`, `[負責同事 …]`) is removed before the
+  answer is posted (18.0.2.3.0), so an answer never looks written by a person.
 - The model knows who it talks to: a short identity block (account type,
   ids, language, time zone, then the name; no email) in the system message.
   The name comes last and is one line, brackets replaced, at most 80
@@ -175,6 +187,57 @@ them with sudo.
 | Allowed Groups | who may chat with it (default Internal User only); adding Portal opens it to every portal user (the form warns); empty with nobody shared = no direct chats: the bot partner stays archived, no chat is created and nobody finds it |
 | Shared With | single users (typically portal customers) who may chat with it in addition to the groups. Added: their chat is created at once (welcome message, unread). Removed (and in no allowed group): the chat leaves their lists (history kept) and the AI only answers "You do not have permission to use this AI assistant" without calling the backend. Archiving the AI assistant is not unsharing |
 | Push API | *Generate Push Key* shows the key once |
+
+### Upgrading to 18.0.2.3.0 (contract v1.3)
+
+From 18.0.2.2.0 (staging and production): one `-u woow_ai_contact` with the
+new image, both modules of this repository from the same commit. No data is
+migrated: the upgrade adds one column to the reply jobs (*Files Sent as Links
+Only*, the files the model could not read, see below), empty.
+
+**Before you upgrade: what can stop answering.** Nothing that answers today
+stops: no readiness, model or customer rule changes. One edge case: an answer
+made only of a copied speaker label (for example `[負責同事 王小明]` and no
+text) is now an empty answer, so the person gets the error message, as for any
+empty answer. There is no query to run.
+
+What changes:
+
+- **The current time** (contract v1.3, the bench found a model telling a
+  customer on a Saturday that it was Wednesday): every request carries it.
+  LiteLLM: one line of the system message, after the identity block and
+  before the conversation events,
+  `Current time: 2026-11-28 10:20 (Saturday), time zone Asia/Taipei (UTC+08:00).`
+  n8n: `"now": {"utc", "local", "tz", "weekday"}`. The time zone is the one of
+  the current company (its partner's *Timezone*), else the person's, else
+  UTC: **set the company's time zone** (Settings → Companies) where the
+  people of the site live in one time zone. The conversation events block of
+  a bridge uses the same time zone.
+- **Labels in answers**: a leading `[真人客服 …]`, `[客戶 …]` or `[負責同事 …]`
+  label (or the kind alone), which a model may copy from a history, is removed
+  from every answer before it is posted (n8n replies, LiteLLM answers,
+  streamed or not), with the white space after it. A bracket later in the
+  text, or another leading bracket (`[注意] …`, `[客戶服務中心] …`), stays.
+  Discuss AI itself labels nobody; the rule protects answers of workflows and
+  models shared with Project AI and Live Chat AI.
+- **A file the model cannot read** (the bench: one PDF the LiteLLM route
+  refused with HTTP 500 made every later turn of that chat fail, because the
+  files of the last messages are sent with every turn): see *Features*. The
+  extra requests are no retries (no wait, not counted in *Retries*), the
+  answer's *Timeout* bounds them all, and each one has its own call log row
+  (the refused ones `http_error`). When none succeeds, the turn fails as
+  before. The remembered files are kept on the conversation's reply jobs
+  (each job that runs carries the conversation's whole list, so it outlives
+  the 30-day cleanup of old jobs while the chat is in use), shown on the
+  reply job form. n8n is unchanged (it gets links).
+- New zh_TW terms for the new field; no existing translation changes.
+
+Rollback to 18.0.2.2.0: stop web and cron, switch to the 18.0.2.2.0 image, run
+`-u woow_ai_contact`, start web and cron. 18.0.2.2.0 has no fallback, no time
+line and no label rule: a chat with a file the model cannot read fails again
+until the file leaves the last messages. The rollback drops the new column
+(the remembered files are forgotten); upgrading again starts with an empty
+list.
 
 ### Upgrading to 18.0.2.2.0 (contract v1.2)
 
@@ -529,16 +592,21 @@ LiteLLM virtual key (scope it to the models of the assistants using it, with
 rpm/tpm limits where a budget cannot cap a subscription pool), Model = a
 LiteLLM model name. Keep *Stream Replies* on. *Documents Users Send*: `file`
 (LiteLLM passes PDF, Word and Excel files to models that read them), `link`
-for a model that refuses file parts. Neither `user` nor `metadata` is part
-of the model's prompt: the identity reaches the model through the system
-message. The metadata never carries the email.
+for a model that refuses file parts. A model (or the route LiteLLM picks)
+that refuses one file no longer breaks the chat: the turn is sent again
+without the files (see *Features*); a model that refuses every file is still
+better served with `link` (no refused request first). Neither `user` nor
+`metadata` is part of the model's prompt: the identity and the current time
+reach the model through the system message. The metadata never carries the
+email.
 A LiteLLM connection is always safe for customers: Odoo never sends tools.
 
 ### n8n
 
-The n8n request and answers follow contract v1.2, like project AI and Live Chat
+The n8n request and answers follow contract v1.3, like project AI and Live Chat
 AI, so one workflow can serve the three products (it reads `assistant` and
-`surface`). **Existing Chat Trigger workflow**
+`surface`; `now` gives the current time, put it into the agent's system
+message). **Existing Chat Trigger workflow**
 (public hosted chat, e.g. the smart-home advisor): AI connection Endpoint URL
 `https://<n8n>/webhook/<webhookId>/chat`, Signing Secret empty, then *Test
 Connection* (HTTP 200). Odoo sends the Chat Trigger fields `action`,
