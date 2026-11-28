@@ -884,6 +884,10 @@ class WoowAiJob(models.Model):
         typing = _typing_hub.add(self.env.cr.dbname, channel.id, contact.partner_id.id) if commit else None
         try:
             result = contact._call_backend(channel, history, job=self, before_call=commit_step)
+            # the call logs and what the conversation remembers are kept before the reply's downloads (a retry
+            # of this job reads the memory, contract v1.3, 3.7)
+            self._remember_link_only(result.get('link_only'))
+            commit_step()
             prepared = []
             # a bridge's channel may hand the conversation to a human (and
             # edit the replies); a direct chat never does
@@ -892,7 +896,8 @@ class WoowAiJob(models.Model):
                 # downloads happen here: no row lock held, nothing written yet; all the files of the
                 # answer share one budget (time and bytes)
                 budget = contact._reply_budget()
-                prepared = [contact._prepare_reply(reply, channel=channel, message=self.message_id, budget=budget)
+                prepared = [contact._prepare_reply(reply, channel=channel, message=self.message_id, budget=budget,
+                                                   answer=True)
                             for reply in result['replies']]
         finally:
             if typing:
@@ -901,8 +906,7 @@ class WoowAiJob(models.Model):
         if warnings and result.get('call_log'):
             log = result['call_log']
             log.write({'error': '; '.join(filter(None, [log.error] + warnings))[:MAX_JOB_ERROR_LENGTH]})
-        self._remember_link_only(result.get('link_only'))
-        commit_step()  # the call log (and what the conversation remembers: a retry of this job reads it)
+        commit_step()  # the warnings on the call log
 
         self._lock_channel_row()
         self._set_typing(False)
@@ -943,6 +947,19 @@ class WoowAiJob(models.Model):
                 self._give_up('empty reply', call_log=call_log)
         self._supersede_older()
         commit_step()
+
+    def action_forget_link_only_attachments(self):
+        """Forget the files the conversations of these jobs send as links only
+        (contract v1.3, 3.7: the memory lasts as long as the conversation,
+        changing the connection or the model does not clear it). After a
+        switch to a model that reads such files, an administrator clears it
+        here: the next request of the conversation sends them as file parts
+        again (and a fallback remembers them again if they are refused)."""
+        jobs = self.search([('channel_id', 'in', self.channel_id.ids), ('link_only_attachments', '!=', False)])
+        jobs.write({'link_only_attachments': False})
+        _logger.info("AI jobs %s: the files sent as links only of channels %s are forgotten (user %s)",
+                     jobs.ids, self.channel_id.ids, self.env.uid)
+        return True
 
     def _remember_link_only(self, attachment_ids):
         """Keep on this job the attachments the conversation sends as links

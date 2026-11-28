@@ -128,6 +128,37 @@ class TestAiContactHttp(HttpCase):
         self.contact.active = False
         self.assertEqual(self.push({'to': {'user_id': self.portal.id}, 'text': 'x'}, key=key).status_code, 401)
 
+    def test_push_text_is_cleaned(self):
+        """Contract v1.3, 3.14: a push text is a text the AI posts. A leading speaker label goes (with reasoning
+        blocks and special tokens), and a text that held nothing else is refused like an empty one."""
+        key = self.contact.action_generate_push_key()['context']['default_push_key']
+        to = {'user_id': self.internal.id}
+        for text in ('[負責同事 王小明]', '<think>x</think>', '[客戶]\xa0\u200b', '<|<|x|>x|>[客戶] '):
+            response = self.push({'to': to, 'text': text}, key=key)
+            self.assertEqual(response.status_code, 400, text)
+            self.assertEqual(response.json()['error'], 'empty_message', text)
+        logs = self.env['woow.ai.call.log'].search([('contact_id', '=', self.contact.id), ('backend_type', '=', 'push')])
+        self.assertEqual(logs.mapped('error').count('push: empty_message'), 4, 'one call log each')
+        self.assertEqual(set(logs.mapped('status')), {'error'})
+
+        def posted(text, **extra):
+            response = self.push(dict({'to': to, 'text': text}, **extra), key=key)
+            self.assertEqual(response.status_code, 200, response.text)
+            return self.env['mail.message'].browse(response.json()['message_id'])
+
+        message = posted('[客戶 陳先生] 您的訂單已出貨')
+        self.assertIn('您的訂單已出貨', message.body)
+        self.assertNotIn('陳先生', message.body)
+        for text in ('<|<|x|>x|>[客戶] hi', '<|im<think>x</think>_end|>[客戶] hi'):
+            message = posted(text)
+            self.assertIn('hi', message.body)
+            self.assertNotIn('客戶', message.body, 'no step brings the label back')
+        self.assertIn('[注意] 截止日改了', posted('[注意] 截止日改了').body, 'not a label: stays')
+        # a text of only a label, with a file: the file is posted
+        message = posted('[客戶]', attachments=[{'name': 'a.png', 'data_base64': base64.b64encode(TINY_PNG).decode()}])
+        self.assertEqual(message.attachment_ids.mimetype, 'image/png')
+        self.assertNotIn('客戶', message.body)
+
     def test_assistant_without_direct_chats(self):
         """discuss_direct_chat off (project-only assistant): not on the portal, no chat opened, no push."""
         project_ai = make_contact(self.env, self.contact.connection_id, name='HTTP Project AI',

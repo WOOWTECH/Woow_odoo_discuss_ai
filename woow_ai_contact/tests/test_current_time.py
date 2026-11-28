@@ -1,19 +1,21 @@
 # -*- coding: utf-8 -*-
-"""The current time in every request (contract v1.3, 3.6 and 3.7). The staging bench of 2026-11-28: nothing in
-the request said what time it was, and a model told a portal customer on a Saturday morning that it was
-Wednesday 17:51, "still within service hours".
+"""The current time in every request (contract v1.3, 3.6 and 3.7). Without it nothing in the request says what
+time it is, and a model may tell a portal customer on a Saturday morning that it is Wednesday afternoon, "still
+within service hours".
 
 n8n gets ``now`` ({utc, local, tz, weekday}); LiteLLM one line after the identity block. The time zone is the
-current company's, else the person's, else UTC; an unknown name counts as none. The product's own time source
-(ai_contact_backend.utc_now) is frozen here."""
+current company's (its working schedule's where the Resource module is installed, else its partner's), else the
+person's, else UTC; an unknown name counts as none. The product's own time source (ai_contact_backend.utc_now) is
+frozen here."""
 
 import json
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from odoo.tests.common import tagged
 
-from .common import BACKEND_POST, AiContactCase, http_response, openai_ok
+from .common import BACKEND_POST, AiContactCase, clear_company_time_zone, http_response, openai_ok
 
 CLOCK = 'odoo.addons.woow_ai_contact.models.ai_contact_backend.utc_now'
 FROZEN = datetime(2026, 11, 28, 2, 20, 5, 123456, tzinfo=timezone.utc)  # Saturday 10:20 in Taipei
@@ -25,7 +27,7 @@ class TestCurrentTime(AiContactCase):
     def setUp(self):
         super().setUp()
         self.company_partner = self.env.company.partner_id
-        self.company_partner.tz = False
+        clear_company_time_zone(self.env)
         self.internal.tz = False
         self.portal.tz = False
 
@@ -55,6 +57,30 @@ class TestCurrentTime(AiContactCase):
         self.env.flush_all()
         self.env.cr.execute('UPDATE res_partner SET tz = %s WHERE id = %s', (name, partner.id))
         partner.invalidate_recordset(['tz'])
+
+    def test_working_schedule_first(self):
+        # the company's working schedule (Resource module, installed with Project) comes before its partner's tz
+        Contact = self.env['woow.ai.contact']
+        stub = SimpleNamespace(_fields={'resource_calendar_id': None},
+                               resource_calendar_id=SimpleNamespace(tz='Asia/Tokyo'),
+                               partner_id=SimpleNamespace(tz='Europe/Paris'))
+        self.assertEqual(Contact._time_zone({'tz': 'America/New_York'}, company=stub).zone, 'Asia/Tokyo')
+        stub.resource_calendar_id = SimpleNamespace(tz=False)  # no working schedule
+        self.assertEqual(Contact._time_zone({'tz': 'America/New_York'}, company=stub).zone, 'Europe/Paris')
+        stub.resource_calendar_id = SimpleNamespace(tz='Not/A_Zone')
+        self.assertEqual(Contact._time_zone({}, company=stub).zone, 'Europe/Paris', 'an unknown name counts as none')
+        without = SimpleNamespace(_fields={}, partner_id=SimpleNamespace(tz=False))  # no Resource module
+        self.assertEqual(Contact._time_zone({'tz': 'America/New_York'}, company=without).zone, 'America/New_York')
+        self.assertEqual(Contact._time_zone({}, company=without).zone, 'UTC')
+        company = self.env.company
+        if 'resource_calendar_id' not in company._fields:
+            return  # the database's own working schedule: where the Resource module is installed (coexistence)
+        company.resource_calendar_id = self.env['resource.calendar'].create({'name': 'Contract time zone',
+                                                                             'tz': 'Asia/Taipei'})
+        self.company_partner.tz = 'Europe/Paris'
+        self.internal.tz = 'America/New_York'
+        self.assertEqual(self.time_lines(self.litellm_body()),
+                         ['Current time: 2026-11-28 10:20 (Saturday), time zone Asia/Taipei (UTC+08:00).'])
 
     def test_company_time_zone_wins(self):
         self.company_partner.tz = 'Asia/Taipei'
@@ -145,6 +171,16 @@ class TestCurrentTime(AiContactCase):
         line = self.time_lines(json.loads(post.call_args.kwargs['data']))[0]
         sent = datetime.strptime(line[len('Current time: '):len('Current time: ') + 16], '%Y-%m-%d %H:%M')
         self.assertTrue(before.replace(second=0, tzinfo=None) <= sent <= after.replace(tzinfo=None), line)
+
+    def test_the_runner_uses_the_main_company(self):
+        # the runner runs as the superuser: its current company is the main company, whatever the person's
+        other = self.env['res.company'].create({'name': 'Other Company'})
+        other.partner_id.tz = 'Asia/Tokyo'
+        self.internal.write({'company_ids': [(4, other.id)], 'company_id': other.id})
+        self.company_partner.tz = 'Asia/Taipei'
+        self.assertEqual(self.env.company, self.env.ref('base.main_company'))
+        self.assertEqual(self.time_lines(self.litellm_body()),
+                         ['Current time: 2026-11-28 10:20 (Saturday), time zone Asia/Taipei (UTC+08:00).'])
 
     def test_computed_for_each_request(self):
         # two requests of one turn (the file fallback) each carry the time they were built

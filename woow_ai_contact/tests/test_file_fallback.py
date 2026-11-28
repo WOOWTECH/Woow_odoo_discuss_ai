@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""LiteLLM: a model that cannot read a file (contract v1.3, 3.7; check 15 covers one case). The staging bench
-of 2026-11-28 had a PDF refused by the LiteLLM route (HTTP 500): every later turn sent it again (documents of
+"""LiteLLM: a model that cannot read a file (contract v1.3, 3.7; check 15 covers one case). A PDF refused by the
+model or the route LiteLLM picks (HTTP 500) used to break the chat: every later turn sent it again (documents of
 the last 5 user messages, images of the last 3) and failed too, so the person only got the error message.
 
 When a request with file parts gets HTTP 400, 413, 415, 422 or 500, the turn is sent again at once without the
@@ -10,6 +10,7 @@ request has its own call log; the conversation remembers the files left out of t
 import itertools
 import json
 import time
+from datetime import datetime, timezone
 from unittest.mock import patch
 
 from odoo.tests.common import new_test_user, tagged
@@ -17,11 +18,13 @@ from odoo.tests.common import new_test_user, tagged
 from odoo.addons.woow_ai_contact.models import ai_contact_backend
 from odoo.addons.woow_ai_contact.models.ai_contact_backend import FILE_FALLBACK_NOTE
 
-from .common import (BACKEND_POST, BACKEND_SLEEP, TINY_PDF, TINY_PNG, AiContactCase, http_response, openai_ok,
+from .common import (BACKEND_POST, BACKEND_SLEEP, TINY_PDF, TINY_PNG, AiContactCase, clear_company_time_zone,
+                     http_response, openai_ok,
                      sse_event, sse_response, delta)
 
 BACKEND = 'odoo.addons.woow_ai_contact.models.ai_contact_backend'
 BACKEND_TIME = BACKEND + '.time.time'
+CLOCK = BACKEND + '.utc_now'
 ANSWER = '看過了，這是答案。'
 _people = itertools.count(1)
 
@@ -312,6 +315,28 @@ class TestFileFallback(AiContactCase):
         self.assertEqual(job.state, 'failed')
         self.assertEqual([(log.status, log.http_status) for log in self.logs(chat)], [('http_error', 400)])
 
+    def test_less_than_a_second_left(self):
+        # contract v1.3, 3.7: a fallback request is never started with less than one second left: no request,
+        # no call log, and the job error stays the refusal
+        for left in (0.5, 0.999):
+            with self.subTest(left=left):
+                chat, _image = self.earlier_image()
+                real = time.time
+                shift = [0.0]
+
+                def late_refusal(*args, **kwargs):
+                    shift[0] = 300.0 - left
+                    return http_response(415, {'error': 'file'})
+
+                self.post(chat, self.person, '請問營業時間？')
+                job = self.jobs(chat)[-1]
+                with patch(BACKEND_TIME, side_effect=lambda: real() + shift[0]), \
+                        patch(BACKEND_POST, side_effect=late_refusal) as post, patch(BACKEND_SLEEP):
+                    job._run_job(commit=False)
+                self.assertEqual(post.call_count, 1)
+                self.assertEqual((job.state, job.error), ('failed', 'HTTP 415'))
+                self.assertEqual([log.status for log in self.logs(chat)], ['http_error'])
+
     def test_the_fallback_waits_at_most_until_the_deadline(self):
         self.connection.timeout_seconds = 120
         chat, _image = self.earlier_image()
@@ -335,23 +360,92 @@ class TestFileFallback(AiContactCase):
         self.assertTrue(0 < timeouts[1] <= 20, 'the time left: %s' % timeouts[1])
         self.assertEqual(job.state, 'done', job.error)
 
-    def test_blocked_before_the_fallback_request(self):
-        # the same check as before every request: an administrator made the connection not ready meanwhile
+    def test_the_connect_timeout_of_a_later_request(self):
+        # with less than the 10 s connect timeout left, the later request may not wait longer to connect
         chat, _image = self.earlier_image()
+        real = time.time
+        shift = [0.0]
+        timeouts = []
 
-        def refuse_and_block(*args, **kwargs):
-            self.connection.model = False
-            return http_response(400, {'error': 'file'})
+        def answer(*args, **kwargs):
+            timeouts.append(kwargs['timeout'])
+            if len(timeouts) == 1:
+                shift[0] = 296.0  # 4 s left
+                return http_response(400, {'error': 'file'})
+            return openai_ok(ANSWER)
 
         self.post(chat, self.person, '請問營業時間？')
         job = self.jobs(chat)[-1]
-        with patch(BACKEND_POST, side_effect=refuse_and_block) as post, patch(BACKEND_SLEEP):
+        with patch(BACKEND_TIME, side_effect=lambda: real() + shift[0]), \
+                patch(BACKEND_POST, side_effect=answer), patch(BACKEND_SLEEP):
             job._run_job(commit=False)
+        self.assertEqual(timeouts[0], (10, 300))
+        connect, read = timeouts[1]
+        self.assertTrue(1 <= connect <= 4 and 1 <= read <= 4, timeouts[1])
+        self.assertEqual(job.state, 'done', job.error)
+
+    def test_each_request_has_its_own_current_time(self):
+        # each fallback request is built again, its current time too
+        chat, _image = self.earlier_image()
+        clear_company_time_zone(self.env)
+        self.person.tz = False  # UTC
+        backend = Backend(400)
+        clock = [datetime(2026, 11, 28, 2, 20, 5, tzinfo=timezone.utc), datetime(2026, 11, 28, 2, 23, 7,
+                                                                                tzinfo=timezone.utc)]
+        with patch(CLOCK, side_effect=clock):
+            job = self.ask(chat, backend)
+        lines = [[line for line in payload['messages'][0]['content'].splitlines() if line.startswith('Current time')]
+                 for payload in backend.sent]
+        self.assertEqual(len(lines), 2)
+        self.assertNotEqual(lines[0], lines[1])
+        self.assertIn('02:20', lines[0][0])
+        self.assertIn('02:23', lines[1][0])
+        self.assertEqual(job.state, 'done', job.error)
+
+    def refused_during(self, change):
+        """The person asks; the first request (with the earlier image) is refused while ``change()`` happens
+        (an administrator, a newer message...). Returns (job, post mock)."""
+        chat, _image = self.earlier_image()
+
+        def refuse(*args, **kwargs):
+            change(chat)
+            return http_response(400, {'error': 'file'})
+
+        self.post(chat, self.person, '請問營業時間？')
+        job = self.jobs(chat).filtered(lambda j: j.state == 'pending')[-1:]
+        with patch(BACKEND_POST, side_effect=refuse) as post, patch(BACKEND_SLEEP):
+            job._run_job(commit=False)
+        return chat, job, post
+
+    def test_blocked_before_the_fallback_request(self):
+        # the run-time gate again before a fallback request: the connection is no longer ready
+        chat, job, post = self.refused_during(lambda chat: setattr(self.connection, 'model', False))
         self.assertEqual(post.call_count, 1, 'nothing sent again')
         self.assertEqual(job.state, 'skipped')
-        self.assertEqual([log.status for log in self.logs(chat)], ['http_error', 'error'])
+        self.assertEqual([log.status for log in self.logs(chat)], ['http_error'], 'no call log for a request not sent')
         notices = self.bot_messages(chat).filtered(lambda message: message.message_type == 'notification')
         self.assertEqual(len(notices), 1, 'the blocked notice')
+        self.assertFalse(job.link_only_attachments)
+
+    def test_author_denied_before_the_fallback_request(self):
+        # the person may no longer use the assistant: no fallback request, the job is skipped without a notice
+        def unshare(chat):
+            self.contact.allowed_group_ids = self.env.ref('base.group_portal')
+        chat, job, post = self.refused_during(unshare)
+        self.assertEqual(post.call_count, 1)
+        self.assertEqual(job.state, 'skipped')
+        self.assertEqual(len(self.logs(chat)), 1)
+        self.assertFalse(self.bot_messages(chat).filtered(lambda message: message.message_type == 'notification'))
+
+    def test_newer_message_before_the_fallback_request(self):
+        # a newer message waits: the newest job answers, this one sends nothing more
+        chat, job, post = self.refused_during(lambda chat: self.post(chat, self.person, '還有一個問題'))
+        self.assertEqual(post.call_count, 1)
+        self.assertEqual(job.state, 'skipped')
+        self.assertEqual(len(self.logs(chat)), 1)
+        newest = self.jobs(chat)[-1]
+        self.assertEqual(newest.state, 'pending', 'the newer one waits')
+        self.assertIn('還有一個問題', str(newest.message_id.body))
 
     # --- call logs ---
 
@@ -415,6 +509,50 @@ class TestFileFallback(AiContactCase):
         self.assertEqual(len(backend.sent), 1, 'the retry sends no first failing request')
         self.assertFalse(file_parts(backend.sent[0]))
         self.assertEqual((job.state, job.run_count), ('done', 2), job.error)
+
+    def test_memory_ids_that_are_not_ids(self):
+        # a value that is no id (a superscript digit passes isdigit() but not int()) never breaks a turn
+        chat, image = self.earlier_image()
+        self.jobs(chat).write({'link_only_attachments': ' ²,abc,,%s, 007 ,-3,1.5,٣' % image.id})
+        self.assertEqual(self.contact._link_only_attachment_ids(chat), {image.id, 7})
+        backend = Backend(400)
+        job = self.ask(chat, backend)
+        self.assertEqual(len(backend.sent), 1, 'the image is remembered')
+        self.assertEqual(job.state, 'done', job.error)
+
+    def test_commit_before_each_request(self):
+        # no transaction stays open during a request: commit, request, commit, request; and the call logs and
+        # the memory are committed before the reply's downloads
+        chat, _image = self.earlier_image()
+        self.post(chat, self.person, '請問營業時間？')
+        job = self.jobs(chat)[-1]
+        events = []
+        backend = Backend(400)
+
+        def post(*args, **kwargs):
+            events.append('post')
+            return backend(*args, **kwargs)
+
+        Contact = type(self.contact)
+        prepare = Contact._prepare_reply
+
+        def prepare_reply(contact, *args, **kwargs):
+            events.append('prepare:%s' % (job.link_only_attachments or ''))
+            return prepare(contact, *args, **kwargs)
+
+        cr = self.env.cr
+        with patch.object(cr, 'commit', side_effect=lambda: events.append('commit')), patch.object(cr, 'rollback'), \
+                patch(BACKEND_POST, side_effect=post), patch(BACKEND_SLEEP), \
+                patch.object(Contact, '_prepare_reply', autospec=True, side_effect=prepare_reply):
+            job._run_job(commit=True)
+        self.assertEqual(job.state, 'done', job.error)
+        posts = [index for index, event in enumerate(events) if event == 'post']
+        self.assertEqual(len(posts), 2)
+        for index in posts:
+            self.assertEqual(events[index - 1], 'commit', events)
+        prepared = next(index for index, event in enumerate(events) if event.startswith('prepare:'))
+        self.assertIn('commit', events[posts[-1]:prepared], 'committed after the call, before the downloads')
+        self.assertTrue(events[prepared].split(':', 1)[1], 'the memory is written by then')
 
     def test_remembered_files_count_for_nothing(self):
         # a remembered file takes no place in the counts and the budget of the files that are sent: a newer

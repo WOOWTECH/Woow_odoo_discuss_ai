@@ -24,6 +24,10 @@
         <field name="model">woow.ai.job</field>
         <field name="arch" type="xml">
             <form string="Reply Job" create="0" edit="0">
+                <header>
+                    <button name="action_forget_link_only_attachments" type="object"
+                            string="Forget Files Sent as Links" invisible="not link_only_attachments"/>
+                </header>
                 <sheet>
                     <group>
                         <group>

@@ -27,10 +27,11 @@ follow one contract (docs/CONTRACT.md, version 1.3).
   conversations in parallel, recovered after a restart
 * "typing" indicator while the backend answers, 5 minute default timeout;
   LiteLLM answers streamed (SSE) so proxies do not cut long answers
-* Every request carries the current time (the company's time zone, else the
-  person's); a speaker label a model copies to the start of its answer is
-  removed; a LiteLLM turn whose files the model cannot read is sent again at
-  once without them, and the conversation remembers those files
+* Every request carries the current time (the main company's time zone, else
+  the person's); a speaker label a model copies to the start of its answer or
+  of a push text is removed; a LiteLLM turn whose files the model cannot read
+  is sent again at once without them, and the conversation remembers those
+  files
 * Attachments both ways: user images inlined for LiteLLM, documents (PDF,
   xlsx, xls, docx, csv, txt, md, json) sent as they are as file parts (or as
   links), other files as signed 1-hour download links; Odoo converts

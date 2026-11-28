@@ -218,11 +218,13 @@ class DiscussChannel(models.Model):
     def _woow_ai_history_names(self):
         """True when the history turns written by people carry their author's
         name (channels with several people): ``[<name>] <text>``. Core: off
-        (a direct chat has one person). A bridge that turns it on also removes
-        a ``[<name>]`` of a person of the conversation that a model copied to
-        the start of its answer (contract v1.3, 3.14), in
-        ``_woow_ai_review_answer``; the core removes the labels of the kinds
-        真人客服, 客戶 and 負責同事 from every answer."""
+        (a direct chat has one person). When it is on, the core also removes
+        such a label that a model copied to the start of its answer: a
+        leading ``[<name>]`` of an author it labelled in the history (contract
+        v1.3, 3.14; woow.ai.contact._backend_request), besides the labels of
+        the kinds 真人客服, 客戶 and 負責同事 that it removes from every
+        answer. A bridge's own prefix (``_woow_ai_author_role``) is not such a
+        label: the bridge removes what it adds."""
         return False
 
     def _woow_ai_supersede_policy(self):
@@ -435,11 +437,13 @@ class DiscussChannel(models.Model):
         return one_line_name(name)
 
     def _woow_ai_history(self, contact, messages):
-        """Messages -> [{'role', 'text', 'attachments', 'message_id'}] (no empty entries).
+        """Messages -> [{'role', 'text', 'attachments', 'message_id', 'label'}] (no empty entries).
 
         When the surface turns author names on (``_woow_ai_history_names``),
         the text of every turn written by a person (role ``user``) starts
-        with ``[<author name>] `` unless the bridge gave its own prefix."""
+        with ``[<author name>] `` unless the bridge gave its own prefix;
+        ``label`` is that name ('' otherwise): a leading ``[<name>]`` of one
+        of them is removed from the answer."""
         self.ensure_one()
         names = self._woow_ai_history_names()
         history = []
@@ -453,9 +457,10 @@ class DiscussChannel(models.Model):
             if not role:
                 continue
             role, prefix = role
+            label = ''
             if names and role == 'user' and not prefix:
-                name = self._woow_ai_author_name(message)
-                prefix = '[%s] ' % name if name else ''
+                label = self._woow_ai_author_name(message)
+                prefix = '[%s] ' % label if label else ''
             text = html_to_text(message.body)
             if len(text) > MAX_MESSAGE_TEXT:
                 text = text[:MAX_MESSAGE_TEXT] + TRUNCATED_MARKER
@@ -468,5 +473,6 @@ class DiscussChannel(models.Model):
                 'text': (prefix + text) if text else prefix.strip(),
                 'attachments': attachments,
                 'message_id': message.id,
+                'label': label,
             })
         return history
