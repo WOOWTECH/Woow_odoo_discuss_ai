@@ -446,10 +446,10 @@ class TestN8nJob(AiContactCase):
             run(self.jobs(chat)[-1])
         body = json.loads(post.call_args.kwargs['data'])
         # 18.0.2.0.0 adds "surface", 18.0.2.2.0 "assistant" (contract v1; "contact" stays for the workflows
-        # written before): additive, existing workflows ignore them
+        # written before), 18.0.2.3.0 "now" (contract v1.3): additive, existing workflows ignore them
         self.assertEqual(set(body), {'event', 'session_id', 'action', 'sessionId', 'chatInput', 'assistant',
                                      'contact', 'user', 'channel', 'surface', 'system_prompt', 'message',
-                                     'history', 'events'})
+                                     'history', 'events', 'now'})
         self.assertEqual(body['assistant'], body['contact'])
         self.assertEqual(body['surface'], {'type': 'discuss'})
         self.assertEqual((body['action'], body['sessionId'], body['chatInput']),

@@ -218,7 +218,11 @@ class DiscussChannel(models.Model):
     def _woow_ai_history_names(self):
         """True when the history turns written by people carry their author's
         name (channels with several people): ``[<name>] <text>``. Core: off
-        (a direct chat has one person)."""
+        (a direct chat has one person). A bridge that turns it on also removes
+        a ``[<name>]`` of a person of the conversation that a model copied to
+        the start of its answer (contract v1.3, 3.14), in
+        ``_woow_ai_review_answer``; the core removes the labels of the kinds
+        真人客服, 客戶 and 負責同事 from every answer."""
         return False
 
     def _woow_ai_supersede_policy(self):

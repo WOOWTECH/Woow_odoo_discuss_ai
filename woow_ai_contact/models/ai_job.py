@@ -510,6 +510,13 @@ class WoowAiJob(models.Model):
     error = fields.Char(string='Error', readonly=True)
     context_message_id = fields.Integer(string='Last Message In Context', readonly=True,
                                         help='Highest message id sent to the backend as conversation')
+    # contract v1.3 (3.7): the conversation remembers the files the model could not read
+    # (woow.ai.contact._link_only_attachment_ids reads the jobs of the conversation)
+    link_only_attachments = fields.Char(
+        string='Files Sent as Links Only', readonly=True, copy=False,
+        help='Ids of the attachments of this conversation the model could not read: a request with them was '
+             'refused, and the same turn sent without them was answered. Every later request of the '
+             'conversation sends them as download links only, with a note for the model.')
 
     @api.depends('channel_id')
     def _compute_display_name(self):
@@ -522,18 +529,36 @@ class WoowAiJob(models.Model):
     def _create_for_message(self, channel, contact, message, kind='reply'):
         """Queue the reply job of `message`. It runs in the poster's request,
         whose context the client sets (/mail/message/post applies it): every
-        field comes from these values or the field defaults, never from a
-        ``default_<field>`` key of that context (a forged state, run count or
-        start would pin or exhaust the job)."""
-        job = self.sudo().with_context(clean_context(self.env.context)).create({
-            'channel_id': channel.id,
-            'contact_id': contact.id,
-            'message_id': message.id,
-            'kind': kind,
-            'run_after': fields.Datetime.now() + timedelta(seconds=DEBOUNCE_SECONDS),
-        })
+        field comes from these values, never from a ``default_<field>`` key of
+        that context (a forged state, run count or start would pin or exhaust
+        the job). Every field is given (contract v1.3, 3.5): ``create`` would
+        fill a missing one from an ``ir.default`` row too (a global one, or
+        the poster's own: an internal user may set defaults for themselves),
+        and cleaning the context does not stop that."""
+        job = self.sudo().with_context(clean_context(self.env.context)).create(
+            self._new_job_values(channel, contact, message, kind))
         job._schedule_dispatch()
         return job
+
+    @api.model
+    def _new_job_values(self, channel, contact, message, kind='reply'):
+        """The values of a new job: one for every field of the model, so that
+        no ``ir.default`` row and no context key fills one (_create_for_message)."""
+        return {
+            'channel_id': channel.id,
+            'contact_id': contact.id,
+            'kind': kind,
+            'message_id': message.id,
+            'reply_message_id': False,
+            'state': 'pending',
+            'run_count': 0,
+            'run_after': fields.Datetime.now() + timedelta(seconds=DEBOUNCE_SECONDS),
+            'started_at': False,
+            'finished_at': False,
+            'error': False,
+            'context_message_id': 0,
+            'link_only_attachments': False,
+        }
 
     def _schedule_dispatch(self, at=None):
         """Make sure these (pending) jobs get processed, after the commit.
@@ -876,7 +901,8 @@ class WoowAiJob(models.Model):
         if warnings and result.get('call_log'):
             log = result['call_log']
             log.write({'error': '; '.join(filter(None, [log.error] + warnings))[:MAX_JOB_ERROR_LENGTH]})
-        commit_step()  # the call log
+        self._remember_link_only(result.get('link_only'))
+        commit_step()  # the call log (and what the conversation remembers: a retry of this job reads it)
 
         self._lock_channel_row()
         self._set_typing(False)
@@ -917,6 +943,20 @@ class WoowAiJob(models.Model):
                 self._give_up('empty reply', call_log=call_log)
         self._supersede_older()
         commit_step()
+
+    def _remember_link_only(self, attachment_ids):
+        """Keep on this job the attachments the conversation sends as links
+        only (contract v1.3, 3.7: the files the model could not read, see
+        woow.ai.contact._call_backend). The whole set of the conversation is
+        written, so the newest job that ran carries it: the memory lives as
+        long as the conversation has a job younger than the cleanup (30 days).
+        ``attachment_ids`` None (a result without it): nothing changes."""
+        self.ensure_one()
+        if attachment_ids is None:
+            return
+        value = ','.join(str(attachment_id) for attachment_id in sorted(attachment_ids)) or False
+        if value != (self.link_only_attachments or False):
+            self.write({'link_only_attachments': value})
 
     def _set_typing(self, is_typing):
         self.ensure_one()

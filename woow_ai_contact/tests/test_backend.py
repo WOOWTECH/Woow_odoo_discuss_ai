@@ -335,6 +335,7 @@ class TestOpenAiMessages(AiContactCase):
     def test_conversation_events_hook(self):
         # core: no events, no block, an empty list for n8n
         Channel = type(self.env['discuss.channel'])
+        self.env.company.partner_id.tz = False  # the time zone of the time line (company, else person) is used
         self.internal.tz = 'Asia/Taipei'
         chat = self.chat(self.internal)
         self.post(chat, self.internal, 'hi')

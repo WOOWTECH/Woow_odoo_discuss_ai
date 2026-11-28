@@ -24,3 +24,6 @@ from . import test_logs
 from . import test_forged_context
 from . import test_contract
 from . import test_customer_gate
+from . import test_current_time
+from . import test_answer_labels
+from . import test_file_fallback

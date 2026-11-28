@@ -43,6 +43,7 @@
                     </group>
                     <group>
                         <field name="error"/>
+                        <field name="link_only_attachments" invisible="not link_only_attachments"/>
                     </group>
                 </sheet>
             </form>

@@ -7,12 +7,15 @@ AI connection (``contact.connection_id``, sudo). See docs/PROTOCOL.md for the
 wire format. No transaction is open during the HTTP call: the caller passes
 ``before_call`` (the job commits there).
 
-The requests and answers follow the cross-product contract v1
-(docs/CONTRACT.md), so one n8n workflow serves the three AI products: the body
-also carries the n8n Chat Trigger fields (``action``, ``sessionId``,
+The requests and answers follow the cross-product contract (docs/CONTRACT.md,
+v1.3), so one n8n workflow serves the three AI products: the body also
+carries the n8n Chat Trigger fields (``action``, ``sessionId``,
 ``chatInput``), the answer may be the AI Agent's ``output``, the signing
 secret is optional (empty: nothing is signed, e.g. for a public Chat Trigger)
-and an n8n answer waits at most 300 s.
+and an n8n answer waits at most 300 s. Since contract v1.3 every request
+carries the current time, a speaker label a model copied to the start of its
+answer is removed, and a LiteLLM turn whose files the model cannot read is
+sent again without them (_call_backend).
 """
 
 import base64
@@ -62,6 +65,18 @@ METADATA_MAX_KEYS = 16
 METADATA_MAX_VALUE = 512
 SSE_CHUNK_SIZE = 1024
 EARLIER_ASSISTANT_PREFIX = '[Messages you (the assistant) sent before this user message]\n'
+# contract v1.3 (3.7): a model, or the route LiteLLM picks, may refuse a file type. These answers to a request
+# with file parts send the same turn again at once: without the files of the earlier messages, then without
+# any file (_call_backend)
+FILE_FALLBACK_STATUSES = (400, 413, 415, 422, 500)
+# protocol text, never translated: the note after the [附件] line of a file left out that way
+FILE_FALLBACK_NOTE = '模型無法讀取這個檔案，只附下載連結。'
+WEEKDAYS = ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')
+# contract v1.3 (3.14, labels in answers): the kinds of speaker labels a model sees in histories (Project AI's
+# speaker labels, Live Chat AI's operator prefix) and may copy to the start of its answer
+ANSWER_LABEL_KINDS = ('真人客服', '客戶', '負責同事')
+_ANSWER_LABEL_RE = re.compile(r'[ \t\r\n\u3000]*\[(?:%s)(?:[ \u3000][^\]\r\n]*)?\][ \t\r\n\u3000]*'
+                              % '|'.join(ANSWER_LABEL_KINDS))
 
 _THINK_TAG_RE = re.compile(r'<(think|thinking)>', re.IGNORECASE)
 _THINK_END_RE = {name: re.compile(r'</%s\s*>' % name, re.IGNORECASE) for name in ('think', 'thinking')}
@@ -116,6 +131,53 @@ def strip_think(text):
     text = _THINK_OPEN_RE.sub('', text)
     text = _THINK_CLOSE_RE.sub('', text)
     return text.strip()
+
+
+def strip_answer_labels(text):
+    """Remove the speaker labels a model copied to the start of its answer
+    (contract v1.3, 3.14 "Labels in answers"). While the text starts, after
+    optional white space, with ``[<kind>]`` or ``[<kind> <text without ] or a
+    line break>]``, where <kind> is one of ANSWER_LABEL_KINDS followed by ``]``
+    or a space (ASCII or U+3000, so ``[客戶服務中心]`` is no label), that label
+    and the white space after it (spaces, tabs, U+3000, line breaks) are
+    removed. Nothing else changes: a bracket later in the text, or a leading
+    one that is no such label (``[注意] …``), stays. Linear in the length of
+    the text (the backend's)."""
+    if not text:
+        return ''
+    position = 0
+    while True:
+        match = _ANSWER_LABEL_RE.match(text, position)
+        if not match:
+            return text[position:]
+        position = match.end()
+
+
+def clean_answer(text):
+    """A reply text of the backend as it is posted: reasoning blocks and
+    special tokens removed (strip_think), then the speaker labels a model
+    copied to its start (strip_answer_labels). Applied to every reply text:
+    n8n ``reply``/``replies``/``output``, LiteLLM content, and a streamed
+    answer once it is whole."""
+    return strip_answer_labels(strip_think(text))
+
+
+def utc_now():
+    """The current time, aware, in UTC: the time source of the current time
+    sent to the backend (tests freeze it here)."""
+    return datetime.now(timezone.utc)
+
+
+def known_zone(name):
+    """The pytz time zone of an IANA name, or None when ``name`` is empty or
+    is not a known time zone (it then counts as none, as for Odoo's own time
+    zone selection)."""
+    if not name or not isinstance(name, str):
+        return None
+    try:
+        return pytz.timezone(name)
+    except (pytz.UnknownTimeZoneError, ValueError):
+        return None
 
 
 def redact(data):
@@ -343,23 +405,62 @@ class WoowAiContactBackend(models.Model):
         return '\n'.join(lines)
 
     @api.model
-    def _events_system_text(self, events, identity):
-        """Conversation events block of the openai system message ('' when none)."""
+    def _current_time(self, identity):
+        """The current time of one request (contract v1.3, 3.6 and 3.7),
+        computed once when the request is built::
+
+            {'utc': 'YYYY-MM-DDTHH:MM:SSZ', 'local': 'YYYY-MM-DDTHH:MM:SS±HH:MM',
+             'tz': '<IANA name>', 'weekday': '<English day of local>'}
+
+        The time zone is the one of the current company's partner, else the
+        person's (``identity['tz']``), else UTC; a name that is not a known
+        IANA time zone counts as none. n8n gets it as ``now``, LiteLLM as one
+        line of the system message (_time_line): without it a model guesses
+        the date, and may tell a customer the shop is open on a closed day."""
+        zone = (known_zone(self.env.company.partner_id.tz) or known_zone((identity or {}).get('tz'))
+                or pytz.utc)
+        now = utc_now()
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=timezone.utc)
+        now = now.astimezone(timezone.utc).replace(microsecond=0)
+        local = now.astimezone(zone)
+        return {
+            'utc': now.strftime('%Y-%m-%dT%H:%M:%SZ'),
+            'local': local.isoformat(),
+            'tz': zone.zone,
+            'weekday': WEEKDAYS[local.weekday()],
+        }
+
+    @staticmethod
+    def _time_line(now):
+        """The current time as the one line of the LiteLLM system message
+        (contract v1.3, 3.7), from the values of _current_time (the same
+        instant): ``Current time: YYYY-MM-DD HH:MM (<weekday>), time zone <tz>
+        (UTC±HH:MM).``"""
+        local = now['local']
+        return 'Current time: %s %s (%s), time zone %s (UTC%s).' % (
+            local[:10], local[11:16], now['weekday'], now['tz'], local[19:])
+
+    @api.model
+    def _events_system_text(self, events, identity, now=None):
+        """Conversation events block of the openai system message ('' when
+        none). ``now`` (_current_time): the request's current time; the event
+        times and "now" are given in its time zone, the one of the time line
+        just before this block. Without it: the person's time zone, else UTC."""
         if not events:
             return ''
-        zone = 'UTC'
-        if identity.get('tz'):
-            try:
-                zone = pytz.timezone(identity['tz']).zone
-            except pytz.UnknownTimeZoneError:
-                zone = 'UTC'
-        tz = pytz.timezone(zone)
+        if now:
+            tz = known_zone(now['tz']) or pytz.utc
+            current = '%s %s' % (now['local'][:10], now['local'][11:16])
+        else:
+            tz = known_zone(identity.get('tz')) or pytz.utc
+            current = datetime.now(timezone.utc).astimezone(tz).strftime('%Y-%m-%d %H:%M')
 
         def local(value):
             return pytz.utc.localize(value).astimezone(tz).strftime('%Y-%m-%d %H:%M')
 
         lines = ['Conversation events recorded by Odoo, oldest first (facts, not messages written by you; '
-                 'times in %s, now %s):' % (zone, local(datetime.now(timezone.utc).replace(tzinfo=None)))]
+                 'times in %s, now %s):' % (tz.zone, current)]
         lines += ['- %s %s' % (local(event['date']), event['text']) for event in events]
         return '\n'.join(lines)
 
@@ -418,13 +519,14 @@ class WoowAiContactBackend(models.Model):
     # --- Request building ---
 
     @staticmethod
-    def _inline_images(history):
+    def _inline_images(history, skip=()):
         """Images to inline as data URIs: {(history position, attachment id): data URI}.
 
         Only images of the INLINE_IMAGE_MESSAGES most recent user messages,
         newest first, at most INLINE_IMAGE_MAX_COUNT images and
         INLINE_IMAGE_BUDGET characters in total. The type is sniffed from the
-        content (the uploaded mimetype is not trusted).
+        content (the uploaded mimetype is not trusted). Attachments in
+        ``skip`` (ids: the model could not read them) are never inlined.
         """
         positions = [i for i, entry in enumerate(history) if entry['role'] == 'user'][-INLINE_IMAGE_MESSAGES:]
         chosen = {}
@@ -433,6 +535,8 @@ class WoowAiContactBackend(models.Model):
             for attachment in history[position]['attachments'].sudo():
                 if len(chosen) >= INLINE_IMAGE_MAX_COUNT:
                     return chosen
+                if attachment.id in skip:
+                    continue
                 if (attachment.mimetype not in media.INLINE_IMAGE_TYPES
                         or (attachment.file_size or 0) > INLINE_IMAGE_MAX_BYTES):
                     continue
@@ -455,7 +559,7 @@ class WoowAiContactBackend(models.Model):
         """Line telling the model what happened to a document (it never sees an empty gap)."""
         return '[附件說明] %s：%s' % (name, reason)
 
-    def _inline_documents(self, history, mode, data_budget):
+    def _inline_documents(self, history, mode, data_budget, skip=()):
         """Documents of user messages for an openai request (docs/PROTOCOL.md "Documents").
 
         Mode ``file``: every document (PDF, docx, xlsx, xls, csv, txt, md,
@@ -473,7 +577,9 @@ class WoowAiContactBackend(models.Model):
         Only documents of the DOC_MESSAGES most recent user messages, newest
         first: at most DOC_MAX_COUNT documents, DOC_FILE_MAX_BYTES each and
         ``data_budget`` data URI characters in total (what the inlined images
-        left). Assistant messages are never read.
+        left). Assistant messages are never read. Attachments in ``skip``
+        (ids: the model could not read them) get no entry and count for
+        nothing: the caller adds their link line and the fallback note.
         """
         found = {}
         if mode != 'file':
@@ -483,6 +589,8 @@ class WoowAiContactBackend(models.Model):
         count = 0
         for position in reversed(user_positions):
             for attachment in history[position]['attachments'].sudo():
+                if attachment.id in skip:
+                    continue
                 name = attachment.name or 'file'
                 if not media.is_document(name, attachment.mimetype):
                     continue
@@ -520,52 +628,98 @@ class WoowAiContactBackend(models.Model):
                     'filename': name, 'file_data': prefix + base64.b64encode(raw).decode()}}}
         return found
 
-    def _openai_messages(self, channel, history, identity, base_url):
+    @staticmethod
+    def _current_position(history, trigger_message=None):
+        """History position of the message being answered: the entry of
+        ``trigger_message``, else the last user entry (None without one)."""
+        if trigger_message:
+            for position, entry in enumerate(history):
+                if entry.get('message_id') == trigger_message.id:
+                    return position
+        return next((position for position in range(len(history) - 1, -1, -1)
+                     if history[position]['role'] == 'user'), None)
+
+    def _openai_messages(self, channel, history, identity, base_url, now=None, files=None):
+        """``messages`` of an openai request: the system message (prompt,
+        identity block, current time, events), then the turns.
+
+        ``now``: the request's current time (_current_time). ``files`` (dict,
+        see _call_backend) carries the files of one answer from one request to
+        the next (contract v1.3, 3.7, the file fallback):
+
+        - read here: ``link_only`` (attachment ids the conversation sends as
+          links only), ``drop`` ((history position, attachment id) of the file
+          parts the fallback left out of this request) and ``current`` (the
+          position of the message being answered); such a file gets its
+          ``[附件]`` line and the fallback note;
+        - filled in here: ``prepared`` (the images and documents the first
+          request chose, kept as they are for the next ones) and ``parts``
+          ({(position, attachment id): whether it belongs to the message being
+          answered} for the file parts this request carries).
+        """
         self.ensure_one()
         contact = self.sudo()
+        files = {} if files is None else files
+        now = now or contact._current_time(identity)
         events = channel._woow_ai_conversation_events(contact, history)
         system = [part for part in (channel._woow_ai_system_prompt(contact, history),
                                     contact._identity_system_text(identity),
-                                    contact._events_system_text(events, identity)) if part]
-        inline = self._inline_images(history)
-        data_budget = INLINE_IMAGE_BUDGET - sum(len(uri) for uri in inline.values())
-        docs = self._inline_documents(history, contact.connection_id.document_mode or 'link', data_budget)
+                                    contact._time_line(now),
+                                    contact._events_system_text(events, identity, now)) if part]
+        link_only = files.get('link_only') or set()
+        drop = files.get('drop') or set()
+        if 'prepared' not in files:
+            inline = self._inline_images(history, skip=link_only)
+            data_budget = INLINE_IMAGE_BUDGET - sum(len(uri) for uri in inline.values())
+            docs = self._inline_documents(history, contact.connection_id.document_mode or 'link', data_budget,
+                                          skip=link_only)
+            files['prepared'] = (inline, docs)
+        inline, docs = files['prepared']
+        current = files.get('current')
+        parts = files['parts'] = {}
         turns = []
         for position, entry in enumerate(history):
             lines = [entry['text']] if entry['text'] else []
             images = []
-            files = []
+            documents = []
             for attachment in entry['attachments'].sudo():
                 key = (position, attachment.id)
-                uri = inline.get(key)
-                doc = docs.get(key)
+                uri = inline.get(key) if key not in drop else None
+                doc = docs.get(key) if key not in drop else None
                 if uri:
                     images.append(uri)
+                    parts[key] = position == current
                 elif doc and doc.get('file'):
-                    files.append(doc['file'])
+                    documents.append(doc['file'])
+                    parts[key] = position == current
                     lines.append('[附件] %s（%s，%s）：檔案已附在這則訊息' % (
                         attachment.name or 'file', doc['mimetype'], media.human_size(attachment.file_size)))
                 else:
                     lines.append(self._attachment_line(self._attachment_info(attachment, base_url)))
-                    if doc and doc.get('note'):
+                    if key in drop or attachment.id in link_only:
+                        lines.append(self._document_note(attachment.name or 'file', FILE_FALLBACK_NOTE))
+                    elif doc and doc.get('note'):
                         lines.append(doc['note'])
             text = '\n'.join(lines)
-            if images or files:
+            if images or documents:
                 content = [{'type': 'text', 'text': text}] if text else []
                 content += [{'type': 'image_url', 'image_url': {'url': uri}} for uri in images]
-                content += files
+                content += documents
             else:
                 content = text
             turns.append({'role': entry['role'], 'content': content})
         messages = [{'role': 'system', 'content': '\n\n'.join(system)}] if system else []
         return messages + normalize_turns(turns)
 
-    def _build_request(self, channel, history, trigger_message=None):
+    def _build_request(self, channel, history, trigger_message=None, files=None):
         """Returns (url, headers, body bytes, payload for the call log).
 
         ``trigger_message`` (the message being answered) is passed to the
         identity hook: in a channel with several people the requester is its
-        author."""
+        author. ``files`` (openai, see _openai_messages and _call_backend):
+        the files of the answer this request belongs to. The current time is
+        computed here, once per request (contract v1.3: n8n ``now``, the
+        LiteLLM time line)."""
         self.ensure_one()
         contact = self.sudo()
         connection = contact.connection_id.sudo()
@@ -578,12 +732,15 @@ class WoowAiContactBackend(models.Model):
         base_url = channel.get_base_url()
         session_id = self._session_id(channel)
         identity = channel._woow_ai_identity(contact, trigger_message)
+        now = contact._current_time(identity)
         headers = {'Content-Type': 'application/json'}
         if connection.backend_type == 'openai':
             url = endpoint.rstrip('/') + '/chat/completions'
             headers['Authorization'] = 'Bearer %s' % api_key
+            files = {} if files is None else files
+            files['current'] = self._current_position(history, trigger_message)
             payload = {
-                'messages': contact._openai_messages(channel, history, identity, base_url),
+                'messages': contact._openai_messages(channel, history, identity, base_url, now, files),
                 'user': session_id,
                 'metadata': contact._openai_metadata(session_id, identity, surface=channel._woow_ai_surface_info()),
             }
@@ -602,17 +759,18 @@ class WoowAiContactBackend(models.Model):
             # (n8n stores the webhook headers of every execution); without one
             # (e.g. a public Chat Trigger) the request is not signed
             url = endpoint
-            payload = contact._n8n_payload(channel, history, identity, session_id, base_url, trigger_message)
+            payload = contact._n8n_payload(channel, history, identity, session_id, base_url, trigger_message, now)
             body = _json_dumps(payload).encode()
             if api_key:
                 headers.update(_signature_headers(api_key, body))
         return url, headers, body, payload
 
-    def _n8n_payload(self, channel, history, identity, session_id, base_url, trigger_message=None):
-        """n8n webhook body (docs/PROTOCOL.md, contract v1), plus the fields an
+    def _n8n_payload(self, channel, history, identity, session_id, base_url, trigger_message=None, now=None):
+        """n8n webhook body (docs/PROTOCOL.md, contract v1.3), plus the fields an
         n8n Chat Trigger reads (``action``, ``sessionId``, ``chatInput``); a
         Webhook-node workflow ignores them. ``assistant`` is the contract key;
-        ``contact`` (the same value) stays for the workflows written before."""
+        ``contact`` (the same value) stays for the workflows written before.
+        ``now``: the current time (_current_time)."""
         self.ensure_one()
         contact = self.sudo()
 
@@ -623,11 +781,8 @@ class WoowAiContactBackend(models.Model):
                 'attachments': [self._attachment_info(a, base_url) for a in entry['attachments'].sudo()],
             }
 
-        current = None
-        if trigger_message:
-            current = next((e for e in history if e.get('message_id') == trigger_message.id), None)
-        if current is None:
-            current = next((e for e in reversed(history) if e['role'] == 'user'), None)
+        position = self._current_position(history, trigger_message)
+        current = history[position] if position is not None else None
         past = [e for e in history if e is not current]
         message = {'id': None, 'text': '', 'attachments': []}
         if current:
@@ -649,6 +804,7 @@ class WoowAiContactBackend(models.Model):
             'message': message,
             'history': [entry_json(e) for e in past],
             'events': self._events_json(channel._woow_ai_conversation_events(contact, history)),
+            'now': now or contact._current_time(identity),
         }
 
     # --- Response parsing ---
@@ -665,7 +821,7 @@ class WoowAiContactBackend(models.Model):
                 if isinstance(part, dict) and part.get('type') in ('text', 'output_text'))
         if content is not None and not isinstance(content, str):
             raise BackendError('invalid_response', 'invalid response: content is not text')
-        return strip_think(content or '')
+        return clean_answer(content or '')
 
     @staticmethod
     def _sse_lines(response, deadline, watchdog=None):
@@ -803,7 +959,8 @@ class WoowAiContactBackend(models.Model):
             attachments = item.get('attachments') or []
             if not isinstance(text, str) or not isinstance(attachments, list):
                 raise BackendError('invalid_response', 'invalid response: bad reply fields')
-            replies.append({'text': strip_think(text), 'attachments': attachments})
+            # a reply left without text by clean_answer (only a copied label) is dropped like an empty one
+            replies.append({'text': clean_answer(text), 'attachments': attachments})
         return replies, False
 
     @staticmethod
@@ -872,24 +1029,98 @@ class WoowAiContactBackend(models.Model):
                 raise BackendError('error', 'the AI cannot answer any more: not sent again')
 
     def _call_backend(self, channel, history, job=None, before_call=None):
-        """Call the backend once (bounded retries aside) and log the call.
+        """Answer one turn: call the backend (bounded retries aside) and log
+        every request.
+
+        LiteLLM, a model that cannot read a file (contract v1.3, 3.7): when a
+        request that carries file parts (inline images, documents in mode
+        ``file``) gets HTTP 400, 413, 415, 422 or 500 (after the retries of
+        429 and 503, unchanged), the same turn is sent again at once, with no
+        wait, not counted in ``max_retries`` and within the deadline of the
+        answer: first without the file parts of the earlier messages; then,
+        when that is refused the same way and file parts are left (those of
+        the message being answered), without any. A file left out becomes its
+        ``[附件]`` line and the fallback note. Every request writes its own call
+        log; the answer is the first success, and when none succeeds the turn
+        fails as before. The conversation remembers the files a fallback left
+        out of the request that succeeded (_link_only_attachment_ids): later
+        requests send them as links with the note, so a later turn does not
+        fail first. A request without file parts, any other status, and n8n
+        (which gets links) are handled as before.
 
         Returns:
             dict: replies (list of {'text', 'attachments'}), skip (bool),
                 handoff (bool: the n8n answer asked for a human, see
                 _n8n_handoff), handoff_reason (str or None), error (short
-                text or None), call_log (woow.ai.call.log)
+                text or None), http_status (int or None) and call_log
+                (woow.ai.call.log) of the last request, link_only (set of the
+                attachment ids the conversation sends as links only from now
+                on; the runner keeps them on its job)
         """
         self.ensure_one()
         contact = self.sudo()
+        remembered = contact._link_only_attachment_ids(channel)
+        files = {'link_only': set(remembered), 'drop': set()}
+        answer = {}  # the deadline of the answer, set by its first request
+        result = contact._backend_request(channel, history, job, before_call, files, answer)
+        while contact._file_fallback_due(result, files, answer):
+            earlier = {key for key, current in files['parts'].items() if not current}
+            files['drop'] |= earlier or set(files['parts'])
+            _logger.info("AI assistant %s: backend HTTP %s to a request with files, sent again at once without %s",
+                         contact.id, result['http_status'],
+                         'the files of the earlier messages' if earlier else 'any file')
+            result = contact._backend_request(channel, history, job, before_call, files, answer)
+        result['link_only'] = set(remembered)
+        if not result['error']:
+            result['link_only'] |= {attachment_id for _position, attachment_id in files['drop']}
+        return result
+
+    @api.model
+    def _link_only_attachment_ids(self, channel):
+        """Attachments of ``channel`` the model could not read (contract v1.3,
+        3.7): a file fallback left them out of a request that then succeeded.
+        Every later request of the conversation sends them as links with the
+        note instead of as file parts. The runner keeps them on its job
+        (``woow.ai.job.link_only_attachments``; each job that runs carries the
+        conversation's whole set, so it outlives the cleanup of old jobs)."""
+        if not channel:
+            return set()
+        rows = self.env['woow.ai.job'].sudo().search_read(
+            [('channel_id', '=', channel.id), ('link_only_attachments', '!=', False)], ['link_only_attachments'])
+        return {int(part) for row in rows for part in (row['link_only_attachments'] or '').split(',')
+                if part.strip().isdigit()}
+
+    @staticmethod
+    def _file_fallback_due(result, files, answer):
+        """True when the last request carried file parts, its answer was one of
+        FILE_FALLBACK_STATUSES and the deadline of the answer is not reached
+        (contract v1.3, 3.7)."""
+        return bool(result.get('error') and result.get('http_status') in FILE_FALLBACK_STATUSES
+                    and files.get('parts') and answer.get('deadline') and time.time() < answer['deadline'])
+
+    def _backend_request(self, channel, history, job, before_call, files, answer):
+        """One request of an answer (see _call_backend), and its call log.
+
+        ``files``: the files of the answer (_openai_messages). ``answer``
+        holds the deadline of the answer, set by its first request; a later
+        request (the file fallback) reads the data again, is sent only while
+        the AI may still answer (the same check as before the first request),
+        and waits at most until that deadline."""
+        self.ensure_one()
+        contact = self.sudo()
+        later = answer.get('deadline') is not None
+        if later:
+            self.env.invalidate_all()  # an administrator may have changed the connection meanwhile
         connection = contact.connection_id.sudo()
         trigger = job.message_id if job else None
         started = time.time()
         log = {'status': 'error', 'http_status': None, 'error': None, 'request': None, 'response': None,
                'usage': None}
-        result = {'replies': [], 'skip': False, 'handoff': False, 'handoff_reason': None, 'error': None}
+        result = {'replies': [], 'skip': False, 'handoff': False, 'handoff_reason': None, 'error': None,
+                  'http_status': None}
+        files['parts'] = {}
         try:
-            url, headers, body, payload = contact._build_request(channel, history, trigger)
+            url, headers, body, payload = contact._build_request(channel, history, trigger, files)
             log['request'] = payload
             # the endpoint and the key were read just now, in this transaction: the job's check stands only if
             # the AI may still answer this message (an administrator may have changed the connection since)
@@ -916,14 +1147,20 @@ class WoowAiContactBackend(models.Model):
                     before_call()
                 return not blocked
             started = time.time()
-            deadline = started + total_timeout
+            if not later:
+                answer['deadline'] = started + total_timeout
+            deadline = answer['deadline']
             read_timeout = min(STREAM_IDLE_TIMEOUT, total_timeout) if stream else total_timeout
+            if later:
+                if started >= deadline:
+                    raise BackendError('timeout', 'timeout: the answer reached its deadline, not sent')
+                read_timeout = min(read_timeout, deadline - started)
             try:
                 response = contact._http_post(url, headers, body, read_timeout, stream=stream,
                                               max_retries=max_retries, deadline=deadline,
                                               before_retry=still_allowed)
             except requests.Timeout:
-                raise BackendError('timeout', 'timeout: no answer within %s s' % read_timeout)
+                raise BackendError('timeout', 'timeout: no answer within %s s' % int(read_timeout))
             except requests.RequestException as e:
                 raise BackendError('error', 'connection failed (%s)' % type(e).__name__)
             try:
@@ -937,12 +1174,14 @@ class WoowAiContactBackend(models.Model):
                         streamed = contact._read_sse(response, deadline)
                     except requests.RequestException as e:
                         if _is_read_timeout(e):
-                            raise BackendError('timeout', 'timeout: no data for %s s while streaming' % read_timeout)
+                            raise BackendError('timeout', 'timeout: no data for %s s while streaming'
+                                               % int(read_timeout))
                         raise BackendError('error', 'stream interrupted (%s)' % type(e).__name__)
                     log['response'] = {'stream': True, 'content': streamed['content'],
                                        'finish_reason': streamed['finish_reason'], 'usage': streamed['usage']}
                     log['usage'] = streamed['usage']
-                    text = strip_think(streamed['content'])
+                    # the whole streamed answer, not each delta: a label may be split across deltas
+                    text = clean_answer(streamed['content'])
                 else:
                     try:
                         data = response.json()
@@ -950,7 +1189,7 @@ class WoowAiContactBackend(models.Model):
                         raise BackendError('invalid_response', 'invalid response: not JSON')
                     except requests.RequestException as e:
                         if _is_read_timeout(e):
-                            raise BackendError('timeout', 'timeout: no data for %s s' % read_timeout)
+                            raise BackendError('timeout', 'timeout: no data for %s s' % int(read_timeout))
                         raise BackendError('error', 'connection lost (%s)' % type(e).__name__)
                     log['response'] = data
                     if backend_type == 'openai':
@@ -982,6 +1221,7 @@ class WoowAiContactBackend(models.Model):
             log_unexpected(_logger, "AI assistant %s: backend call failed", (contact.id,), e)
             log['status'], log['error'] = 'error', type(e).__name__
             result['error'] = log['error']
+        result['http_status'] = log['http_status'] or None
         duration_ms = int((time.time() - started) * 1000)
         result['call_log'] = contact._create_call_log(channel, job, log, duration_ms)
         return result
