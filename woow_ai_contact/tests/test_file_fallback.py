@@ -554,6 +554,128 @@ class TestFileFallback(AiContactCase):
         self.assertIn('commit', events[posts[-1]:prepared], 'committed after the call, before the downloads')
         self.assertTrue(events[prepared].split(':', 1)[1], 'the memory is written by then')
 
+    def remember(self, chat, *attachments):
+        """The conversation remembers ``attachments`` (as the runner writes it)."""
+        self.jobs(chat)[:1].write({'link_only_attachments': ','.join(str(a.id) for a in attachments)})
+
+    def test_remembered_files_noted_only_where_they_would_be_file_parts(self):
+        # contract v1.3, 3.7: "where such a file would be a file part": elsewhere a remembered file is as usual
+        chat = self.fresh_chat()
+        old_image = self.attachment(chat, self.person, name='old.png', raw=TINY_PNG)
+        self.post(chat, self.person, '舊圖', attachments=old_image)
+        old_pdf = self.attachment(chat, self.person, name='old.pdf', raw=TINY_PDF)
+        self.post(chat, self.person, '舊文件', attachments=old_pdf)
+        for index in range(ai_contact_backend.DOC_MESSAGES):
+            self.post(chat, self.person, 'filler %s' % index)
+        image = self.attachment(chat, self.person, name='new.png', raw=TINY_PNG)
+        pdf = self.attachment(chat, self.person, name='new.pdf', raw=TINY_PDF)
+        self.post(chat, self.person, '新的', attachments=image | pdf)
+        self.remember(chat, old_image, old_pdf, image, pdf)
+        backend = Backend(400)
+        job = self.ask(chat, backend, text='請問營業時間？')
+        self.assertEqual(len(backend.sent), 1)
+        texts = self.user_texts(backend.sent[0])
+        older = [text for text in texts if '舊圖' in text][-1]
+        self.assertIn('[附件] old.png（image/png，', older)
+        self.assertNotIn(FILE_FALLBACK_NOTE, older, 'an image older than the last 3 messages: as usual')
+        older_pdf = [text for text in texts if '舊文件' in text][-1]
+        self.assertIn('[附件說明] old.pdf：在較早的訊息中', older_pdf, 'a document of an older message: its usual note')
+        self.assertNotIn(FILE_FALLBACK_NOTE, older_pdf)
+        recent = [text for text in texts if '新的' in text][-1]
+        self.assertIn(note('new.png'), recent, 'where it would be a file part: the note')
+        self.assertIn(note('new.pdf'), recent)
+        self.assertEqual(job.state, 'done', job.error)
+
+    def test_remembered_files_in_link_mode_and_too_large(self):
+        chat = self.fresh_chat()
+        pdf = self.attachment(chat, self.person, name='spec.pdf', raw=TINY_PDF)
+        self.post(chat, self.person, '規格', attachments=pdf)
+        self.remember(chat, pdf)
+        self.connection.document_mode = 'link'  # never a file part: as usual, no note
+        backend = Backend(400)
+        self.ask(chat, backend)
+        text = [text for text in self.user_texts(backend.sent[0]) if '規格' in text][-1]
+        self.assertIn('[附件] spec.pdf（application/pdf，', text)
+        self.assertNotIn('附件說明', text)
+        self.connection.document_mode = 'file'
+        with patch(BACKEND + '.DOC_FILE_MAX_BYTES', 10):  # too large to be a file part: its usual note
+            backend = Backend(400)
+            self.ask(chat, backend, text='再問一次')
+        text = [text for text in self.user_texts(backend.sent[0]) if '規格' in text][-1]
+        self.assertIn('[附件說明] spec.pdf：檔案太大', text)
+        self.assertNotIn(FILE_FALLBACK_NOTE, text)
+
+    def test_memory_kept_by_the_cleanup(self):
+        # the memory lasts as long as the conversation: the cleanup of jobs older than 30 days keeps the newest job
+        # that carries it
+        chat, image = self.earlier_image()
+        self.ask(chat, Backend(400))
+        person = self.person
+        other = self.fresh_chat()
+        self.post(other, self.person, '沒有記住任何檔案')
+        self.person = person  # the first chat's person asks again below
+        for job in self.jobs(chat) | self.jobs(other):
+            job.write({'state': 'done'})
+        self.env.flush_all()
+        self.env.cr.execute("UPDATE woow_ai_job SET create_date = now() at time zone 'UTC' - interval '40 days' "
+                            "WHERE channel_id IN %s", ((chat.id, other.id),))
+        self.env.invalidate_all()
+        carrying = self.jobs(chat).filtered('link_only_attachments')
+        self.assertEqual(len(carrying), 1)
+        self.Job._cleanup_old_jobs()
+        self.assertEqual(self.jobs(chat), carrying, 'the newest job that carries the memory stays')
+        self.assertFalse(self.jobs(other), 'the other old jobs go')
+        self.assertEqual(self.contact._link_only_attachment_ids(chat), {image.id})
+        backend = Backend(400)
+        self.ask(chat, backend, text='一個月後')
+        self.assertEqual(len(backend.sent), 1, 'still remembered')
+        newest = self.jobs(chat)[-1]
+        self.assertEqual(newest.link_only_attachments, str(image.id))
+        newest.write({'state': 'done'})
+        self.env.flush_all()
+        self.env.cr.execute("UPDATE woow_ai_job SET create_date = now() at time zone 'UTC' - interval '40 days' "
+                            "WHERE channel_id = %s", (chat.id,))
+        self.env.invalidate_all()
+        self.Job._cleanup_old_jobs()
+        self.assertEqual(self.jobs(chat), newest, 'only the newest carrying job is kept')
+
+    def test_fallback_request_that_cannot_be_built(self):
+        # not sent, no call log, the refusal stands (as Project AI and Live Chat AI do)
+        chat, _image = self.earlier_image()
+        Contact = type(self.contact)
+        build = Contact._build_request
+        calls = []
+
+        def build_twice(contact, *args, **kwargs):
+            calls.append(1)
+            if len(calls) == 2:
+                raise RuntimeError('cannot build')
+            return build(contact, *args, **kwargs)
+
+        self.post(chat, self.person, '請問營業時間？')
+        job = self.jobs(chat)[-1]
+        with patch.object(Contact, '_build_request', autospec=True, side_effect=build_twice), \
+                patch(BACKEND_POST, side_effect=Backend(400)) as post, patch(BACKEND_SLEEP):
+            job._run_job(commit=False)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(post.call_count, 1)
+        self.assertEqual((job.state, job.error), ('failed', 'HTTP 400'))
+        self.assertEqual([(log.status, log.http_status) for log in self.logs(chat)], [('http_error', 400)])
+
+    def test_admins_find_the_jobs_with_a_memory(self):
+        chat, image = self.earlier_image()
+        self.ask(chat, Backend(400))
+        search = self.env.ref('woow_ai_contact.view_woow_ai_job_search').arch
+        self.assertIn('name="link_only"', search)
+        self.assertIn('link_only_attachments', self.env.ref('woow_ai_contact.view_woow_ai_job_list').arch)
+        found = self.Job.search([('link_only_attachments', '!=', False), ('channel_id', '=', chat.id)])
+        self.assertEqual(found.mapped('link_only_attachments'), [str(image.id)])
+        found.action_forget_link_only_attachments()
+        self.assertFalse(self.contact._link_only_attachment_ids(chat), 'forgotten for the whole conversation')
+        backend = Backend(400)
+        self.ask(chat, backend, text='換了模型')
+        self.assertTrue(file_parts(backend.sent[0]), 'sent as a file part again')
+
     def test_remembered_files_count_for_nothing(self):
         # a remembered file takes no place in the counts and the budget of the files that are sent: a newer
         # remembered document no longer pushes an older one out of the count

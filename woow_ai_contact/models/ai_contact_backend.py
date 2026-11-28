@@ -619,24 +619,33 @@ class WoowAiContactBackend(models.Model):
     # --- Request building ---
 
     @staticmethod
-    def _inline_images(history, skip=()):
+    def _inline_images(history, skip=(), linked=None):
         """Images to inline as data URIs: {(history position, attachment id): data URI}.
 
         Only images of the INLINE_IMAGE_MESSAGES most recent user messages,
         newest first, at most INLINE_IMAGE_MAX_COUNT images and
         INLINE_IMAGE_BUDGET characters in total. The type is sniffed from the
-        content (the uploaded mimetype is not trusted). Attachments in
-        ``skip`` (ids: the model could not read them) are never inlined.
+        content (the uploaded mimetype is not trusted).
+
+        Attachments in ``skip`` (ids: the conversation remembers that the
+        model could not read them, contract v1.3, 3.7) are never inlined and
+        count for nothing; ``linked`` (a set, filled) gets the keys of those
+        that would be one here (in the window, an image type, within the size
+        limit): their link line and the fallback note. The others stay as
+        usual (a link line). Their content is not read.
         """
         positions = [i for i, entry in enumerate(history) if entry['role'] == 'user'][-INLINE_IMAGE_MESSAGES:]
         chosen = {}
         budget = INLINE_IMAGE_BUDGET
         for position in reversed(positions):
             for attachment in history[position]['attachments'].sudo():
-                if len(chosen) >= INLINE_IMAGE_MAX_COUNT:
-                    return chosen
                 if attachment.id in skip:
+                    if linked is not None and attachment.mimetype in media.INLINE_IMAGE_TYPES \
+                            and (attachment.file_size or 0) <= INLINE_IMAGE_MAX_BYTES:
+                        linked.add((position, attachment.id))
                     continue
+                if len(chosen) >= INLINE_IMAGE_MAX_COUNT:
+                    continue  # (later remembered images are still listed in `linked`)
                 if (attachment.mimetype not in media.INLINE_IMAGE_TYPES
                         or (attachment.file_size or 0) > INLINE_IMAGE_MAX_BYTES):
                     continue
@@ -659,7 +668,7 @@ class WoowAiContactBackend(models.Model):
         """Line telling the model what happened to a document (it never sees an empty gap)."""
         return '[附件說明] %s：%s' % (name, reason)
 
-    def _inline_documents(self, history, mode, data_budget, skip=()):
+    def _inline_documents(self, history, mode, data_budget, skip=(), linked=None):
         """Documents of user messages for an openai request (docs/PROTOCOL.md "Documents").
 
         Mode ``file``: every document (PDF, docx, xlsx, xls, csv, txt, md,
@@ -677,9 +686,15 @@ class WoowAiContactBackend(models.Model):
         Only documents of the DOC_MESSAGES most recent user messages, newest
         first: at most DOC_MAX_COUNT documents, DOC_FILE_MAX_BYTES each and
         ``data_budget`` data URI characters in total (what the inlined images
-        left). Assistant messages are never read. Attachments in ``skip``
-        (ids: the model could not read them) get no entry and count for
-        nothing: the caller adds their link line and the fallback note.
+        left). Assistant messages are never read.
+
+        Attachments in ``skip`` (ids: the conversation remembers that the
+        model could not read them, contract v1.3, 3.7) are never a file part
+        and count for nothing: those that would be one here (a document of a
+        recent message, within the size limit, in ``file`` mode) go to
+        ``linked`` (a set, filled): their link line and the fallback note; the
+        others get their usual note (an older message, too large) or none.
+        Their content is not read.
         """
         found = {}
         if mode != 'file':
@@ -689,8 +704,6 @@ class WoowAiContactBackend(models.Model):
         count = 0
         for position in reversed(user_positions):
             for attachment in history[position]['attachments'].sudo():
-                if attachment.id in skip:
-                    continue
                 name = attachment.name or 'file'
                 if not media.is_document(name, attachment.mimetype):
                     continue
@@ -698,6 +711,13 @@ class WoowAiContactBackend(models.Model):
                 if position not in recent:
                     found[key] = {'note': self._document_note(
                         name, '在較早的訊息中，這次沒有再附上檔案（需要時請使用者重新上傳）。')}
+                    continue
+                if attachment.id in skip:
+                    if (attachment.file_size or 0) > DOC_FILE_MAX_BYTES:
+                        found[key] = {'note': self._document_note(name, '檔案太大（%s，上限 %s），沒有附上檔案。' % (
+                            media.human_size(attachment.file_size), media.human_size(DOC_FILE_MAX_BYTES)))}
+                    elif linked is not None:
+                        linked.add(key)
                     continue
                 if count >= DOC_MAX_COUNT:
                     found[key] = {'note': self._document_note(
@@ -748,14 +768,16 @@ class WoowAiContactBackend(models.Model):
         the next (contract v1.3, 3.7, the file fallback):
 
         - read here: ``link_only`` (attachment ids the conversation sends as
-          links only), ``drop`` ((history position, attachment id) of the file
-          parts the fallback left out of this request) and ``current`` (the
-          position of the message being answered); such a file gets its
-          ``[附件]`` line and the fallback note;
+          links only: where such a file would be a file part, it gets its
+          ``[附件]`` line and the fallback note, elsewhere it is as usual),
+          ``drop`` ((history position, attachment id) of the file parts the
+          fallback left out of this request: their line and the note) and
+          ``current`` (the position of the message being answered);
         - filled in here: ``prepared`` (the images and documents the first
-          request chose, kept as they are for the next ones) and ``parts``
-          ({(position, attachment id): whether it belongs to the message being
-          answered} for the file parts this request carries).
+          request chose, and the remembered files that would be file parts,
+          kept as they are for the next ones) and ``parts`` ({(position,
+          attachment id): whether it belongs to the message being answered}
+          for the file parts this request carries).
         """
         self.ensure_one()
         contact = self.sudo()
@@ -769,12 +791,13 @@ class WoowAiContactBackend(models.Model):
         link_only = files.get('link_only') or set()
         drop = files.get('drop') or set()
         if 'prepared' not in files:
-            inline = self._inline_images(history, skip=link_only)
+            linked = set()
+            inline = self._inline_images(history, skip=link_only, linked=linked)
             data_budget = INLINE_IMAGE_BUDGET - sum(len(uri) for uri in inline.values())
             docs = self._inline_documents(history, contact.connection_id.document_mode or 'link', data_budget,
-                                          skip=link_only)
-            files['prepared'] = (inline, docs)
-        inline, docs = files['prepared']
+                                          skip=link_only, linked=linked)
+            files['prepared'] = (inline, docs, linked)
+        inline, docs, linked = files['prepared']
         current = files.get('current')
         parts = files['parts'] = {}
         turns = []
@@ -784,8 +807,14 @@ class WoowAiContactBackend(models.Model):
             documents = []
             for attachment in entry['attachments'].sudo():
                 key = (position, attachment.id)
-                uri = inline.get(key) if key not in drop else None
-                doc = docs.get(key) if key not in drop else None
+                if key in drop or key in linked:
+                    # the model could not read it (3.7): left out by this turn's fallback, or remembered by the
+                    # conversation where it would be a file part
+                    lines.append(self._attachment_line(self._attachment_info(attachment, base_url)))
+                    lines.append(self._document_note(attachment.name or 'file', FILE_FALLBACK_NOTE))
+                    continue
+                uri = inline.get(key)
+                doc = docs.get(key)
                 if uri:
                     images.append(uri)
                     parts[key] = position == current
@@ -796,9 +825,7 @@ class WoowAiContactBackend(models.Model):
                         attachment.name or 'file', doc['mimetype'], media.human_size(attachment.file_size)))
                 else:
                     lines.append(self._attachment_line(self._attachment_info(attachment, base_url)))
-                    if key in drop or attachment.id in link_only:
-                        lines.append(self._document_note(attachment.name or 'file', FILE_FALLBACK_NOTE))
-                    elif doc and doc.get('note'):
+                    if doc and doc.get('note'):
                         lines.append(doc['note'])
             text = '\n'.join(lines)
             if images or documents:
@@ -1143,7 +1170,7 @@ class WoowAiContactBackend(models.Model):
         file parts are left (those of the message being answered), without
         any. A file left out becomes its ``[附件]`` line and the fallback note.
         A fallback request is sent only while the AI may still answer
-        (_fallback_allowed) and never with less than
+        (_may_send_again) and never with less than
         FILE_FALLBACK_MIN_SECONDS left before the answer's deadline; one that
         is not sent leaves no call log, and the refusal stands. Every request
         sent writes its own call log; the answer is the first success, and
@@ -1171,7 +1198,7 @@ class WoowAiContactBackend(models.Model):
         result = contact._backend_request(channel, history, job, before_call, files, answer)
         while contact._file_fallback_due(result, files, answer):
             earlier = {key for key, current in files['parts'].items() if not current}
-            if not contact._fallback_allowed(channel, job, before_call):
+            if not contact._may_send_again(channel, job, before_call):
                 break
             files['drop'] |= earlier or set(files['parts'])
             _logger.info("AI assistant %s: backend HTTP %s to a request with files, sent again at once without %s",
@@ -1191,10 +1218,11 @@ class WoowAiContactBackend(models.Model):
         """Attachments of ``channel`` the model could not read (contract v1.3,
         3.7): a file fallback left them out of a request that then succeeded.
         Every later request of the conversation sends them as links with the
-        note instead of as file parts. The runner keeps them on its job
+        note where they would be file parts. The runner keeps them on its job
         (``woow.ai.job.link_only_attachments``; each job that runs carries the
-        conversation's whole set, so it outlives the cleanup of old jobs). A
-        part that is not an id is ignored (never a reason to fail a turn)."""
+        conversation's whole set, and the cleanup of old jobs keeps the newest
+        job that carries it). A part that is not an id is ignored (never a
+        reason to fail a turn)."""
         if not channel:
             return set()
         rows = self.env['woow.ai.job'].sudo().search_read(
@@ -1216,14 +1244,15 @@ class WoowAiContactBackend(models.Model):
                     and files.get('parts') and answer.get('deadline')
                     and answer['deadline'] - time.time() >= FILE_FALLBACK_MIN_SECONDS)
 
-    def _fallback_allowed(self, channel, job, before_call=None):
-        """Before a fallback request, the checks of the job before its first
-        request, on fresh data (an administrator or a newer message may have
-        changed things during the refused request): the assistant is active
-        and still answers the conversation, the AI may still answer the
-        message (_woow_ai_blocked_reason), its author may still use the
-        assistant, the AI is not paused, and no newer message waits (the newest
-        job answers). Then the read transaction ends again (before_call)."""
+    def _may_send_again(self, channel, job, before_call=None):
+        """Before a retry (3.3) and before a fallback request (3.7): the
+        checks of the job before its first request, on fresh data (an
+        administrator or a newer message may have changed things meanwhile):
+        the assistant is active and still answers the conversation, the AI may
+        still answer the message (_woow_ai_blocked_reason), its author may
+        still use the assistant, the AI is not paused, and no newer message
+        waits (the newest job answers). Then the read transaction ends again
+        (before_call). Without a job (a call outside the runner): True."""
         if not (job and channel):
             return True
         contact = self.sudo()
@@ -1245,8 +1274,9 @@ class WoowAiContactBackend(models.Model):
         holds the deadline of the answer, set by its first request. A later
         request (the file fallback) reads the data again and waits at most
         until that deadline (the connection too); it is not sent, and returns
-        None without a call log, when the AI may no longer answer the message
-        or less than FILE_FALLBACK_MIN_SECONDS are left.
+        None without a call log, when it cannot be built, when the AI may no
+        longer answer the message or when less than
+        FILE_FALLBACK_MIN_SECONDS are left: the refusal before it stands.
 
         The answer text is cleaned with the name-only labels of the history
         (``label`` of its entries, discuss_channel._woow_ai_history)."""
@@ -1265,7 +1295,14 @@ class WoowAiContactBackend(models.Model):
         files['parts'] = {}
         names = sorted({entry['label'] for entry in history if entry.get('label')})
         try:
-            url, headers, body, payload = contact._build_request(channel, history, trigger, files)
+            try:
+                url, headers, body, payload = contact._build_request(channel, history, trigger, files)
+            except Exception as e:  # noqa: BLE001 - a fallback request that cannot be built is not sent
+                if not later:
+                    raise
+                log_unexpected(_logger, "AI assistant %s: the request without files could not be built, not sent",
+                               (contact.id,), e, level=logging.WARNING)
+                return None
             log['request'] = payload
             # the endpoint and the key were read just now, in this transaction: the job's check stands only if
             # the AI may still answer this message (an administrator may have changed the connection since)
@@ -1284,15 +1321,10 @@ class WoowAiContactBackend(models.Model):
                 before_call()  # commits: no transaction stays open during the call
 
             def still_allowed():
-                """Before a retry (a refused connection, HTTP 429 or 503): the same check
-                once more, then the read transaction ends again (before_call)."""
-                if not (trigger and channel):
-                    return True
-                self.env.invalidate_all()
-                blocked = channel._woow_ai_blocked_reason(contact, trigger)
-                if before_call:
-                    before_call()
-                return not blocked
+                """Before a retry (a refused connection, HTTP 429 or 503): the checks
+                of a fallback request (_may_send_again), then the read transaction
+                ends again (before_call)."""
+                return contact._may_send_again(channel, job, before_call)
             started = time.time()
             if not later:
                 answer['deadline'] = started + total_timeout

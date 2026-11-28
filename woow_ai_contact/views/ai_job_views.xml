@@ -15,6 +15,7 @@
                 <field name="run_count"/>
                 <field name="finished_at"/>
                 <field name="error"/>
+                <field name="link_only_attachments" optional="hide"/>
             </list>
         </field>
     </record>
@@ -26,7 +27,8 @@
             <form string="Reply Job" create="0" edit="0">
                 <header>
                     <button name="action_forget_link_only_attachments" type="object"
-                            string="Forget Files Sent as Links" invisible="not link_only_attachments"/>
+                            string="Forget Files Sent as Links" invisible="not link_only_attachments"
+                            groups="base.group_system"/>
                 </header>
                 <sheet>
                     <group>
@@ -63,6 +65,8 @@
                 <field name="channel_id"/>
                 <filter name="unfinished" string="Unfinished" domain="[('state', 'in', ('pending', 'running'))]"/>
                 <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
+                <filter name="link_only" string="Files Sent as Links Only"
+                        domain="[('link_only_attachments', '!=', False)]"/>
                 <group expand="0" string="Group By">
                     <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
                     <filter name="group_contact" string="AI Assistant" context="{'group_by': 'contact_id'}"/>

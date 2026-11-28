@@ -966,8 +966,9 @@ class WoowAiJob(models.Model):
         only (contract v1.3, 3.7: the files the model could not read, see
         woow.ai.contact._call_backend). The whole set of the conversation is
         written, so the newest job that ran carries it: the memory lives as
-        long as the conversation has a job younger than the cleanup (30 days).
-        ``attachment_ids`` None (a result without it): nothing changes."""
+        long as the conversation (the cleanup keeps the newest job that
+        carries it). ``attachment_ids`` None (a result without it): nothing
+        changes."""
         self.ensure_one()
         if attachment_ids is None:
             return
@@ -1469,8 +1470,19 @@ class WoowAiJob(models.Model):
 
     @api.model
     def _cleanup_old_jobs(self, days=30):
+        """Delete the finished jobs older than `days`, except the newest job of
+        each conversation that carries what it remembers
+        (``link_only_attachments``, contract v1.3, 3.7: the memory lasts as
+        long as the conversation, also after a month without messages)."""
         cutoff = fields.Datetime.now() - timedelta(days=days)
         old = self.search([('state', 'in', ('done', 'failed', 'skipped')), ('create_date', '<', cutoff)])
+        if old:
+            self.flush_model(['channel_id', 'link_only_attachments'])
+            self.env.cr.execute("""
+                SELECT DISTINCT ON (channel_id) id FROM woow_ai_job
+                 WHERE channel_id = ANY(%s) AND link_only_attachments IS NOT NULL AND link_only_attachments != ''
+                 ORDER BY channel_id, id DESC""", (old.channel_id.ids,))
+            old -= self.browse([row[0] for row in self.env.cr.fetchall()])
         count = len(old)
         if count:
             old.unlink()
