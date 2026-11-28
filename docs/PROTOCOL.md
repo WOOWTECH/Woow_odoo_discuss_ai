@@ -2,7 +2,7 @@
 
 How `woow_ai_contact` (discuss AI) talks to an AI backend, and how a backend
 talks back (push API). AI connections support two backends: LiteLLM and n8n.
-The wire formats follow the cross-product contract v1.3
+The wire formats follow the cross-product contract v1.4
 ([CONTRACT.md](CONTRACT.md), sections 3.6 and 3.7), like project AI and Live
 Chat AI; this file adds Discuss AI's details.
 Everything below uses placeholders: `odoo.example.com`, `llm.example.com`,
@@ -458,11 +458,12 @@ data: [DONE]
 - A chunk carrying `error` is an invalid response.
 - Speaker labels at the start of the answer are removed from the whole
   streamed text once it has ended, never from each delta (see *Labels in
-  answers* under *Reply rendering*).
+  answers* under *Reply rendering*), and so are template lines at its end
+  (*Template lines at the end of answers*).
 
 Not streamed (or a backend that ignores `stream` and answers JSON): a normal
 chat completion; the reply text is `choices[0].message.content` (a string, or a
-list of `{"type": "text"}` parts), its speaker labels at the start removed.
+list of `{"type": "text"}` parts), its speaker labels at the start and its template lines at the end removed.
 
 ```json
 {"choices": [{"message": {"role": "assistant",
@@ -768,6 +769,21 @@ another module turns on author names (`_woow_ai_history_names`), the core puts
 `[<name>] ` before each person's turn, so it also removes a leading `[<name>]`
 of an author it labelled in that history, unless a later line of the answer
 also starts with such a label (a list of who does what stays as it is).
+
+### Template lines at the end of answers
+
+A model may end its answer with a line that is only a chat-template word
+(`[Response]`, `[/INST]`). Since 18.0.2.4.0 (contract v1.4, 3.14), while the
+last line of a text of the AI that is not blank holds only `[<word>]` or
+`[/<word>]`, with `<word>` one of `answer`, `assistant`, `context`, `end`,
+`eos`, `human`, `input`, `inst`, `instruction`, `output`, `question`, `reply`,
+`response`, `system`, `user` in any ASCII case (look-alike letters and
+full-width brackets do not count), that line is removed with the white space
+before it, before and again after the labels at the start. Nothing else
+changes: a template word inside a line, at the start or in the middle, or
+another word (`[AI]`, `[[handoff]]`) stays. It applies to n8n `reply`,
+`replies`, `output`, LiteLLM answers (streamed: the whole text) and push
+texts; an answer of template lines only is empty (`invalid_response`).
 
 ## Push API (AI writes first)
 

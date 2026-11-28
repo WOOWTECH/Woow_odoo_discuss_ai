@@ -8,7 +8,7 @@ wire format. No transaction is open during the HTTP call: the caller passes
 ``before_call`` (the job commits there).
 
 The requests and answers follow the cross-product contract (docs/CONTRACT.md,
-v1.3), so one n8n workflow serves the three AI products: the body also
+v1.4), so one n8n workflow serves the three AI products: the body also
 carries the n8n Chat Trigger fields (``action``, ``sessionId``,
 ``chatInput``), the answer may be the AI Agent's ``output``, the signing
 secret is optional (empty: nothing is signed, e.g. for a public Chat Trigger)
@@ -80,6 +80,12 @@ ANSWER_LABEL_KINDS = ('真人客服', '客戶', '負責同事')
 _ANSWER_LABEL_RE = re.compile(r'\[(?:%s)(?:[ \u3000][^\]\r\n]*)?\]' % '|'.join(ANSWER_LABEL_KINDS))
 # the white space around labels besides what str.isspace() counts: the zero-width U+200B and U+FEFF
 _LABEL_ZERO_WIDTH = frozenset('\u200b\ufeff')
+# contract v1.4 (3.14, template lines at the end of answers): the words of a chat template a model may write on
+# the last line of its answer as ``[<word>]`` or ``[/<word>]``
+TEMPLATE_WORDS = frozenset((
+    'answer', 'assistant', 'context', 'end', 'eos', 'human', 'input', 'inst', 'instruction', 'output',
+    'question', 'reply', 'response', 'system', 'user'))
+_ASCII_LETTERS = frozenset('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ')
 MAX_LABEL_NAME = 80  # characters of a name-only label's name (discuss_channel.one_line_name)
 MAX_CLEAN_PASSES = 8  # strip_think passes of clean_answer
 _SPECIAL_TOKEN_NAME = frozenset('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_')
@@ -226,12 +232,52 @@ def strip_answer_labels(text, names=()):
         position = _skip_label_space(text, end)
 
 
+def is_template_line(line):
+    """True when ``line`` holds, apart from white space, only ``[<word>]`` or
+    ``[/<word>]`` with <word> one of TEMPLATE_WORDS in any ASCII case
+    (contract v1.4, 3.14; the word is compared in ASCII only)."""
+    core = line[_skip_label_space(line, 0):]
+    end = len(core)
+    while end and (core[end - 1].isspace() or core[end - 1] in _LABEL_ZERO_WIDTH):
+        end -= 1
+    core = core[:end]
+    if len(core) < 3 or core[0] != '[' or core[-1] != ']':
+        return False
+    word = core[1:-1]
+    if word.startswith('/'):
+        word = word[1:]
+    return bool(word) and all(char in _ASCII_LETTERS for char in word) and word.lower() in TEMPLATE_WORDS
+
+
+def strip_template_lines(text):
+    """The answer without the template lines at its end (contract v1.4, 3.14):
+    while the last line that is not blank is a template line (``[Response]``,
+    ``[/INST]``, see TEMPLATE_WORDS), that line is removed with the white
+    space before it. Nothing else changes (a text without such a line comes
+    back as it is). Linear in the length of the text (the backend's): each
+    step looks at one line."""
+    if not text:
+        return text or ''
+    end = len(text)  # the text kept so far is text[:end]
+    while True:
+        last = end
+        while last and (text[last - 1].isspace() or text[last - 1] in _LABEL_ZERO_WIDTH):
+            last -= 1
+        if not last:
+            return '' if end < len(text) else text
+        start = text.rfind('\n', 0, last) + 1  # the start of the last line that is not blank
+        if not is_template_line(text[start:last]):
+            return text if end == len(text) else text[:last]
+        end = start
+
+
 def clean_answer(text, names=()):
-    """A text of the AI as it is posted (contract v1.3, 3.14): strip_think
+    """A text of the AI as it is posted (contract v1.4, 3.14): strip_think
     until it changes nothing more (removing a reasoning block can join the
-    halves of a special token; at most MAX_CLEAN_PASSES passes), then the
-    speaker labels at its start (strip_answer_labels; ``names``: the
-    conversation's name-only labels). Its result is left as it is by
+    halves of a special token; at most MAX_CLEAN_PASSES passes), the
+    template lines at its end (strip_template_lines), the speaker labels at
+    its start (strip_answer_labels; ``names``: the conversation's name-only
+    labels), and the template lines again (a label can leave only one). Its result is left as it is by
     strip_think, so no later step (_prepare_reply) brings a label back.
     Applied to every text the AI posts: n8n ``reply``/``replies``/``output``,
     LiteLLM content, a streamed answer once it is whole, and a push text."""
@@ -241,7 +287,9 @@ def clean_answer(text, names=()):
         if again == text:
             break
         text = again
-    return strip_answer_labels(text, names)
+    text = strip_template_lines(text)
+    text = strip_answer_labels(text, names)
+    return strip_template_lines(text)
 
 
 def utc_now():

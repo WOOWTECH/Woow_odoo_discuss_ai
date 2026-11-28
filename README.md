@@ -30,13 +30,13 @@ core) was removed in 18.0.2.1.0; it was installed on no site.
 | `woow_ai_contact` | available | AI assistants and AI connections (n8n, LiteLLM), durable reply queue, files both ways, push API, chats listed like OdooBot's, portal `/my/ai`, monthly usage |
 | `woow_ai_contact_portal_discuss` | available (auto-installed with [woow_odoo_portal_discuss](https://github.com/WOOWTECH/woow_odoo_portal_discuss)) | One portal entry: the AI assistants become the "AI Assistants" tab of `/my/discussions`; `/my/ai` leads there |
 
-## Alignment (contract v1.3)
+## Alignment (contract v1.4)
 
 The three products are configured and run the same way through one written
 contract, [docs/CONTRACT.md](docs/CONTRACT.md): connection and assistant
 fields, roles and menus, how a turn runs, the n8n and LiteLLM wire formats,
 what people see, logs and usage, `neutralize.sql`, the zh_TW glossary and the
-upgrade rules. **This release (18.0.2.3.0) implements contract v1.3.**
+upgrade rules. **This release (18.0.2.4.0) implements contract v1.4.**
 
 The contract package is copied byte for byte into
 `woow_ai_contact/tests/contract/` (fixtures, the shared checks, `SHA256SUMS`
@@ -189,6 +189,22 @@ them with sudo.
 | Allowed Groups | who may chat with it (default Internal User only); adding Portal opens it to every portal user (the form warns); empty with nobody shared = no direct chats: the bot partner stays archived, no chat is created and nobody finds it |
 | Shared With | single users (typically portal customers) who may chat with it in addition to the groups. Added: their chat is created at once (welcome message, unread). Removed (and in no allowed group): the chat leaves their lists (history kept) and the AI only answers "You do not have permission to use this AI assistant" without calling the backend. Archiving the AI assistant is not unsharing |
 | Push API | *Generate Push Key* shows the key once |
+
+### Upgrading to 18.0.2.4.0 (contract v1.4)
+
+From 18.0.2.3.0: one `-u woow_ai_contact` with the new code. No field, no
+migration, no data change. What changes: a model may end its answer with a
+line that is only a chat-template word, for example `[Response]` (seen on a
+free model, 2026-11-28, and posted as it was). While the last line of an
+answer that is not blank holds only `[<word>]` or `[/<word>]`, with `<word>`
+one of `answer`, `assistant`, `context`, `end`, `eos`, `human`, `input`,
+`inst`, `instruction`, `output`, `question`, `reply`, `response`, `system`,
+`user` in any ASCII case, that line is removed with the white space before
+it (before and again after the labels at the start are removed). A word
+inside a line, at the start or in the middle, or another word (`[AI]`,
+`[注意]`) stays. It applies to n8n replies, LiteLLM answers (streamed: on the
+whole answer) and push texts. An answer of template lines only is empty (the
+person gets the error message; a push answers 400 `empty_message`).
 
 ### Upgrading to 18.0.2.3.0 (contract v1.3)
 
@@ -650,7 +666,7 @@ A LiteLLM connection is always safe for customers: Odoo never sends tools.
 
 ### n8n
 
-The n8n request and answers follow contract v1.3, like project AI and Live Chat
+The n8n request and answers follow contract v1.4, like project AI and Live Chat
 AI, so one workflow can serve the three products (it reads `assistant` and
 `surface`; `now` gives the current time, put it into the agent's system
 message). **Existing Chat Trigger workflow**
