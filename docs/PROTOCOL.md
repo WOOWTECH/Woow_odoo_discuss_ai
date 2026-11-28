@@ -84,9 +84,10 @@ Every call carries:
   request is built: `utc` (`YYYY-MM-DDTHH:MM:SSZ`), `local` (the same instant
   in the time zone, `YYYY-MM-DDTHH:MM:SS±HH:MM`), `tz` (the IANA name) and
   `weekday` (the English day of `local`). The time zone is the one of the
-  current company's partner (Settings → Companies, *Timezone*), else the
-  person's (the identity's `tz`), else `UTC`; a name that is not a known IANA
-  time zone counts as none. `n8n`: the `now` object. `openai`: one line of the
+  current company's partner (its `tz`, which the Odoo 18 forms do not show:
+  set it with an import of the company's contact or in an Odoo shell), else
+  the person's (the identity's `tz`), else `UTC`; a name that is not a known
+  IANA time zone counts as none. `n8n`: the `now` object. `openai`: one line of the
   system message, after the identity block (see below). Without it a model
   guesses the date, and may tell a customer the shop is open on a day it is
   closed.

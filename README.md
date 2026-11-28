@@ -209,10 +209,14 @@ What changes:
   before the conversation events,
   `Current time: 2026-11-28 10:20 (Saturday), time zone Asia/Taipei (UTC+08:00).`
   n8n: `"now": {"utc", "local", "tz", "weekday"}`. The time zone is the one of
-  the current company (its partner's *Timezone*), else the person's, else
-  UTC: **set the company's time zone** (Settings → Companies) where the
-  people of the site live in one time zone. The conversation events block of
-  a bridge uses the same time zone.
+  the current company, else the person's (their preferences), else UTC.
+  The company's time zone is the *Timezone* (`tz`) of the company's own
+  contact, a field the Odoo 18 forms do not show: **set it once** where the
+  people of the site live in one time zone, by importing that contact with a
+  `tz` column (for example `Asia/Taipei`), or in an Odoo shell
+  (`env.company.partner_id.tz = 'Asia/Taipei'`). Without it, a portal
+  customer whose account has no time zone gets UTC. The conversation events
+  block of a bridge uses the same time zone.
 - **Labels in answers**: a leading `[真人客服 …]`, `[客戶 …]` or `[負責同事 …]`
   label (or the kind alone), which a model may copy from a history, is removed
   from every answer before it is posted (n8n replies, LiteLLM answers,
