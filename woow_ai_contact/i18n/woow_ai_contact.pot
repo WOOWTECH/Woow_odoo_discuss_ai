@@ -57,11 +57,13 @@ msgstr ""
 
 #. module: woow_ai_contact
 #: model:ir.model,name:woow_ai_contact.model_woow_ai_contact
+#: model:ir.model.fields,field_description:woow_ai_contact.field_res_partner__woow_ai_assistant_available
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_call_log__contact_id
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_job__contact_id
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_push_key_wizard__contact_id
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__contact_id
 #: model:res.partner.category,name:woow_ai_contact.partner_category_ai_contact
+#: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_partner_form_woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_call_log_search
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_contact_form
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_job_search
