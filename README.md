@@ -182,6 +182,7 @@ them with sudo.
 | Field | Meaning |
 |---|---|
 | Name, image, description | what users see; the bot partner follows them |
+| Bot partner smart button | administrators can open the linked AI assistant directly from its bot contact; ordinary contacts have no button |
 | AI Connection | required; several assistants may share one |
 | System Prompt / History Messages | optional prompt (empty = the backend decides) / default 50 messages |
 | Welcome / Error Message | first message of a new chat / reply when the backend fails, or when a waiting reply is given up after 30 minutes |

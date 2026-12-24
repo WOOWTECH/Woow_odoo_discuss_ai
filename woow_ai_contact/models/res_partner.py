@@ -1,13 +1,47 @@
 # -*- coding: utf-8 -*-
 """Bot partners of AI assistants: "bot" presence and "start a conversation" search."""
 
-from odoo import api, models
+from odoo import api, fields, models
 
 from odoo.addons.mail.tools.discuss import Store
 
 
 class ResPartner(models.Model):
     _inherit = 'res.partner'
+
+    woow_ai_assistant_available = fields.Boolean(
+        compute='_compute_woow_ai_assistant_available', compute_sudo=False,
+        groups='base.group_system', string='AI Assistant',
+    )
+
+    @api.depends_context('uid')
+    def _compute_woow_ai_assistant_available(self):
+        Contact = self.env['woow.ai.contact'].with_context(active_test=False)
+        partners = self.browse()
+        if Contact._woow_ai_ui_allowed() and Contact.has_access('read'):
+            ids = [partner_id for partner_id in self.ids if isinstance(partner_id, int)]
+            if ids:
+                partners = Contact.search([('partner_id', 'in', ids)]).mapped('partner_id')
+        for partner in self:
+            partner.woow_ai_assistant_available = partner in partners
+
+    def action_open_woow_ai_assistant(self):
+        self.ensure_one()
+        Contact = self.env['woow.ai.contact'].with_context(active_test=False)
+        Contact._woow_ai_check_ui()
+        self.check_access('read')
+        if not Contact.has_access('read'):
+            return False
+        contact = Contact.search([('partner_id', '=', self.id)], limit=1)
+        if not contact:
+            return False
+        return {
+            'type': 'ir.actions.act_window',
+            'res_model': 'woow.ai.contact',
+            'res_id': contact.id,
+            'view_mode': 'form',
+            'context': {'active_test': False},
+        }
 
     def _compute_im_status(self):
         super()._compute_im_status()

@@ -2,6 +2,7 @@
 from . import test_markdown
 from . import test_media
 from . import test_contact
+from . import test_partner_button
 from . import test_connection
 from . import test_trigger
 from . import test_job

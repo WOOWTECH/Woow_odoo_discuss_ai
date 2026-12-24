@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'AI Assistants for Discuss',
-    'version': '18.0.2.4.0',
+    'version': '18.0.2.5.0',
     'category': 'Productivity/Discuss',
     'summary': 'Chat with AI assistants (LiteLLM, n8n) in Discuss and the portal; shared AI connections',
     'description': """
@@ -61,6 +61,7 @@ See README.md and docs/PROTOCOL.md in the repository.
         'security/security.xml',
         'data/data.xml',
         'views/ai_contact_views.xml',
+        'views/res_partner_views.xml',
         'views/ai_connection_views.xml',
         'views/ai_job_views.xml',
         'views/ai_call_log_views.xml',

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_partner_form_woow_ai_contact" model="ir.ui.view">
+        <field name="name">res.partner.form.woow.ai.contact</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <div name="button_box" position="inside">
+                <field name="woow_ai_assistant_available" invisible="1" groups="base.group_system"/>
+                <button name="action_open_woow_ai_assistant" type="object" class="oe_stat_button"
+                        icon="fa-comments" string="AI Assistant" groups="base.group_system"
+                        invisible="not woow_ai_assistant_available"/>
+            </div>
+        </field>
+    </record>
+</odoo>
