@@ -42,3 +42,48 @@ msgstr "與 AI 助理和我們的團隊聊天"
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact_portal_discuss.portal_discussions_ai_tab
 msgid "More AI assistants"
 msgstr "其他 AI 助理"
+
+#. module: woow_ai_contact_portal_discuss
+#: model:ir.module.module,shortdesc:base.module_woow_ai_contact_portal_discuss
+msgid "AI Assistants in Portal Discussions"
+msgstr "入口網站討論的 AI 助理"
+
+#. module: woow_ai_contact_portal_discuss
+#: model:ir.module.module,summary:base.module_woow_ai_contact_portal_discuss
+msgid ""
+"One portal entry: the AI assistants become a tab of the portal discussion list"
+msgstr "入口網站單一入口：AI 助理成為入口網站討論清單的一個分頁"
+
+#. module: woow_ai_contact_portal_discuss
+#: model:ir.module.module,description:base.module_woow_ai_contact_portal_discuss
+msgid ""
+"\n"
+"AI Assistants in Portal Discussions\n"
+"===================================\n"
+"\n"
+"Bridge between \"AI Assistants for Discuss\" (woow_ai_contact) and the portal\n"
+"discussion list of woow_odoo_portal_discuss. Installed automatically when both are\n"
+"installed.\n"
+"\n"
+"* One entry on the portal home: the \"Discussions\" card; the \"AI Assistants\"\n"
+"  card is hidden\n"
+"* /my/discussions gets an \"AI Assistants\" tab (?filterby=ai) next to\n"
+"  All / Direct Message / Group / Channel; direct messages with AI assistants\n"
+"  are listed there (and no longer under Direct Message)\n"
+"* The AI tab also offers the AI assistants the user has no open chat with\n"
+"  (\"More AI assistants\")\n"
+"* /my/ai leads to the AI tab; a chat opened from it has the portal back bar,\n"
+"  which returns to the AI tab\n"
+msgstr ""
+"\n"
+"入口網站討論的 AI 助理\n"
+"======================\n"
+"\n"
+"「討論 AI 助理」（woow_ai_contact）與 woow_odoo_portal_discuss 入口網站討論清單之間的橋接模組。\n"
+"兩者都安裝時會自動安裝。\n"
+"\n"
+"* 入口網站首頁只有一個入口：「討論」卡片；「AI 助理」卡片會隱藏\n"
+"* /my/discussions 在「全部／私訊／群組／頻道」旁多一個「AI 助理」分頁（?filterby=ai）；\n"
+"  和 AI 助理的私訊列在這裡（不再列在「私訊」底下）\n"
+"* AI 分頁也會列出使用者可以使用、但還沒有對話的 AI 助理（「其他 AI 助理」）\n"
+"* /my/ai 會轉到 AI 分頁；從那裡開啟的對話上方有入口網站的返回列，按下會回到 AI 分頁\n"

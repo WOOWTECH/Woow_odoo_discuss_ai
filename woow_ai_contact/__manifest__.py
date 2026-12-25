@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'AI Assistants for Discuss',
-    'version': '18.0.2.5.0',
+    'version': '18.0.2.5.1',
     'category': 'Productivity/Discuss',
     'summary': 'Chat with AI assistants (LiteLLM, n8n) in Discuss and the portal; shared AI connections',
     'description': """
