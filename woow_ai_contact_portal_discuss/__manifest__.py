@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'AI Assistants in Portal Discussions',
-    'version': '18.0.1.1.1',
+    'version': '18.0.1.1.2',
     'category': 'Productivity/Discuss',
     'summary': 'One portal entry: the AI assistants become a tab of the portal discussion list',
     'description': """

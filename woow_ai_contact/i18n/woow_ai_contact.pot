@@ -62,6 +62,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_job__contact_id
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_push_key_wizard__contact_id
 #: model:ir.model.fields,field_description:woow_ai_contact.field_woow_ai_usage_month__contact_id
+#: model:ir.model.fields,field_description:woow_ai_contact.field_res_users__woow_ai_assistant_available
 #: model:res.partner.category,name:woow_ai_contact.partner_category_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_partner_form_woow_ai_contact
 #: model_terms:ir.ui.view,arch_db:woow_ai_contact.view_woow_ai_call_log_search
@@ -1722,4 +1723,66 @@ msgstr ""
 #. odoo-python
 #: code:addons/woow_ai_contact/models/ai_contact.py:0
 msgid "this server"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.module.module,shortdesc:base.module_woow_ai_contact
+msgid "AI Assistants for Discuss"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.module.module,summary:base.module_woow_ai_contact
+msgid ""
+"Chat with AI assistants (LiteLLM, n8n) in Discuss and the portal; shared AI connections"
+msgstr ""
+
+#. module: woow_ai_contact
+#: model:ir.module.module,description:base.module_woow_ai_contact
+msgid ""
+"\n"
+"AI Assistants for Discuss\n"
+"=========================\n"
+"\n"
+"Internal and portal users chat one-to-one with \"AI assistants\" in Discuss.\n"
+"An AI assistant is the persona (name, avatar, bot partner, prompt, messages,\n"
+"who may use it); it points to an AI connection: where the brain is, LiteLLM\n"
+"(called with the OpenAI chat completions API) or an n8n webhook, with its key\n"
+"and call settings (system administrators only).\n"
+"\n"
+"This is the discuss AI product. Project AI (woow_ai_task) and Live Chat AI\n"
+"(im_livechat_ai) are separate products with their own runtime; the three\n"
+"follow one contract (docs/CONTRACT.md, version 1.4).\n"
+"\n"
+"* AI connections: backend type (LiteLLM or n8n), URL, write-only key, model,\n"
+"  timeouts, retries, streaming, documents; Safe for Customers (always for\n"
+"  LiteLLM, ticked by an administrator for n8n) and a readiness check (no reply\n"
+"  is queued while a connection is not ready); Test Connection\n"
+"* Durable reply queue: replies are produced by a scheduled action in the cron\n"
+"  process (never in a web worker), one at a time per conversation, several\n"
+"  conversations in parallel, recovered after a restart\n"
+"* \"typing\" indicator while the backend answers, 5 minute default timeout;\n"
+"  LiteLLM answers streamed (SSE) so proxies do not cut long answers\n"
+"* Every request carries the current time (the main company's time zone, else\n"
+"  the person's); a speaker label a model copies to the start of its answer or\n"
+"  of a push text is removed; a LiteLLM turn whose files the model cannot read\n"
+"  is sent again at once without them, and the conversation remembers those\n"
+"  files\n"
+"* Attachments both ways: user images inlined for LiteLLM, documents (PDF,\n"
+"  xlsx, xls, docx, csv, txt, md, json) sent as they are as file parts (or as\n"
+"  links), other files as signed 1-hour download links; Odoo converts\n"
+"  nothing; files in AI replies are attached from allowlisted domains\n"
+"* Markdown replies (tables, lists, code) rendered to safe HTML\n"
+"* Push API: backends can message users first (one push key per AI assistant)\n"
+"* Like OdooBot: the chats with the AI assistants a user may use are created\n"
+"  (pinned, unread welcome message) the first time they open Discuss or the\n"
+"  portal home; \"Start a conversation\" finds them; \"bot\" presence. An\n"
+"  assistant can also be kept out of direct chats (it then answers nowhere)\n"
+"* Hooks for other modules: who asks, author names in the history, which\n"
+"  waiting questions a new one supersedes, the surface sent to the backend,\n"
+"  usage scope\n"
+"* Portal /my/ai entry; settings under Discuss > Configuration\n"
+"* Call logs for administrators (no conversation content unless enabled) and\n"
+"  a permanent monthly usage summary (replies, tokens)\n"
+"\n"
+"See README.md and docs/PROTOCOL.md in the repository.\n"
 msgstr ""
